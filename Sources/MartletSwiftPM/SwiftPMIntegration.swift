@@ -1,0 +1,132 @@
+import Foundation
+import MartletCatalogers
+
+#if canImport(Glibc)
+  import Glibc
+#elseif canImport(Musl)
+  import Musl
+#endif
+import MartletModel
+
+/// Catalogs one SwiftPM package with the toolchain's native SBOM support (Swift 6.4+), falling back to
+/// `Package.resolved` when the toolchain is missing or too old.
+public struct SwiftPMIntegration {
+  static let minimumVersion = SwiftVersion(major: 6, minor: 4, patch: 0)
+  static let fallbackWarning = "Swift 6.4+ not found; dependency graph is incomplete"
+
+  private let runner: any ToolRunner
+  private let root: URL
+
+  /// - Parameter root: The scan root; package directories are relative to it.
+  public init(runner: some ToolRunner, root: URL) {
+    self.runner = runner
+    self.root = Self.realPath(root)
+  }
+
+  /// SwiftPM reports real paths (e.g. `/private/var/...` for `/var/...` on macOS), so the scan root must be
+  /// one too. Foundation's `resolvingSymlinksInPath` strips `/private` on Darwin, hence `realpath`.
+  private static func realPath(_ url: URL) -> URL {
+    #if os(Windows)
+      return url.resolvingSymlinksInPath()
+    #else
+      guard let resolved = realpath(url.path, nil) else { return url }
+      defer { free(resolved) }
+      return URL(fileURLWithPath: String(cString: resolved), isDirectory: true)
+    #endif
+  }
+
+  public func catalog(packageDirectory: RelativePath) async -> CatalogResult {
+    guard let version = await SwiftToolchain.detect(runner: runner), version >= Self.minimumVersion else {
+      return resolvedFallback(packageDirectory)
+    }
+    do {
+      return try await native(packageDirectory)
+    } catch let failure as Failure {
+      return rootOnly(packageDirectory, message: failure.message)
+    } catch {
+      return rootOnly(packageDirectory, message: "SwiftPM native SBOM failed: \(error)")
+    }
+  }
+
+  private struct Failure: Error { let message: String }
+
+  private func native(_ packageDirectory: RelativePath) async throws -> CatalogResult {
+    let packagePath = url(packageDirectory).path
+    let outputDirectory = FileManager.default.temporaryDirectory
+      .appendingPathComponent("martlet-sbom-\(UUID().uuidString)", isDirectory: true)
+    try FileManager.default.createDirectory(at: outputDirectory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: outputDirectory) }
+
+    try await swiftPackage(
+      packagePath, "generate-sbom", ["--sbom-spec", "cyclonedx", "--sbom-output-dir", outputDirectory.path])
+    let files = try FileManager.default.contentsOfDirectory(atPath: outputDirectory.path)
+      .filter { $0.hasPrefix("cyclonedx") && $0.hasSuffix(".json") }
+    guard files.count == 1 else {
+      throw Failure(message: "generate-sbom wrote \(files.count) CycloneDX files, expected 1")
+    }
+    let cyclonedx = try Data(contentsOf: outputDirectory.appendingPathComponent(files[0]))
+    let showDependencies = try await swiftPackage(packagePath, "show-dependencies", ["--format", "json"])
+    let resolved = try? Data(contentsOf: url(packageDirectory.appending(RelativePath("Package.resolved"))))
+    return try NativeSBOMReader.read(
+      cyclonedx: cyclonedx, showDependencies: showDependencies, resolved: resolved,
+      packageDirectory: packageDirectory, scanRoot: root.path)
+  }
+
+  /// Runs `swift package --package-path <path> <subcommand> <args>` and returns stdout; a non-zero exit
+  /// carries the last 20 lines of stderr.
+  @discardableResult
+  private func swiftPackage(_ packagePath: String, _ subcommand: String, _ args: [String]) async throws -> Data {
+    let output = try await runner.run("swift", ["package", "--package-path", packagePath, subcommand] + args, cwd: root)
+    guard output.status == 0 else {
+      let tail = String(decoding: output.stderr, as: UTF8.self).trimmingCharacters(in: .newlines)
+        .split(separator: "\n", omittingEmptySubsequences: false).suffix(20).joined(separator: "\n")
+      throw Failure(message: "swift package \(subcommand) exited with status \(output.status):\n\(tail)")
+    }
+    return output.stdout
+  }
+
+  private func resolvedFallback(_ packageDirectory: RelativePath) -> CatalogResult {
+    let path = packageDirectory.appending(RelativePath("Package.resolved"))
+    let warning = Diagnostic(severity: .warning, source: path, message: Self.fallbackWarning)
+    let file: InputFile
+    do {
+      file = InputFile(path: path, data: try Data(contentsOf: url(path)))
+    } catch {
+      return rootOnly(packageDirectory, completeness: .incomplete(reason: Self.fallbackWarning), diagnostics: [warning])
+    }
+    do {
+      let r = try SwiftPMResolvedCataloger().catalog(file, in: LocalFileSystem(root: root))
+      return CatalogResult(
+        ecosystem: r.ecosystem, source: r.source, roots: r.roots, components: r.components, edges: r.edges,
+        completeness: r.completeness, diagnostics: [warning] + r.diagnostics, project: r.project)
+    } catch {
+      let unreadable = Diagnostic(severity: .warning, source: path, message: "Cannot read Package.resolved: \(error)")
+      return rootOnly(
+        packageDirectory, completeness: .incomplete(reason: Self.fallbackWarning), diagnostics: [warning, unreadable])
+    }
+  }
+
+  private func rootOnly(_ packageDirectory: RelativePath, message: String) -> CatalogResult {
+    let manifest = packageDirectory.appending(RelativePath("Package.swift"))
+    return rootOnly(
+      packageDirectory, completeness: .unknown,
+      diagnostics: [Diagnostic(severity: .warning, source: manifest, message: message)])
+  }
+
+  /// Only the root package, for when its dependencies cannot be read.
+  private func rootOnly(
+    _ packageDirectory: RelativePath, completeness: Completeness, diagnostics: [Diagnostic]
+  ) -> CatalogResult {
+    let manifest = packageDirectory.appending(RelativePath("Package.swift"))
+    let id = ComponentID.local(packageDirectory)
+    let name = packageDirectory.string == "." ? root.lastPathComponent : String(packageDirectory.string.split(separator: "/").last!)
+    return CatalogResult(
+      ecosystem: .swiftpm, source: manifest, roots: [id],
+      components: [Component(id: id, name: name, foundIn: [manifest])], edges: [:], completeness: completeness,
+      diagnostics: diagnostics)
+  }
+
+  private func url(_ path: RelativePath) -> URL {
+    path.string == "." ? root : root.appendingPathComponent(path.string)
+  }
+}

@@ -40,6 +40,8 @@ let package = Package(
     .testTarget(name: "MartletModelTests", dependencies: ["MartletModel"]),
     .testTarget(
       name: "MartletCatalogersTests", dependencies: ["MartletCatalogers", "MartletModel"]),
+    .testTarget(
+      name: "MartletSwiftPMTests", dependencies: ["MartletSwiftPM", "MartletModel"]),
   ],
   swiftLanguageModes: [.v6]
 )
