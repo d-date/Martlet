@@ -90,6 +90,7 @@ func fallsBackWhenSwiftMissing(version: String) async throws {
     return
   }
   #expect(r.components.map(\.id) == [.local(RelativePath("App"))])
+  #expect(r.components.map(\.kind) == [.application])
   #expect(r.diagnostics.contains { $0.message == fallbackWarning })
 }
 
@@ -105,6 +106,7 @@ func fallsBackWhenSwiftMissing(version: String) async throws {
   let r = await SwiftPMIntegration(runner: runner, root: root).catalog(packageDirectory: RelativePath("App"))
   let app = ComponentID.local(RelativePath("App"))
   #expect(r.components.map(\.id) == [app])
+  #expect(r.components.map(\.kind) == [.application])
   #expect(r.roots == [app])
   #expect(r.edges.isEmpty)
   #expect(r.completeness == .unknown)
