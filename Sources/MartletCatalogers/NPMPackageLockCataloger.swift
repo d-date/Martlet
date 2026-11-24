@@ -39,8 +39,8 @@ public struct NPMPackageLockCataloger: Cataloger {
     let isLegacy: Bool
     if let packages = lock.packages {
       isLegacy = false
-      for (key, entry) in packages {
-        if let value = entry.value {
+      for key in packages.keys.sorted() {
+        if let value = packages[key]?.value {
           entries[key] = value
         } else {
           warn("Skipped '\(key)': not an object")
@@ -56,7 +56,14 @@ public struct NPMPackageLockCataloger: Cataloger {
       throw CatalogerError.malformed("\(fileName): missing packages")
     }
 
-    var graph = Graph(entries: entries, isLegacy: isLegacy, source: file.path, diagnostics: diagnostics)
+    // v1 does not record the project's own dependencies; they come from the sibling package.json.
+    var legacyRoot: Entry?
+    if isLegacy {
+      let manifest = file.path.directory.appending(RelativePath("package.json"))
+      legacyRoot = (try? fs.read(manifest)).flatMap { try? JSONDecoder().decode(Entry.self, from: $0) }
+    }
+    var graph = Graph(
+      entries: entries, isLegacy: isLegacy, legacyRoot: legacyRoot, source: file.path, diagnostics: diagnostics)
     return graph.result()
   }
 }
@@ -164,7 +171,8 @@ extension NPMPackageLockCataloger {
     _ tree: [String: Lenient<LegacyEntry>], prefix: String, into entries: inout [String: Entry],
     warn: (String) -> Void
   ) {
-    for (name, node) in tree {
+    for name in tree.keys.sorted() {
+      let node = tree[name]!
       let key = prefix + "node_modules/" + name
       guard let legacy = node.value else {
         warn("Skipped '\(key)': not an object")
@@ -188,6 +196,8 @@ extension NPMPackageLockCataloger {
 private struct Graph {
   let entries: [String: Entry]
   let isLegacy: Bool
+  /// The project's own manifest for v1 locks; `nil` when package.json is missing or malformed.
+  let legacyRoot: Entry?
   let source: RelativePath
   var diagnostics: [Diagnostic]
 
@@ -196,9 +206,13 @@ private struct Graph {
   private var edges: [ComponentID: Set<ComponentID>] = [:]
   private var unresolved: Set<String> = []
 
-  init(entries: [String: Entry], isLegacy: Bool, source: RelativePath, diagnostics: [Diagnostic]) {
+  init(
+    entries: [String: Entry], isLegacy: Bool, legacyRoot: Entry?, source: RelativePath,
+    diagnostics: [Diagnostic]
+  ) {
     self.entries = entries
     self.isLegacy = isLegacy
+    self.legacyRoot = legacyRoot
     self.source = source
     self.diagnostics = diagnostics
   }
@@ -215,20 +229,18 @@ private struct Graph {
 
     var roots: Set<ComponentID> = []
     var incompleteReasons: [String] = []
-    if !isLegacy {
-      if let root = entries[""] {
-        let direct = root.dependencies.merging(root.optionalDependencies) { a, _ in a }
-          .merging(root.devDependencies) { a, _ in a }
-        for name in direct.keys.sorted() {
-          if let id = connect(name, from: "", owner: "the project", required: true) { roots.insert(id) }
-        }
-        for name in root.peerDependencies.keys.sorted() where direct[name] == nil {
-          if let id = connect(name, from: "", owner: "the project", required: false) { roots.insert(id) }
-        }
-      } else {
-        warn("No root package entry ('') in the lock file")
-        incompleteReasons.append("no root package entry")
-      }
+    let root = isLegacy ? legacyRoot : entries[""]
+    if let root {
+      addRoots(of: root, from: "", owner: "the project", reportMissing: true, into: &roots)
+    } else if !isLegacy {
+      warn("No root package entry ('') in the lock file")
+      incompleteReasons.append("no root package entry")
+    }
+    // Workspace members (entries outside node_modules) are project code: their dependencies are roots too.
+    for key in keys where key != "" && entries[key]?.link != true && Self.isProject(key) {
+      // A member with a component reports its unresolved dependencies with its edges below.
+      addRoots(
+        of: entries[key]!, from: key, owner: "'\(key)'", reportMissing: keyToID[key] == nil, into: &roots)
     }
 
     for key in keys where entries[key]?.link != true && keyToID[key] != nil {
@@ -245,9 +257,10 @@ private struct Graph {
       }
     }
 
-    if isLegacy {
-      // v1 does not record the project's own dependencies: a top-level install that nothing else
-      // requires is the best available stand-in.
+    if isLegacy && legacyRoot == nil {
+      // Without package.json, a top-level install that nothing else requires is the best stand-in.
+      warn("No package.json beside the v1 lock file: direct dependencies are guessed")
+      incompleteReasons.append("v1 lockfile without package.json: direct dependencies guessed")
       let required = Set(edges.values.flatMap { $0 })
       let topLevel = keys.filter { $0.hasPrefix("node_modules/") && !$0.dropFirst(13).contains("node_modules/") }
       let topIDs = topLevel.compactMap { keyToID[$0] }
@@ -265,10 +278,28 @@ private struct Graph {
       diagnostics: diagnostics)
   }
 
+  private mutating func addRoots(
+    of root: Entry, from key: String, owner: String, reportMissing: Bool, into roots: inout Set<ComponentID>
+  ) {
+    let direct = root.dependencies.merging(root.optionalDependencies) { a, _ in a }
+      .merging(root.devDependencies) { a, _ in a }
+    for name in direct.keys.sorted() {
+      if let id = connect(name, from: key, owner: owner, required: reportMissing) { roots.insert(id) }
+    }
+    for name in root.peerDependencies.keys.sorted() where direct[name] == nil {
+      if let id = connect(name, from: key, owner: owner, required: false) { roots.insert(id) }
+    }
+  }
+
+  /// The project itself or a workspace member: anything installed outside `node_modules`.
+  private static func isProject(_ key: String) -> Bool { !key.contains("node_modules/") }
+
   // MARK: Components
 
   private mutating func addComponent(key: String, entry: Entry) {
     guard let version = entry.version, !version.isEmpty else {
+      // A workspace member without a version is project-side and has no component.
+      if Self.isProject(key) { return }
       return warn("Skipped '\(key)': no version")
     }
     var name = entry.name ?? Self.name(fromKey: key)
@@ -300,7 +331,7 @@ private struct Graph {
     }
     let incoming = Component(
       id: id, purl: purl, name: name, version: actualVersion,
-      scope: entry.dev || entry.devOptional || entry.optional ? .optional : .required, hashes: hashes,
+      scope: entry.dev || entry.devOptional ? .optional : .required, hashes: hashes,
       license: entry.license.map { LicenseInfo(declared: $0) }, foundIn: [source])
 
     if var existing = components[id] {
@@ -384,7 +415,11 @@ private struct Graph {
   /// Resolves one dependency to its component ID; otherwise records it as unresolved when
   /// `required`. Missing optional and peer dependencies are normal in a lock file.
   private mutating func connect(_ name: String, from key: String, owner: String, required: Bool) -> ComponentID? {
-    if let resolved = lookup(name, from: key), let id = keyToID[resolved] { return id }
+    if let resolved = lookup(name, from: key) {
+      if let id = keyToID[resolved] { return id }
+      // A link to a version-less workspace member points at the project itself.
+      if Self.isProject(resolved) && entries[resolved]?.version == nil { return nil }
+    }
     if required {
       unresolved.insert(name)
       warn("Unresolved dependency '\(name)' of \(owner)")
