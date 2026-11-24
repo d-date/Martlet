@@ -5,7 +5,8 @@ public enum Completeness: Sendable, Equatable {
 }
 
 public struct Diagnostic: Sendable, Equatable {
-  public enum Severity: Sendable { case warning, error }
+  /// `note` is context about a result that is not a gap in it, so `--fail-on warning` ignores it.
+  public enum Severity: Sendable { case note, warning, error }
 
   public let severity: Severity
   public let source: RelativePath?
