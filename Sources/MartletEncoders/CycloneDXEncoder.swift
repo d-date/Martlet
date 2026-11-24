@@ -25,16 +25,23 @@ public struct CycloneDXEncoder: Sendable {
         topLevel.append(c)
       }
     }
+    // Several sections can describe one project directory; each project gets one composition.
+    let sectionsByProject = Dictionary(grouping: inventory.sections) { ComponentID.local($0.project) }
     func convert(_ c: Component) -> CDXComponent {
-      CDXComponent(c, children: children[c.id, default: []].sorted { $0.id < $1.id }.map(convert))
+      let completeness = sectionsByProject[c.id, default: []].map {
+        CDXProperty(name: "martlet:completeness:\($0.ecosystem.rawValue)", value: Self.describe($0.completeness))
+      }
+      return CDXComponent(
+        c, isFirstParty: c.id == doc.root.id || c.id.rawValue.hasPrefix("file:"), extraProperties: completeness,
+        children: children[c.id, default: []].sorted { $0.id < $1.id }.map(convert))
     }
 
     let dependencies = inventory.edges.keys.sorted().compactMap { from -> CDXDependency? in
       let to = inventory.edges[from]!
       return to.isEmpty ? nil : CDXDependency(ref: from.rawValue, dependsOn: to.sorted().map(\.rawValue))
     }
-    let compositions = Set(inventory.sections.map(CDXComposition.init)).sorted {
-      ($0.assemblies[0], $0.aggregate) < ($1.assemblies[0], $1.aggregate)
+    let compositions = sectionsByProject.keys.sorted().map { project in
+      CDXComposition(project: project, completeness: sectionsByProject[project]!.map(\.completeness))
     }
 
     let bom = CDXBOM(
@@ -50,6 +57,14 @@ public struct CycloneDXEncoder: Sendable {
       dependencies: dependencies,
       compositions: compositions)
     return try encodeJSON(bom)
+  }
+
+  private static func describe(_ completeness: Completeness) -> String {
+    switch completeness {
+    case .complete: "complete"
+    case .incomplete(let reason): "incomplete: \(reason)"
+    case .unknown: "unknown"
+    }
   }
 }
 
@@ -94,7 +109,7 @@ private struct CDXComponent: Encodable {
   let name: String
   let version: String?
   let purl: String?
-  let scope: String
+  let scope: String?
   let hashes: [CDXHash]?
   let licenses: [CDXLicenseChoice]?
   let externalReferences: [CDXExternalReference]?
@@ -106,21 +121,27 @@ private struct CDXComponent: Encodable {
     case type, name, version, purl, scope, hashes, licenses, externalReferences, properties, components
   }
 
-  init(_ c: Component, children: [CDXComponent]) {
+  init(_ c: Component, isFirstParty: Bool, extraProperties: [CDXProperty], children: [CDXComponent]) {
     bomRef = c.id.rawValue
     type = c.kind.rawValue
     name = c.name
     version = c.version
     purl = c.purl?.description
-    scope = switch c.scope {
-    case .required: "required"
-    case .optional: "optional"
-    case .excluded: "excluded"
-    }
+    // Scope is a runtime claim about a dependency, so the root and local projects carry none.
+    scope =
+      if isFirstParty { nil } else {
+        switch c.scope {
+        case .required: "required"
+        case .optional: "optional"
+        case .excluded: "excluded"
+        }
+      }
     hashes = c.hashes.isEmpty ? nil : c.hashes.sorted().map { CDXHash(alg: $0.algorithm.rawValue, content: $0.hex) }
     licenses = c.license.flatMap(CDXLicenseChoice.choices)
     externalReferences = c.vcs.map { [CDXExternalReference(url: Self.iriReference($0.url))] }
-    properties = c.vcs?.revision.map { [CDXProperty(name: "martlet:vcs-revision", value: $0)] }
+    let revision = c.vcs?.revision.map { [CDXProperty(name: "martlet:vcs-revision", value: $0)] } ?? []
+    let allProperties = (revision + extraProperties).sorted { ($0.name, $0.value) < ($1.name, $1.value) }
+    properties = allProperties.isEmpty ? nil : allProperties
     components = children.isEmpty ? nil : children
   }
 
@@ -158,6 +179,9 @@ private enum CDXLicenseChoice: Encodable {
   static func choices(_ info: LicenseInfo) -> [CDXLicenseChoice]? {
     let entries = [info.declared.map { ($0, false) }, info.concluded.map { ($0, true) }].compactMap { $0 }
     if entries.isEmpty { return nil }
+    if let declared = info.declared, declared == info.concluded, isSPDXExpression(declared) {
+      return [.expression(declared, concluded: true)]
+    }
     if entries.count == 1, isSPDXExpression(entries[0].0) {
       return [.expression(entries[0].0, concluded: entries[0].1)]
     }
@@ -185,20 +209,19 @@ private struct CDXDependency: Encodable {
   let dependsOn: [String]
 }
 
-private struct CDXComposition: Encodable, Hashable {
+private struct CDXComposition: Encodable {
   let aggregate: String
   let assemblies: [String]
   let dependencies: [String]
 
-  init(_ section: Inventory.Section) {
-    aggregate = switch section.completeness {
-    case .complete: "complete"
-    case .incomplete: "incomplete"
-    case .unknown: "unknown"
-    }
-    let project = ComponentID.local(section.project).rawValue
-    assemblies = [project]
-    dependencies = [project]
+  /// The weakest completeness wins: unknown, then incomplete, then complete.
+  init(project: ComponentID, completeness: [Completeness]) {
+    aggregate =
+      if completeness.contains(.unknown) { "unknown" }
+      else if completeness.contains(where: { $0 != .complete }) { "incomplete" }
+      else { "complete" }
+    assemblies = [project.rawValue]
+    dependencies = [project.rawValue]
   }
 }
 
@@ -207,6 +230,9 @@ private struct CDXComposition: Encodable, Hashable {
 /// Grammar check for an SPDX license expression: `expr := term ((AND | OR) term)*`,
 /// `term := "(" expr ")" | id (WITH id)?`. Ids are `[A-Za-z0-9.+-]+` and the operators are
 /// case-sensitive, so free text such as "SEE LICENSE IN LICENSE" is rejected.
+///
+/// Without the SPDX license list, well-formed ids that are known not to be SPDX licenses are rejected
+/// by name (case-insensitive).
 func isSPDXExpression(_ text: String) -> Bool {
   var tokens: [Substring] = []
   for word in text.split(separator: " ") {
@@ -226,7 +252,7 @@ func isSPDXExpression(_ text: String) -> Bool {
 
   let operators: Set<Substring> = ["AND", "OR", "WITH"]
   func isID(_ t: Substring) -> Bool {
-    !operators.contains(t)
+    !operators.contains(t) && !nonSPDXIdentifiers.contains(t.uppercased())
       && t.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "." || $0 == "+" || $0 == "-") }
   }
 
@@ -258,3 +284,8 @@ func isSPDXExpression(_ text: String) -> Bool {
   }
   return expression() && index == tokens.count
 }
+
+/// Common license strings that look like ids but are not on the SPDX License List.
+private let nonSPDXIdentifiers: Set<String> = [
+  "UNLICENSED", "UNKNOWN", "NONE", "NOASSERTION", "BSD", "GPL", "LGPL", "AGPL", "PUBLIC-DOMAIN", "PUBLICDOMAIN",
+]
