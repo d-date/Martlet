@@ -1,0 +1,179 @@
+# Martlet
+
+Martlet is a command-line tool that writes a software bill of materials (SBOM) for a whole repository. It is written in Swift and ships as one binary.
+
+Swift projects rarely stop at SwiftPM. An iOS app might also have CocoaPods, and a server-side Swift service often ships with an npm front end. Martlet scans a directory, merges what it finds into one inventory, and writes CycloneDX or SPDX JSON.
+
+This is the foundation release. It reads SwiftPM, Xcode-resolved Swift packages, and npm lockfiles, and writes CycloneDX 1.6 and SPDX 2.3. The [roadmap](#roadmap) lists the rest.
+
+## Why use Martlet
+
+1. **Swift is the best-covered ecosystem.** Martlet takes the Swift dependency graph from SwiftPM itself instead of guessing it from a lockfile. It then normalizes the purls.
+2. **One tool for the whole repository.** A scan of a monorepo merges Swift and npm into one SBOM.
+3. **One binary.** Martlet does not need a Go, Node, Ruby, JVM, or .NET runtime. It builds with the Swift toolchain.
+4. **SPDX 2.3 for Swift.** SwiftPM writes only CycloneDX 1.7 and SPDX 3.0.1. Martlet also writes SPDX 2.3.
+5. **Honest SBOMs.** When a lockfile cannot show the full graph, Martlet marks that part incomplete in the format's own completeness field. It does not fill gaps with guesses.
+6. **Reproducible output.** The same input gives the same bytes, so you can diff SBOMs in CI and sign them.
+
+## What SwiftPM's built-in SBOM does not cover
+
+SwiftPM 6.4 can generate an SBOM with `swift package generate-sbom` ([SE-0509](https://github.com/swiftlang/swift-evolution/blob/main/proposals/0509-swift-sboms-via-swiftpm.md)). We ran it on a sample package with Swift 6.4.2 and found these gaps.
+
+| Area | What we measured |
+|---|---|
+| Formats | CycloneDX 1.7 and SPDX 3.0.1 only. No SPDX 2.3. |
+| Licenses | No license for dependencies, only for the tool itself ([swiftlang/swift-package-manager#9717](https://github.com/swiftlang/swift-package-manager/issues/9717)). |
+| Hashes | None ([#9723](https://github.com/swiftlang/swift-package-manager/issues/9723)). |
+| purl | The product name leaks into the purl name, as in `pkg:swift/github.com/apple/swift-log:Logging@1.17.2`. The root is `pkg:swift/sample`, with no namespace. |
+| SPDX 3 structure | `description` holds a debug string such as `<ResolvedPackage: sample>`, and CreationInfo `specVersion` holds the SwiftPM version, `6.4.2`. We did not validate the output against the SPDX schema. |
+| Reproducibility | The timestamp and the serial number UUID change on every run. |
+| Scope | SwiftPM packages only. Xcode projects, CocoaPods, Carthage, xcframeworks, and SDK frameworks are out of scope ([#9737](https://github.com/swiftlang/swift-package-manager/issues/9737)). |
+
+## How Martlet compares
+
+We researched these tools in November 2026. Sources are listed below the table.
+
+| | syft | Trivy | cdxgen | sbom-tool | **Martlet** |
+|---|---|---|---|---|---|
+| Runtime | Go | Go | Node plus the Swift toolchain | .NET | Swift, single binary |
+| Swift dependency graph | Not verified | None (flat) | Uses `show-dependencies` | Flat | SwiftPM 6.4 graph |
+| Xcode projects | None | None | Dependency edges are lost ([#921](https://github.com/cdxgen/cdxgen/issues/921)) | None | Reads resolved files and marks the result incomplete |
+| SPDX 2.3 | Yes | Yes | No | 2.2 | Yes |
+| Known purl bugs | Lowercased names ([#5615](https://github.com/anchore/syft/issues/5615)) | Trailing slash ([#11608](https://github.com/aquasecurity/trivy/issues/11608)) | None known | None known | Follows purl-spec, with tests |
+| Reproducible output | Not verified | Not verified | Not verified | Not verified | Byte-identical for the same input |
+
+The foundation release does not yet match every cell in the Martlet column. It does not detect Swift licenses from local checkouts, and the graph for Xcode projects is flat. See [what Martlet ships today](#supported-ecosystems).
+
+Sources:
+
+- syft: <https://oss.anchore.com/docs/capabilities/swift/>
+- Trivy: <https://trivy.dev/latest/docs/coverage/language/swift/>
+- cdxgen: [cdxgen/cdxgen#921](https://github.com/cdxgen/cdxgen/issues/921)
+- sbom-tool: <https://github.com/microsoft/sbom-tool>
+- purl type definition: <https://github.com/package-url/purl-spec/blob/main/types/swift-definition.json>
+
+## Install
+
+Building Martlet needs a Swift 6.4 toolchain.
+
+```sh
+git clone https://github.com/d-date/swift-sbom.git
+cd swift-sbom
+swift build -c release
+```
+
+The binary is `.build/release/martlet`. Copy it anywhere on your `PATH`.
+
+## Usage
+
+Scan a directory and write a CycloneDX 1.6 file:
+
+```sh
+martlet scan path/to/repo -o out
+```
+
+The file name comes from the scanned directory. Scanning `repo` writes `out/repo.cdx.json`. Use `--name` to set the name of the top-level component and of the files.
+
+Write more than one format in one run:
+
+```sh
+martlet scan path/to/repo -f cyclonedx -f spdx -o out
+```
+
+This writes `repo.cdx.json` (CycloneDX 1.6) and `repo.spdx.json` (SPDX 2.3). `-f cyclonedx` and `-f spdx` select the default version of each. `--stdout` prints one format to standard output instead of writing a file.
+
+Other options:
+
+| Option | Effect |
+|---|---|
+| `--no-swift` | Do not run `swift`. Read `Package.resolved` files instead. |
+| `--exclude GLOB` | Skip matching paths. Repeatable. |
+| `--no-default-excludes` | Scan directories that are skipped by default, such as `node_modules` and `.build`. |
+| `--include-dev` | Include development dependencies. |
+| `--timestamp auto\|now` | `auto` uses `SOURCE_DATE_EPOCH`, then the git commit time, then 1970-01-01. `now` uses the clock and breaks reproducibility. |
+| `--fail-on none\|incomplete\|warning` | Exit with code 1 when the scan is incomplete or has warnings. |
+
+List the supported inputs with `martlet ecosystems`.
+
+### Exit codes
+
+| Code | Meaning |
+|---|---|
+| 0 | The scan finished and wrote its output. |
+| 1 | `--fail-on` matched. |
+| 2 | A runtime error, such as an unreadable file or a failed write. |
+| 64 | Invalid command-line usage. |
+
+### Reproducible output
+
+Martlet sorts keys and arrays, and derives the CycloneDX serial number and SPDX identifiers from the content. Set `SOURCE_DATE_EPOCH` to pin the timestamp:
+
+```sh
+SOURCE_DATE_EPOCH=1700000000 martlet scan . -f cyclonedx -o a
+SOURCE_DATE_EPOCH=1700000000 martlet scan . -f cyclonedx -o b
+cmp a/*.cdx.json b/*.cdx.json
+```
+
+CI runs this comparison on every change.
+
+## Supported ecosystems
+
+| Ecosystem | Input | purl type | Dependency graph |
+|---|---|---|---|
+| SwiftPM | `swift package generate-sbom` (Swift 6.4 or later), then `Package.resolved` | `swift` | Complete with Swift 6.4 and resolved dependencies. Incomplete from `Package.resolved` alone. |
+| Swift in Xcode | `Package.resolved` in `*.xcodeproj` and `*.xcworkspace` | `swift` | Incomplete. Pinned packages only, no edges. |
+| npm | `package-lock.json` (lockfileVersion 2 and 3) | `npm` | Complete. |
+
+For npm, Martlet reads the declared license and the integrity hash from the lockfile.
+
+### SwiftPM needs resolved dependencies
+
+By default Martlet runs `swift package generate-sbom`. That command needs the dependencies on disk, so run `swift package resolve` first. Without it, Martlet warns and falls back to `Package.resolved`, and marks the Swift part incomplete. If `swift` is missing or older than 6.4, the same fallback applies. `--no-swift` forces it.
+
+### No network by default
+
+Martlet makes no network requests. It reads local files and, for Swift, runs the local `swift` tool. It does not look up licenses or hashes online.
+
+### purl notes
+
+- Git dependencies become `pkg:swift/<host>/<owner>/<repo>@<version>`. The `.git` suffix and trailing slashes are removed and the case is kept.
+- SwiftPM products are child components of their package and have no purl. Match vulnerabilities against the package purl.
+- Dependencies from a Swift package registry (SE-0292) use `pkg:swift/<scope>/<name>`. The purl-spec does not define this form, so it is unverified.
+- Local path dependencies and the root package have no purl. They carry a `file:` identifier only.
+
+## Roadmap
+
+These ecosystems are planned and not yet implemented. The list follows the design in [`docs/superpowers/specs/2026-11-25-swift-sbom-design.md`](docs/superpowers/specs/2026-11-25-swift-sbom-design.md).
+
+- CocoaPods (`Podfile.lock`)
+- Carthage (`Cartfile.resolved`)
+- Yarn, pnpm, and Bun lockfiles, and `npm-shrinkwrap.json`
+- Go (`go.mod`, `go.sum`)
+- Rust (`Cargo.lock`)
+- Gradle and Maven
+- RubyGems (`Gemfile.lock`)
+- GitHub Actions workflows
+- NuGet
+- Dart and Flutter (`pubspec.lock`)
+- Python (`uv.lock`, `poetry.lock`, `Pipfile.lock`, `requirements*.txt`)
+- PHP (`composer.lock`)
+- Elixir (`mix.lock`)
+- C and C++ (`vcpkg.json`, `conan.lock`)
+- Container `FROM` references in Dockerfiles
+
+Planned features:
+
+- CycloneDX 1.5 and 1.7, and SPDX 3.0.1
+- License detection from local checkouts
+- `--split` for one SBOM per project
+- `--swift-build` to include build conditions
+
+## Validation
+
+CI checks the output of every change against the official tools:
+
+- `cyclonedx validate` from [cyclonedx-cli](https://github.com/CycloneDX/cyclonedx-cli) against CycloneDX 1.6.
+- `pyspdxtools` from [spdx-tools](https://github.com/spdx/tools-python) against SPDX 2.3.
+- [Grype](https://github.com/anchore/grype) scans the generated CycloneDX file and must report the known vulnerability in `lodash@4.17.20`.
+
+Martlet does not scan for vulnerabilities itself. Pass its output to Grype, osv-scanner, or Dependency-Track.
