@@ -1,0 +1,286 @@
+import Foundation
+import Testing
+
+@testable import MartletCatalogers
+@testable import MartletModel
+
+private func run(_ data: Data, path: String = "package-lock.json") throws -> CatalogResult {
+  try NPMPackageLockCataloger().catalog(
+    InputFile(path: RelativePath(path), data: data), in: InMemoryFileSystem([:]))
+}
+
+private func run(json: String, path: String = "package-lock.json") throws -> CatalogResult {
+  try run(Data(json.utf8), path: path)
+}
+
+private func id(_ name: String, _ version: String) -> ComponentID {
+  .purl(PackageURL.npm(name: name, version: version))
+}
+
+private func component(_ r: CatalogResult, _ id: ComponentID) throws -> Component {
+  try #require(r.components.first { $0.id == id })
+}
+
+private func edges(_ r: CatalogResult, from: ComponentID) -> Set<ComponentID> { r.edges[from] ?? [] }
+
+@Test func acceptsLockfileNames() {
+  let c = NPMPackageLockCataloger()
+  #expect(c.accepts(RelativePath("package-lock.json")))
+  #expect(c.accepts(RelativePath("web/npm-shrinkwrap.json")))
+  #expect(!c.accepts(RelativePath("package.json")))
+  #expect(!c.accepts(RelativePath("yarn.lock")))
+  #expect(c.ecosystem == .npm)
+}
+
+@Test func readsV3Graph() throws {
+  let r = try run(try fixture("npm/lock-v3.json"))
+  #expect(r.ecosystem == .npm)
+  #expect(r.completeness == .complete)
+  #expect(r.diagnostics.isEmpty)
+  // The project itself (commander@15.1.0) has no component.
+  #expect(!r.components.contains { $0.name == "commander" })
+  #expect(r.components.count == 214)
+  #expect(r.components.map(\.id) == r.components.map(\.id).sorted())
+  // roots are the project's devDependencies.
+  #expect(r.roots.count == 10)
+  #expect(r.roots.contains(id("typescript", "6.0.3")))
+  #expect(r.roots.contains(id("@types/node", try #require(version(of: "@types/node", in: r)))))
+  // Transitive edges.
+  #expect(
+    edges(r, from: id("@babel/code-frame", "7.29.7"))
+      == [
+        id("@babel/helper-validator-identifier", "7.29.7"), id("js-tokens", "4.0.0"),
+        id("picocolors", "1.1.1"),
+      ])
+  let first = try component(r, id("js-tokens", "4.0.0"))
+  #expect(first.name == "js-tokens" && first.version == "4.0.0" && first.kind == .library)
+  #expect(first.purl?.description == "pkg:npm/js-tokens@4.0.0")
+  #expect(first.foundIn == [RelativePath("package-lock.json")])
+  #expect(try component(r, id("@babel/code-frame", "7.29.7")).purl?.description == "pkg:npm/%40babel/code-frame@7.29.7")
+  #expect(try component(r, id("@babel/code-frame", "7.29.7")).name == "@babel/code-frame")
+  #expect(try component(r, id("@babel/code-frame", "7.29.7")).license == LicenseInfo(declared: "MIT"))
+}
+
+private func version(of name: String, in r: CatalogResult) -> String? {
+  r.components.first { $0.name == name }?.version
+}
+
+@Test func convertsIntegrityToHex() throws {
+  let r = try run(try fixture("npm/lock-v3.json"))
+  let hashes = try component(r, id("js-tokens", "4.0.0")).hashes
+  let hex =
+    "45d2547e5704ddc5332a232a420b02bb4e853eef5474824ed1b7986cf84737893a6a9809b627dca02b53f5b7313a9601b690f690233a49bce0e026aeb16fcf29"
+  #expect(hex.count == 128)
+  #expect(hashes == [Hash(algorithm: .sha512, hex: hex)])
+
+  // sha1 from a v1 lockfile.
+  let v1 = try run(try fixture("npm/lock-v1.json"))
+  #expect(
+    try component(v1, id("requires-port", "1.0.0")).hashes
+      == [Hash(algorithm: .sha1, hex: "925d2601d39ac485e091cf0da5c6e694dc3dcaff")])
+}
+
+@Test func keepsEveryHashOfAMultiHashIntegrity() throws {
+  let r = try run(
+    json: """
+      {"lockfileVersion": 3, "packages": {
+        "": {"dependencies": {"a": "1.0.0"}},
+        "node_modules/a": {"version": "1.0.0",
+          "integrity": "sha1-kl0mAdOaxIXgkc8NpcbmlNw9yv8= sha512-sGkPx+VjMtmA6MX27oA4FBFELFCZZ4S4XqeGOXCv68tT+jb3vk/RyaKWP0PTKyWtmLSM0b+adUTEvbs1PEaH2w=="}
+      }}
+      """)
+  let hashes = try component(r, id("a", "1.0.0")).hashes
+  #expect(hashes.count == 2)
+  #expect(hashes.contains(Hash(algorithm: .sha1, hex: "925d2601d39ac485e091cf0da5c6e694dc3dcaff")))
+  #expect(Set(hashes.map(\.algorithm)) == [.sha1, .sha512])
+}
+
+@Test func ignoresMalformedIntegrityWithWarning() throws {
+  let r = try run(
+    json: """
+      {"lockfileVersion": 3, "packages": {
+        "": {"dependencies": {"a": "1.0.0"}},
+        "node_modules/a": {"version": "1.0.0", "integrity": "sha512-!!!not-base64!!!"}
+      }}
+      """)
+  #expect(try component(r, id("a", "1.0.0")).hashes.isEmpty)
+  #expect(r.diagnostics.count == 1)
+  #expect(r.diagnostics[0].severity == .warning)
+  #expect(r.completeness == .complete)
+}
+
+@Test func marksDevAsOptional() throws {
+  let r = try run(try fixture("npm/lock-v3.json"))
+  // Everything in this lock is a dev dependency.
+  #expect(r.components.allSatisfy { $0.scope == .optional })
+
+  let mixed = try run(
+    json: """
+      {"lockfileVersion": 3, "packages": {
+        "": {"dependencies": {"a": "1.0.0"}, "devDependencies": {"b": "1.0.0", "c": "1.0.0"}},
+        "node_modules/a": {"version": "1.0.0"},
+        "node_modules/b": {"version": "1.0.0", "dev": true},
+        "node_modules/c": {"version": "1.0.0", "devOptional": true}
+      }}
+      """)
+  #expect(try component(mixed, id("a", "1.0.0")).scope == .required)
+  #expect(try component(mixed, id("b", "1.0.0")).scope == .optional)
+  #expect(try component(mixed, id("c", "1.0.0")).scope == .optional)
+}
+
+@Test func resolvesWorkspaceLinks() throws {
+  let r = try run(try fixture("npm/lock-v3-workspaces.json"))
+  let everything = id("@modelcontextprotocol/server-everything", "2.3.1")
+  let filesystem = id("@modelcontextprotocol/server-filesystem", "2.4.0")
+  // Links resolve to their target workspace; the link entry itself is not a component.
+  #expect(r.components.filter { $0.name == "@modelcontextprotocol/server-everything" }.count == 1)
+  #expect(try component(r, everything).version == "2.3.1")
+  #expect(r.roots.contains(everything) && r.roots.contains(filesystem))
+  #expect(r.roots.contains(id("@modelcontextprotocol/server-memory", "2.2.1")))
+  // The workspace's own dependencies hang off the linked component.
+  #expect(edges(r, from: filesystem).contains(id("minimatch", try #require(version(of: "minimatch", in: r)))))
+  #expect(!r.components.contains { $0.name == "@modelcontextprotocol/servers" })
+  #expect(r.completeness == .complete)
+}
+
+@Test func keepsMultipleVersions() throws {
+  let r = try run(try fixture("npm/lock-v3-workspaces.json"))
+  // `semver` is installed at 7.8.4 at the top level and at 5.7.2 under execa.
+  #expect(r.components.contains { $0.id == id("semver", "7.8.4") })
+  #expect(r.components.contains { $0.id == id("semver", "5.7.2") })
+  #expect(r.components.filter { $0.name == "semver" }.count == 2)
+  // Nested resolution: execa's cross-spawn@6 uses execa's nested semver, not the hoisted one.
+  let nested = edges(r, from: id("cross-spawn", "6.0.6"))
+  #expect(nested.contains(id("semver", "5.7.2")))
+  #expect(!nested.contains(id("semver", "7.8.4")))
+  #expect(edges(r, from: id("cross-spawn", "7.0.6")).contains(id("which", "2.0.2")))
+  #expect(nested.contains(id("which", "1.3.1")))
+}
+
+@Test func npmReadsV2() throws {
+  let r = try run(try fixture("npm/lock-v2.json"))
+  #expect(r.completeness == .complete)
+  #expect(r.components.count == 66)  // aliased *-cjs installs fold into their real package
+  #expect(r.roots.contains(id("typescript", "5.8.3")))
+  #expect(r.roots.count == 4)
+  // Optional platform packages are optional.
+  #expect(try component(r, id("@esbuild/aix-ppc64", "0.23.1")).scope == .optional)
+}
+
+@Test func npmReadsV1() throws {
+  let r = try run(try fixture("npm/lock-v1.json"))
+  #expect(r.completeness == .complete)
+  #expect(r.diagnostics.isEmpty)
+  #expect(r.components.count == 223)
+  #expect(r.components.contains { $0.id == id("source-map", "0.5.7") })
+  // v1 has no root entry: the top-level installs nothing else resolves to stand in for direct dependencies.
+  #expect(
+    Set(r.roots)
+      == [
+        id("eventemitter3", "4.0.0"), id("follow-redirects", "1.9.0"), id("requires-port", "1.0.0"),
+        id("async", try #require(version(of: "async", in: r))),
+        id("auto-changelog", try #require(version(of: "auto-changelog", in: r))),
+        id("concat-stream", try #require(version(of: "concat-stream", in: r))),
+        id("expect.js", try #require(version(of: "expect.js", in: r))),
+        id("mocha", try #require(version(of: "mocha", in: r))),
+        id("nyc", try #require(version(of: "nyc", in: r))),
+        id("socket.io", try #require(version(of: "socket.io", in: r))),
+        id("sse", try #require(version(of: "sse", in: r))),
+        // Top-level ws@3.3.3 is not what socket.io's nested ws resolves to.
+        id("ws", "3.3.3"),
+      ])
+  #expect(edges(r, from: id("follow-redirects", "1.9.0")) == [id("debug", "3.2.6")])
+  #expect(edges(r, from: id("debug", "3.2.6")) == [id("ms", "2.1.2")])
+  // Nested tree: @babel/generator@7.6.0 has its own source-map@0.5.7.
+  #expect(edges(r, from: id("@babel/generator", "7.6.0")).contains(id("source-map", "0.5.7")))
+}
+
+@Test func v1NestedDependencyShadowsHoistedOne() throws {
+  let r = try run(
+    json: """
+      {"lockfileVersion": 1, "requires": true, "dependencies": {
+        "app-dep": {"version": "1.0.0", "requires": {"x": "^1.0.0"},
+          "dependencies": {"x": {"version": "1.5.0"}}},
+        "x": {"version": "2.0.0"}
+      }}
+      """)
+  #expect(edges(r, from: id("app-dep", "1.0.0")) == [id("x", "1.5.0")])
+  #expect(Set(r.components.map(\.id)) == [id("app-dep", "1.0.0"), id("x", "1.5.0"), id("x", "2.0.0")])
+  // x@2.0.0 is required by nothing, so it is a direct dependency.
+  #expect(Set(r.roots) == [id("app-dep", "1.0.0"), id("x", "2.0.0")])
+}
+
+@Test func unresolvedDependencyMakesIncomplete() throws {
+  let r = try run(
+    json: """
+      {"lockfileVersion": 3, "packages": {
+        "": {"dependencies": {"a": "1.0.0"}},
+        "node_modules/a": {"version": "1.0.0", "dependencies": {"missing-one": "^1", "missing-two": "^2"}}
+      }}
+      """)
+  #expect(r.completeness == .incomplete(reason: "unresolved: missing-one, missing-two"))
+  #expect(r.components.map(\.id) == [id("a", "1.0.0")])
+  #expect(r.diagnostics.count == 2)
+  #expect(r.diagnostics.allSatisfy { $0.severity == .warning && $0.source == RelativePath("package-lock.json") })
+  #expect(r.diagnostics.contains { $0.message.contains("missing-one") })
+}
+
+@Test func missingOptionalAndPeerDependenciesAreNotUnresolved() throws {
+  let r = try run(
+    json: """
+      {"lockfileVersion": 3, "packages": {
+        "": {"dependencies": {"a": "1.0.0"}},
+        "node_modules/a": {"version": "1.0.0",
+          "optionalDependencies": {"fsevents": "^2"},
+          "peerDependencies": {"react": "^18"}}
+      }}
+      """)
+  #expect(r.completeness == .complete)
+  #expect(r.diagnostics.isEmpty)
+}
+
+@Test func skipsOneBadEntryNotTheWholeFile() throws {
+  let r = try run(
+    json: """
+      {"lockfileVersion": 3, "packages": {
+        "": {"dependencies": {"good": "1.0.0", "bad": "1.0.0"}},
+        "node_modules/good": {"version": "1.0.0"},
+        "node_modules/bad": {"integrity": "sha512-AAAA"},
+        "node_modules/junk": 42
+      }}
+      """)
+  #expect(r.components.map(\.id) == [id("good", "1.0.0")])
+  #expect(r.roots == [id("good", "1.0.0")])
+  #expect(r.diagnostics.contains { $0.message.contains("node_modules/bad") })
+  #expect(r.diagnostics.contains { $0.message.contains("node_modules/junk") })
+  // The root's dependency on the skipped package cannot be resolved.
+  guard case .incomplete = r.completeness else {
+    Issue.record("expected incomplete")
+    return
+  }
+}
+
+@Test func resolvesAliasesToTheRealPackage() throws {
+  let r = try run(
+    json: """
+      {"lockfileVersion": 3, "packages": {
+        "": {"dependencies": {"my-alias": "npm:real-pkg@1.2.3"}},
+        "node_modules/my-alias": {"name": "real-pkg", "version": "1.2.3"}
+      }}
+      """)
+  #expect(r.roots == [id("real-pkg", "1.2.3")])
+}
+
+@Test func rejectsUnknownAndMalformedLockfiles() {
+  #expect(throws: CatalogerError.self) { try run(json: "not json") }
+  #expect(throws: CatalogerError.unsupportedFormat("package-lock.json lockfileVersion 4")) {
+    try run(json: #"{"lockfileVersion": 4, "packages": {}}"#)
+  }
+  #expect(throws: CatalogerError.self) { try run(json: #"{"packages": {}}"#) }
+}
+
+@Test func registryContainsNPMCataloger() {
+  #expect(CatalogerRegistry.all.contains { $0.ecosystem == .npm })
+  #expect(
+    CatalogerRegistry.catalogers(for: RelativePath("a/package-lock.json"), enabled: [.npm]).count == 1)
+}

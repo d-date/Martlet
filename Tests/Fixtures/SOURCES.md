@@ -1,6 +1,6 @@
 # Fixture sources
 
-v1 and v2 are real files copied unmodified from public repositories; v3 is generated (see below).
+Fixtures under `swiftpm/` are described below: v1 and v2 are real files copied unmodified from public repositories; v3 is generated. Every fixture under `npm/` is a real lockfile copied unmodified.
 
 | Fixture | Repo | Commit | License |
 | --- | --- | --- | --- |
@@ -11,8 +11,13 @@ v1 and v2 are real files copied unmodified from public repositories; v3 is gener
 | `swiftpm/show-deps-sample.json` | `swift package show-dependencies --format json` (Swift 6.4.2) on the same scratch package; its absolute directory is replaced with `/FIXTURE` | n/a | n/a |
 | `swiftpm/branch-pin/{Package.resolved,show-deps.json}` | Derived from `resolved-v3.json` and `show-deps-sample.json`: swift-log is turned into a branch pin (`branch: main`, no version) and its show-dependencies version into `unspecified` | n/a | n/a |
 | `swiftpm/pathdep/{App,Lib}` | Two scratch packages: `App` (executable product `app`) depends on `../Lib` by path. Used by the real-toolchain test, which copies them to a temp directory first | n/a | n/a |
+| `npm/lock-v1.json` | https://github.com/http-party/node-http-proxy (`package-lock.json`, lockfileVersion 1) | `9b96cd725127a024dabebec6c7ea8c807272223d` (2020-05-17) | MIT (see its `LICENSE`) |
+| `npm/lock-v2.json` | https://github.com/microsoft/vscode-extension-samples (`package-lock.json`, lockfileVersion 2) | `7c8d5ea5c0d231617240ea6e681479b193667d3f` (2025-07-24) | MIT |
+| `npm/lock-v3.json` | https://github.com/tj/commander.js (`package-lock.json`, lockfileVersion 3) | `a5a7dc084d4d2b7932e85ca049c5204e50a2c721` (2026-11-07) | MIT |
+| `npm/lock-v3-workspaces.json` | https://github.com/modelcontextprotocol/servers (`package-lock.json`, lockfileVersion 3; npm workspaces `src/*` with four `link: true` entries and 16 packages installed at two or three versions) | `a4a2e2434edf6476762e23c10099ae4931f62519` (2026-11-18) | MIT and Apache-2.0 (the project is mid-transition; see its `LICENSE`) |
 
 Notes:
 - v1 includes a pin with `"version": null` (revision only), used to check the revision fallback.
 - v2 includes a prerelease version (`605.0.0-prerelease-2026-09-15`).
 - Tests load fixtures through `fixture(_:)` in `Tests/MartletCatalogersTests/TestSupport.swift` (resolved via `#filePath`).
+- npm fixtures: `lock-v1.json` has sha1 integrities and nested `dependencies`; `lock-v2.json` has aliased installs (`string-width-cjs`); `lock-v3-workspaces.json` supplies both the workspace-link and the multiple-versions tests (no hand-written lock was needed).
