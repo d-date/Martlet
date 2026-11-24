@@ -1,0 +1,89 @@
+import Foundation
+import Martlet
+import MartletModel
+import MartletSwiftPM
+import Testing
+
+// Shaped like `swift package generate-sbom` 6.4.2 output for a package whose test target depends on a
+// package nothing else uses: the test product is `excluded`, while the package it pulls in is still
+// `required` and listed among the root package's dependencies.
+private let nativeSBOM = """
+  {"components": [
+    {"bom-ref": "app", "name": "app", "type": "application", "scope": "required",
+     "properties": [{"name": "swift-entity", "value": "swift-package"}]},
+    {"bom-ref": "app:App", "name": "App", "type": "library", "scope": "required",
+     "properties": [{"name": "swift-entity", "value": "swift-product"}]},
+    {"bom-ref": "app:AppTests", "name": "AppTests", "type": "application", "scope": "excluded",
+     "properties": [{"name": "swift-entity", "value": "swift-product"}]},
+    {"bom-ref": "swift-log", "name": "swift-log", "type": "library", "scope": "required",
+     "properties": [{"name": "swift-entity", "value": "swift-package"}]},
+    {"bom-ref": "swift-log:Logging", "name": "Logging", "type": "library", "scope": "required",
+     "properties": [{"name": "swift-entity", "value": "swift-product"}]},
+    {"bom-ref": "swift-snapshot-testing", "name": "swift-snapshot-testing", "type": "library", "scope": "required",
+     "properties": [{"name": "swift-entity", "value": "swift-package"}]},
+    {"bom-ref": "swift-snapshot-testing:SnapshotTesting", "name": "SnapshotTesting", "type": "library",
+     "scope": "required", "properties": [{"name": "swift-entity", "value": "swift-product"}]}],
+   "dependencies": [
+    {"ref": "app", "dependsOn": ["app:App", "app:AppTests", "swift-log", "swift-snapshot-testing"]},
+    {"ref": "app:App", "dependsOn": ["swift-log:Logging"]},
+    {"ref": "app:AppTests", "dependsOn": ["swift-log:Logging", "swift-snapshot-testing:SnapshotTesting"]},
+    {"ref": "swift-log", "dependsOn": ["swift-log:Logging"]},
+    {"ref": "swift-snapshot-testing", "dependsOn": ["swift-snapshot-testing:SnapshotTesting"]}]}
+  """
+
+private let showDependencies = """
+  {"identity": "app", "name": "App", "url": "/FIXTURE/App", "version": "unspecified", "dependencies": [
+    {"identity": "swift-log", "name": "swift-log", "url": "https://github.com/apple/swift-log",
+     "version": "1.17.2", "dependencies": []},
+    {"identity": "swift-snapshot-testing", "name": "swift-snapshot-testing",
+     "url": "https://github.com/pointfreeco/swift-snapshot-testing", "version": "1.18.0", "dependencies": []}]}
+  """
+
+private let app = ComponentID.local(RelativePath("App"))
+private let log = ComponentID(rawValue: "pkg:swift/github.com/apple/swift-log@1.17.2")
+private let snapshot = ComponentID(rawValue: "pkg:swift/github.com/pointfreeco/swift-snapshot-testing@1.18.0")
+
+/// Scans a repository holding one locally resolved package `App`, answering the toolchain with the
+/// native fixture above.
+private func scanTestOnlyFixture(includeDev: Bool) async throws -> SBOMDocument {
+  let root = try makeTemporaryDirectory()
+  defer { try? FileManager.default.removeItem(at: root) }
+  try write(Data("// swift-tools-version:6.0\n".utf8), to: "App/Package.swift", in: root)
+  try write(Data("{}".utf8), to: "App/.build/workspace-state.json", in: root)
+  let runner = FakeRunner { _, args in
+    if args == ["--version"] {
+      return ToolOutput(status: 0, stdout: Data("Swift version 6.4.2 (swift-6.4.2-RELEASE)\n".utf8), stderr: Data())
+    }
+    if args.contains("generate-sbom"), let i = args.firstIndex(of: "--sbom-output-dir") {
+      let file = URL(fileURLWithPath: args[i + 1], isDirectory: true).appendingPathComponent("cyclonedx1-app.json")
+      try Data(nativeSBOM.utf8).write(to: file)
+      return ToolOutput(status: 0, stdout: Data(), stderr: Data())
+    }
+    if args.contains("show-dependencies") {
+      return ToolOutput(status: 0, stdout: Data(showDependencies.utf8), stderr: Data())
+    }
+    return ToolOutput(status: 1, stdout: Data(), stderr: Data("unexpected \(args)".utf8))
+  }
+  let options = ScanOptions(root: root, useSwift: true, includeDev: includeDev)
+  return try await Scanner(options: options, runner: runner).scan()
+}
+
+@Test func testOnlySwiftDependenciesAreDevDependencies() async throws {
+  let doc = try await scanTestOnlyFixture(includeDev: false)
+  #expect(doc.inventory.sections.map(\.completeness) == [.complete])
+  #expect(doc.inventory.components[app.product("AppTests")] == nil)
+  #expect(doc.inventory.components[snapshot] == nil)
+  #expect(doc.inventory.components[snapshot.product("SnapshotTesting")] == nil)
+  #expect(doc.inventory.components[log]?.scope == .required)
+  #expect(doc.inventory.edges[app] == [log])
+  #expect(doc.inventory.edges[app.product("App")] == [log.product("Logging")])
+}
+
+@Test func includeDevKeepsTestOnlySwiftDependenciesAsOptional() async throws {
+  let doc = try await scanTestOnlyFixture(includeDev: true)
+  #expect(doc.inventory.components[app.product("AppTests")]?.scope == .optional)
+  #expect(doc.inventory.components[snapshot]?.scope == .optional)
+  #expect(doc.inventory.components[snapshot.product("SnapshotTesting")]?.scope == .optional)
+  #expect(doc.inventory.components[log]?.scope == .required)
+  #expect(doc.inventory.edges[app] == [log, snapshot])
+}

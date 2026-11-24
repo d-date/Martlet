@@ -35,9 +35,10 @@ public enum DocumentAssembler {
       root: inventory.components[topID]!, inventory: inventory, diagnostics: ordered.flatMap(\.diagnostics))
   }
 
-  /// Without `includeDev`, drops this result's `.optional` components (only npm dev dependencies, in this
-  /// plan) with every edge and root touching them; another result that requires the same package keeps
-  /// it. Names a component at the scan root `rootName` (the merge would otherwise keep the smaller name).
+  /// Without `includeDev`, drops this result's `.optional` components (npm dev dependencies, and Swift test
+  /// products with the packages only they use) with every edge and root touching them; another result
+  /// that requires the same package keeps it. Names a component at the scan root `rootName` (the merge
+  /// would otherwise keep the smaller name).
   private static func prune(
     _ r: CatalogResult, includeDev: Bool, topID: ComponentID, rootName: String
   ) -> CatalogResult {

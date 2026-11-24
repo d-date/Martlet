@@ -84,7 +84,8 @@ public enum NativeSBOMReader {
       idsByRef[entry.ref] = id
       parents[id] = packageID
       components[id] = Component(
-        id: id, name: entry.name, version: package.version, kind: entry.kind, parent: packageID, foundIn: [manifest])
+        id: id, name: entry.name, version: package.version, kind: entry.kind,
+        scope: entry.scope == "excluded" ? .excluded : .required, parent: packageID, foundIn: [manifest])
     }
 
     var edges: [ComponentID: Set<ComponentID>] = [:]
@@ -100,6 +101,9 @@ public enum NativeSBOMReader {
       let targets = dependsOn.compactMap { idsByRef[$0] }.filter { parents[$0] != from }
       if !targets.isEmpty { edges[from, default: []].formUnion(targets) }
     }
+    for id in testOnly(components: components, parents: parents, edges: edges, root: .local(packageDirectory)) {
+      components[id]?.scope = .optional
+    }
     for ref in unknownRefs.sorted() {
       diagnostics.append(
         Diagnostic(severity: .warning, source: manifest, message: "Dropped dependencies of or on unknown reference '\(ref)'"))
@@ -112,6 +116,35 @@ public enum NativeSBOMReader {
       completeness: incomplete
         ? .incomplete(reason: "some SwiftPM packages or dependency references could not be identified") : .complete,
       diagnostics: diagnostics)
+  }
+
+  /// Test products (native scope `excluded`) and what only they reach, which become `.optional` like npm
+  /// dev dependencies. The native SBOM marks only the test product itself; a package that only tests use
+  /// stays `required` there and is listed among the root package's dependencies.
+  ///
+  /// Reachability follows product edges: from the root package's products, split into test products and
+  /// the rest. A package is used when one of its products is reached.
+  private static func testOnly(
+    components: [ComponentID: Component], parents: [ComponentID: ComponentID],
+    edges: [ComponentID: Set<ComponentID>], root: ComponentID
+  ) -> Set<ComponentID> {
+    let rootProducts = components.values.filter { $0.parent == root }
+    func reach(_ seeds: [ComponentID]) -> Set<ComponentID> {
+      var seen = Set(seeds)
+      var queue = seeds
+      while let next = queue.popLast() {
+        for target in edges[next, default: []] where parents[target] != nil && seen.insert(target).inserted {
+          queue.append(target)
+        }
+      }
+      return seen
+    }
+    let tests = rootProducts.filter { $0.scope == .excluded }.map(\.id)
+    guard !tests.isEmpty else { return [] }
+    let used = reach(rootProducts.filter { $0.scope != .excluded }.map(\.id))
+    let testProducts = reach(tests).subtracting(used)
+    let usedPackages = Set(used.compactMap { parents[$0] }).union([root])
+    return testProducts.union(tests).union(testProducts.compactMap { parents[$0] }.filter { !usedPackages.contains($0) })
   }
 
   /// Pinned version and revision per package identity from `Package.resolved`. v1 files have no
@@ -186,10 +219,12 @@ private struct BOM: Decodable {
     let ref: String
     let name: String
     let type: String?
+    /// `excluded` marks test products.
+    let scope: String?
     let properties: [Property]?
 
     enum CodingKeys: String, CodingKey {
-      case ref = "bom-ref", name, type, properties
+      case ref = "bom-ref", name, type, scope, properties
     }
 
     var entity: String? { properties?.first { $0.name == "swift-entity" }?.value }

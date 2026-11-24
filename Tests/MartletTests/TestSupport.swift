@@ -28,3 +28,12 @@ struct NoToolsRunner: ToolRunner {
     throw Unexpected()
   }
 }
+
+/// A `ToolRunner` that answers from a closure instead of starting processes.
+struct FakeRunner: ToolRunner {
+  let respond: @Sendable (String, [String]) throws -> ToolOutput
+
+  func run(_ executable: String, _ args: [String], cwd: URL) async throws -> ToolOutput {
+    try respond(executable, args)
+  }
+}
