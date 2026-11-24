@@ -45,7 +45,7 @@ private func readSample() throws -> CatalogResult {
   // The root package's own product edge is dropped; its package-level edges stay.
   #expect(r.edges[root] == [log, argumentParser])
   #expect(r.edges.count == 2)
-  #expect(r.diagnostics.contains { $0.severity == .warning && $0.message.contains("build-time conditionals") })
+  #expect(r.diagnostics.contains { $0.severity == .note && $0.message.contains("build-time conditionals") })
 }
 
 @Test func revisionIsAbsentWithoutResolvedFile() throws {

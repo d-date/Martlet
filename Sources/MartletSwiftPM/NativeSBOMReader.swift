@@ -30,7 +30,7 @@ public enum NativeSBOMReader {
     let manifest = packageDirectory.appending(RelativePath("Package.swift"))
     var diagnostics = [
       Diagnostic(
-        severity: .warning, source: manifest,
+        severity: .note, source: manifest,
         message: "swift package generate-sbom ignores build-time conditionals (platforms, traits); "
           + "the graph may list dependencies a given build does not use")
     ]

@@ -34,7 +34,7 @@ public struct ScanCommand: AsyncParsableCommand {
   @Flag(help: "Include development dependencies.") var includeDev = false
   @Option(help: "Timestamp source: auto (SOURCE_DATE_EPOCH, git commit, epoch) or now.")
   var timestamp: TimestampOption = .auto
-  @Option(help: "Exit with 1 when the scan is incomplete or has warnings: none, incomplete, warning.")
+  @Option(help: "Exit with 1 when the scan is incomplete or has warnings or errors: none, incomplete, warning.")
   var failOn: FailOn = .none
 
   public init() {}
@@ -111,10 +111,14 @@ public struct ScanCommand: AsyncParsableCommand {
     if Self.shouldFail(failOn, document) { throw ExitCode(1) }
   }
 
-  /// `warning: <source>: <message>` lines in a stable order (source, message, severity).
+  /// `<severity>: <source>: <message>` lines in a stable order (source, message, severity).
   static func diagnosticLines(_ diagnostics: [Diagnostic]) -> [String] {
     diagnostics.map { d -> (String, String, String) in
-      let label = d.severity == .error ? "error" : "warning"
+      let label = switch d.severity {
+      case .note: "note"
+      case .warning: "warning"
+      case .error: "error"
+      }
       let source = d.source?.string
       return (source ?? "", d.message, source.map { "\(label): \($0): \(d.message)" } ?? "\(label): \(d.message)")
     }
@@ -125,7 +129,7 @@ public struct ScanCommand: AsyncParsableCommand {
   static func shouldFail(_ failOn: FailOn, _ document: SBOMDocument) -> Bool {
     switch failOn {
     case .none: false
-    case .warning: !document.diagnostics.isEmpty
+    case .warning: document.diagnostics.contains { $0.severity != .note }
     case .incomplete: document.inventory.sections.contains { $0.completeness != .complete }
     }
   }
