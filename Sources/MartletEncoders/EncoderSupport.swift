@@ -17,23 +17,32 @@ func describe(_ completeness: Completeness) -> String {
   }
 }
 
-/// `[user@]host:path` (scp-style git) is not a URL; `ssh://[user@]host/path` names the same remote.
-func sshURLForSCPRemote(_ url: String) -> String {
-  guard !url.contains("://"), let colon = url.firstIndex(of: ":"),
-    !url[..<colon].contains("/"), !url[..<colon].isEmpty
-  else { return url }
-  let path = url[url.index(after: colon)...].drop { $0 == "/" }
-  return "ssh://\(url[..<colon])/\(path)"
+/// A VCS remote as it may be published. scp-style `[user@]host:path` becomes `ssh://[user@]host/path`
+/// (the same remote, as a URL). Userinfo can carry credentials (`https://user:token@host/...`), so it is
+/// dropped, except `git@` on an ssh remote, which is the conventional account name and no secret.
+func publishableVCSURL(_ url: String) -> String {
+  var url = url
+  if !url.contains("://"), let colon = url.firstIndex(of: ":"), !url[..<colon].contains("/"), !url[..<colon].isEmpty {
+    let path = url[url.index(after: colon)...].drop { $0 == "/" }
+    url = "ssh://\(url[..<colon])/\(path)"
+  }
+  guard let schemeEnd = url.range(of: "://") else { return url }
+  let authorityEnd = url[schemeEnd.upperBound...].firstIndex(of: "/") ?? url.endIndex
+  guard let at = url[schemeEnd.upperBound..<authorityEnd].lastIndex(of: "@") else { return url }
+  let scheme = url[..<schemeEnd.lowerBound].lowercased()
+  if scheme == "ssh", url[schemeEnd.upperBound..<at] == "git" { return url }
+  return String(url[..<schemeEnd.upperBound] + url[url.index(after: at)...])
 }
 
 // MARK: - SPDX expression check
 
 /// Grammar check for an SPDX license expression: `expr := term ((AND | OR) term)*`,
-/// `term := "(" expr ")" | id (WITH id)?`. Ids are `[A-Za-z0-9.+-]+` and the operators are
-/// case-sensitive, so free text such as "SEE LICENSE IN LICENSE" is rejected.
+/// `term := "(" expr ")" | id (WITH exception)?`. Operators are case-sensitive, so free text such as
+/// "SEE LICENSE IN LICENSE" is rejected. An id is a `LicenseRef-` reference or an ID on the bundled SPDX
+/// License List (case-insensitive); an exception must be on the bundled exception list.
 ///
-/// Without the SPDX license list, well-formed ids that are known not to be SPDX licenses are rejected
-/// by name (case-insensitive).
+/// A trailing `+` is accepted only where the list has the `+` form itself (for example `GPL-2.0+`):
+/// spdx-tools rejects `MIT+` and the like, so those are not treated as expressions.
 func isSPDXExpression(_ text: String) -> Bool {
   var tokens: [Substring] = []
   for word in text.split(separator: " ") {
@@ -51,10 +60,12 @@ func isSPDXExpression(_ text: String) -> Bool {
     tokens += Array(repeating: ")", count: closing)
   }
 
-  let operators: Set<Substring> = ["AND", "OR", "WITH"]
   func isID(_ t: Substring) -> Bool {
-    !operators.contains(t) && !nonSPDXIdentifiers.contains(t.uppercased())
-      && t.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "." || $0 == "+" || $0 == "-") }
+    if t.hasPrefix("LicenseRef-") {
+      let ref = t.dropFirst("LicenseRef-".count)
+      return !ref.isEmpty && ref.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "." || $0 == "-") }
+    }
+    return spdxLicenseIDs.contains(t.lowercased())
   }
 
   var index = 0
@@ -70,7 +81,7 @@ func isSPDXExpression(_ text: String) -> Bool {
     index += 1
     if next() == "WITH" {
       index += 1
-      guard let exception = next(), isID(exception) else { return false }
+      guard let exception = next(), spdxExceptionIDs.contains(exception.lowercased()) else { return false }
       index += 1
     }
     return true
@@ -85,8 +96,3 @@ func isSPDXExpression(_ text: String) -> Bool {
   }
   return expression() && index == tokens.count
 }
-
-/// Common license strings that look like ids but are not on the SPDX License List.
-private let nonSPDXIdentifiers: Set<String> = [
-  "UNLICENSED", "UNKNOWN", "NONE", "NOASSERTION", "BSD", "GPL", "LGPL", "AGPL", "PUBLIC-DOMAIN", "PUBLICDOMAIN",
-]

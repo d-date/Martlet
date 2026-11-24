@@ -130,7 +130,7 @@ private struct CDXComponent: Encodable {
       }
     hashes = c.hashes.isEmpty ? nil : c.hashes.sorted().map { CDXHash(alg: $0.algorithm.rawValue, content: $0.hex) }
     licenses = c.license.flatMap(CDXLicenseChoice.choices)
-    externalReferences = c.vcs.map { [CDXExternalReference(url: sshURLForSCPRemote($0.url))] }
+    externalReferences = c.vcs.map { [CDXExternalReference(url: publishableVCSURL($0.url))] }
     let revision = c.vcs?.revision.map { [CDXProperty(name: "martlet:vcs-revision", value: $0)] } ?? []
     let allProperties = (revision + extraProperties).sorted { ($0.name, $0.value) < ($1.name, $1.value) }
     properties = allProperties.isEmpty ? nil : allProperties

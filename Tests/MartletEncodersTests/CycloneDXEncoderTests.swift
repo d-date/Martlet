@@ -116,12 +116,22 @@ private func component(_ id: ComponentID, in json: [String: Any]) -> [String: An
     #expect(refs == [["type": "vcs", "url": "ssh://git@github.com/a/b.git"]])
   }
 
+  @Test func vcsCredentialsAreDropped() throws {
+    let id = ComponentID.purl(PackageURL.swift(gitURL: "https://github.com/o/r.git", version: "1.0.0")!)
+    let doc = document(components: [
+      Component(id: id, name: "r", version: "1.0.0", vcs: VCSReference(url: "https://user:token@github.com/o/r.git"))
+    ])
+    let refs = try #require(component(id, in: try encode(doc))?["externalReferences"] as? [[String: String]])
+    #expect(refs == [["type": "vcs", "url": "https://github.com/o/r.git"]])
+  }
+
   @Test(arguments: [
     ("MIT", true), ("Apache-2.0 OR MIT", true), ("(MIT AND BSD-3-Clause) OR GPL-2.0-only WITH Classpath-exception-2.0", true),
     ("LicenseRef-Proprietary", true), ("SEE LICENSE IN LICENSE", false), ("MIT AND", false), ("(MIT", false),
     ("MIT and Apache-2.0", false), ("Public Domain", false), ("UNLICENSED", false), ("unknown", false),
     ("NONE", false), ("BSD", false), ("GPL", false), ("LGPL", false), ("AGPL", false), ("public-domain", false),
-    ("MIT OR UNLICENSED", false), ("LicenseRef-foo", true),
+    ("MIT OR UNLICENSED", false), ("LicenseRef-foo", true), ("Apache2", false), ("MIT OR Apache2", false),
+    ("GPL-2.0+", true), ("Apache-2.0 WITH LLVM-exception", true), ("MIT WITH Apache-2.0", false), ("MIT+", false),
   ])
   func declaredLicenseIsExpressionOnlyWhenValid(text: String, isExpression: Bool) throws {
     let json = try encode(document(libLicense: LicenseInfo(declared: text)))
