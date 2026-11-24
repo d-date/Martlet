@@ -5,7 +5,18 @@ public protocol ReadOnlyFileSystem: Sendable {
   func read(_ p: RelativePath) throws -> Data
   func exists(_ p: RelativePath) -> Bool
   /// Sorted list of files. Excluded directories are not descended into and symlinks are not followed.
-  func walk(excluding: ExcludeRules) throws -> [RelativePath]
+  func walk(excluding: ExcludeRules) throws -> WalkResult
+}
+
+public struct WalkResult: Sendable, Equatable {
+  public let files: [RelativePath]
+  /// Sorted directories (or entries) that could not be read and were skipped.
+  public let unreadable: [RelativePath]
+
+  public init(files: [RelativePath], unreadable: [RelativePath]) {
+    self.files = files
+    self.unreadable = unreadable
+  }
 }
 
 public struct FileSystemError: Error, Equatable {
@@ -58,7 +69,7 @@ public struct ExcludeRules: Sendable {
   private func matchesGlob(_ segments: [String]) -> Bool {
     globs.contains { glob in
       Glob.matches(
-        pattern: glob.replacing("\\", with: "/").split(separator: "/").map(String.init), segments: segments)
+        pattern: RelativePath(glob).string.split(separator: "/").map(String.init), segments: segments)
     }
   }
 }
@@ -125,19 +136,41 @@ public struct InMemoryFileSystem: ReadOnlyFileSystem {
 
   public func exists(_ p: RelativePath) -> Bool { files[p] != nil }
 
-  public func walk(excluding rules: ExcludeRules) throws -> [RelativePath] {
-    files.keys.filter { !rules.excludes(file: $0) }.sorted()
+  public func walk(excluding rules: ExcludeRules) throws -> WalkResult {
+    WalkResult(files: files.keys.filter { !rules.excludes(file: $0) }.sorted(), unreadable: [])
   }
 }
 
 public struct LocalFileSystem: ReadOnlyFileSystem {
   private let root: URL
+  private let walked = WalkedPaths()
 
   public init(root: URL) { self.root = root }
 
+  /// Maps normalized paths to the raw on-disk URLs seen during `walk`; names are never re-encoded for I/O.
+  private final class WalkedPaths: @unchecked Sendable {
+    private let lock = NSLock()
+    private var urls: [RelativePath: URL] = [:]
+
+    func set(_ new: [RelativePath: URL]) {
+      lock.lock()
+      defer { lock.unlock() }
+      urls.merge(new) { _, last in last }
+    }
+
+    subscript(path: RelativePath) -> URL? {
+      lock.lock()
+      defer { lock.unlock() }
+      return urls[path]
+    }
+  }
+
   private func url(_ p: RelativePath) throws -> URL {
-    if p.string == ".." || p.string.hasPrefix("../") {
-      throw FileSystemError(message: "Path escapes the root: \(p.string)")
+    if let raw = walked[p] { return raw }
+    let segments = p.string.split(separator: "/")
+    // `:` is rejected so a segment such as `C:` cannot escape the root on Windows.
+    if segments.contains(where: { $0 == ".." || $0.contains(":") }) {
+      throw FileSystemError(message: "Unsafe path: \(p.string)")
     }
     return p.string == "." ? root : root.appendingPathComponent(p.string)
   }
@@ -146,28 +179,46 @@ public struct LocalFileSystem: ReadOnlyFileSystem {
 
   public func exists(_ p: RelativePath) -> Bool {
     guard let u = try? url(p) else { return false }
-    return FileManager.default.fileExists(atPath: u.path)
+    return (try? u.checkResourceIsReachable()) ?? false
   }
 
-  public func walk(excluding rules: ExcludeRules) throws -> [RelativePath] {
-    var result: [RelativePath] = []
-    try walkDirectory(RelativePath("."), rules: rules, into: &result)
-    return result.sorted()
+  public func walk(excluding rules: ExcludeRules) throws -> WalkResult {
+    var files: [RelativePath: URL] = [:]
+    var unreadable: [RelativePath] = []
+    // Only an unreadable root is fatal.
+    let rootEntries = try entries(of: root)
+    walkEntries(rootEntries, in: RelativePath("."), rules: rules, files: &files, unreadable: &unreadable)
+    walked.set(files)
+    return WalkResult(files: files.keys.sorted(), unreadable: unreadable.sorted())
   }
 
-  private func walkDirectory(_ dir: RelativePath, rules: ExcludeRules, into result: inout [RelativePath]) throws {
-    let fm = FileManager.default
-    for name in try fm.contentsOfDirectory(atPath: try url(dir).path) {
-      let path = dir.appending(RelativePath(name))
-      // attributesOfItem uses lstat, so symlinks report `.typeSymbolicLink` and are skipped.
-      let type = try fm.attributesOfItem(atPath: try url(path).path)[.type] as? FileAttributeType
-      switch type {
-      case .typeDirectory:
-        if !rules.excludesDirectory(path) { try walkDirectory(path, rules: rules, into: &result) }
-      case .typeRegular:
-        if !rules.excludesFile(path) { result.append(path) }
-      default:
+  private static let keys: [URLResourceKey] = [.isSymbolicLinkKey, .isDirectoryKey, .isRegularFileKey]
+
+  private func entries(of dir: URL) throws -> [URL] {
+    try FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: Self.keys, options: [])
+  }
+
+  private func walkEntries(
+    _ entries: [URL], in dir: RelativePath, rules: ExcludeRules, files: inout [RelativePath: URL],
+    unreadable: inout [RelativePath]
+  ) {
+    for entry in entries {
+      // Normalized only for output and rule matching; `entry` keeps the raw on-disk name.
+      let path = dir.appending(RelativePath(entry.lastPathComponent))
+      guard let values = try? entry.resourceValues(forKeys: Set(Self.keys)) else {
+        unreadable.append(path)
         continue
+      }
+      if values.isSymbolicLink == true { continue }
+      if values.isDirectory == true {
+        if rules.excludesDirectory(path) { continue }
+        guard let children = try? self.entries(of: entry) else {
+          unreadable.append(path)
+          continue
+        }
+        walkEntries(children, in: path, rules: rules, files: &files, unreadable: &unreadable)
+      } else if values.isRegularFile == true, !rules.excludesFile(path) {
+        files[path] = entry
       }
     }
   }
