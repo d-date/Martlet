@@ -54,9 +54,26 @@ public struct ScanCommand: AsyncParsableCommand {
     if stdout && formats.count != 1 {
       throw ValidationError("--stdout needs exactly one format")
     }
+    if let name, name.contains("/") || name.contains("\\") || name == "." || name == ".." {
+      throw ValidationError("--name must be a plain file name: \(name)")
+    }
   }
 
+  /// Runtime failures (scan or write errors) exit 2, apart from --fail-on (1) and usage errors (64).
   public func run() async throws {
+    do {
+      try await scan()
+    } catch let code as ExitCode {
+      throw code
+    } catch let error as ValidationError {
+      throw error
+    } catch {
+      FileHandle.standardError.write(Data("error: \(error)\n".utf8))
+      throw ExitCode(2)
+    }
+  }
+
+  private func scan() async throws {
     let formats = try formats()
     let root = URL(fileURLWithPath: path, isDirectory: true).standardizedFileURL
     let rules = ExcludeRules(
@@ -71,7 +88,8 @@ public struct ScanCommand: AsyncParsableCommand {
       gitCommitTime: { await Self.gitCommitTime(root) })
     let meta = DocumentMetadata(timestamp: time, toolVersion: martletVersion)
 
-    let fileName = name ?? root.lastPathComponent
+    let last = root.lastPathComponent
+    let fileName = name ?? (last.isEmpty || last == "/" ? "sbom" : last)
     let outputURL = URL(fileURLWithPath: outputDir, isDirectory: true)
     if !stdout { try FileManager.default.createDirectory(at: outputURL, withIntermediateDirectories: true) }
     for spec in formats {
