@@ -133,7 +133,7 @@ public struct SwiftPMIntegration {
     let name = packageDirectory.string == "." ? root.lastPathComponent : String(packageDirectory.string.split(separator: "/").last!)
     return CatalogResult(
       ecosystem: .swiftpm, source: manifest, roots: [id],
-      components: [Component(id: id, name: name, foundIn: [manifest])], edges: [:], completeness: completeness,
+      components: [Component(id: id, name: name, kind: .application, foundIn: [manifest])], edges: [:], completeness: completeness,
       diagnostics: diagnostics)
   }
 
