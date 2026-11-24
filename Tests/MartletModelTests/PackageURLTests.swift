@@ -1,0 +1,104 @@
+import Testing
+
+@testable import MartletModel
+
+@Suite struct PackageURLTests {
+  @Test(arguments: [
+    ("https://github.com/apple/swift-log.git", "1.17.2", "pkg:swift/github.com/apple/swift-log@1.17.2"),
+    ("https://github.com/Alamofire/Alamofire/", "5.4.3", "pkg:swift/github.com/Alamofire/Alamofire@5.4.3"),
+    ("git@GitHub.com:pointfreeco/swift-composable-architecture.git", "1.0.0", "pkg:swift/github.com/pointfreeco/swift-composable-architecture@1.0.0"),
+    ("https://gitlab.com/group/sub/repo", nil, "pkg:swift/gitlab.com/group/sub/repo"),
+    ("ssh://git@github.com:22/apple/swift-nio.git", "2.0.0", "pkg:swift/github.com/apple/swift-nio@2.0.0"),
+    ("https://user:token@GitHub.com/Owner/Repo.git/", nil, "pkg:swift/github.com/Owner/Repo"),
+    ("https://github.com/apple/swift-log.git?x=1#frag", nil, "pkg:swift/github.com/apple/swift-log"),
+  ] as [(String, String?, String)])
+  func swiftFromGitURL(url: String, version: String?, expected: String) {
+    #expect(PackageURL.swift(gitURL: url, version: version)?.description == expected)
+  }
+
+  @Test(arguments: ["", "not a url", "https://github.com/onlyowner", "https://github.com", "file:///tmp/repo", "/tmp/a/b", "C:\\a\\b", "https://h/a/../b"])
+  func swiftFromGitURLRejects(url: String) {
+    #expect(PackageURL.swift(gitURL: url, version: nil) == nil)
+  }
+
+  @Test func swiftRegistry() {
+    #expect(PackageURL.swiftRegistry(scope: "apple", name: "swift-log", version: "1.0.0").description == "pkg:swift/apple/swift-log@1.0.0")
+  }
+
+  @Test func npmScoped() {
+    #expect(PackageURL.npm(name: "@babel/core", version: "7.24.0").description == "pkg:npm/%40babel/core@7.24.0")
+  }
+
+  @Test func npmLowercasesNameAndScope() {
+    #expect(PackageURL.npm(name: "@Babel/Core", version: nil).description == "pkg:npm/%40babel/core")
+    #expect(PackageURL.npm(name: "JSONStream", version: "1.0.0").description == "pkg:npm/jsonstream@1.0.0")
+  }
+
+  @Test func swiftKeepsCase() throws {
+    let p = try PackageURL(parsing: "pkg:swift/github.com/Alamofire/Alamofire@5.4.3")
+    #expect(p.namespace == "github.com/Alamofire")
+    #expect(p.name == "Alamofire")
+  }
+
+  @Test(arguments: [
+    "pkg:npm/%40babel/core@7.24.0",
+    "pkg:swift/github.com/apple/swift-log@1.17.2",
+    "pkg:npm/foo@1.0.0?arch=x64#lib",
+    "pkg:npm/foo@1.0.0%2Bbuild.5",
+    "pkg:npm/foo@1.0.0?a=b%26c&z=%2F#a/b",
+  ])
+  func roundTrip(s: String) throws {
+    #expect(try PackageURL(parsing: s).description == s)
+  }
+
+  @Test func parseDecodesAndNormalizes() throws {
+    let p = try PackageURL(parsing: "PKG:NPM/%40Babel/Core@1.0.0%2Bx?B=2&a=1&empty=#./a//b/..")
+    #expect(p.type == .npm)
+    #expect(p.namespace == "@babel")
+    #expect(p.name == "core")
+    #expect(p.version == "1.0.0+x")
+    #expect(p.qualifiers == ["b": "2", "a": "1"] as [String: String])
+    #expect(p.subpath == "a/b")
+    #expect(p.description == "pkg:npm/%40babel/core@1.0.0%2Bx?a=1&b=2#a/b")
+  }
+
+  @Test func versionSplitsOnRightmostAt() throws {
+    let p = try PackageURL(parsing: "pkg:npm/%40scope/name@1.0.0")
+    #expect(p.namespace == "@scope")
+    #expect(p.version == "1.0.0")
+  }
+
+  @Test func encodesReservedCharacters() {
+    let p = PackageURL(type: .swift, namespace: "github.com/a b", name: "r?#@", version: "1 2", qualifiers: ["k": "a&b=c"], subpath: "x y/z")
+    #expect(p.description == "pkg:swift/github.com/a%20b/r%3F%23%40@1%202?k=a%26b%3Dc#x%20y/z")
+    #expect(try! PackageURL(parsing: p.description) == p)
+  }
+
+  @Test func qualifiersAreSorted() {
+    let p = PackageURL(type: .npm, namespace: nil, name: "a", version: "1", qualifiers: ["z": "1", "a": "2"], subpath: nil)
+    #expect(p.description == "pkg:npm/a@1?a=2&z=1")
+  }
+
+  @Test func comparableOrdersByCanonicalForm() {
+    let a = PackageURL.npm(name: "a", version: "1")
+    let b = PackageURL.npm(name: "b", version: "1")
+    #expect(a < b)
+    #expect([b, a].sorted() == [a, b])
+  }
+
+  @Test(arguments: [
+    ("npm/foo", PurlError.notAPurl),
+    ("pkg:npm", .missingName),
+    ("pkg:npm/", .missingName),
+    ("pkg:cargo/serde@1.0", .unsupportedType("cargo")),
+    ("pkg:swift/swift-log@1.0.0", .missingNamespace),
+  ] as [(String, PurlError)])
+  func rejects(s: String, error: PurlError) {
+    #expect(throws: error) { try PackageURL(parsing: s) }
+  }
+
+  @Test(arguments: ["pkg:npm/foo%zz", "pkg:npm/foo%4", "pkg:npm/foo%ff", "pkg:npm/a%2Fb", "pkg:npm/foo?novalue", "pkg:npm/foo?a=1&a=2", "pkg:npm/foo?=1"])
+  func rejectsMalformed(s: String) {
+    #expect(throws: PurlError.self) { try PackageURL(parsing: s) }
+  }
+}
