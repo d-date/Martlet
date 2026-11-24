@@ -89,23 +89,21 @@ private func makeTempTree(_ files: [String: String]) throws -> URL {
   #expect(try walked(".\\examples\\**") == ["a/b/c/x.json", "a/x.json", "a/y.json"])
 }
 
+#if !os(Windows)
 @Test(.enabled(if: getuid() != 0))
 func unreadableSubdirectoryIsListedNotFatal() throws {
-  #if os(Windows)
-    return
-  #else
-    let root = try makeTempTree(["ok/a.json": "", "locked/b.json": "", "z.json": ""])
-    let locked = root.appendingPathComponent("locked").path
-    try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: locked)
-    defer {
-      try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked)
-      try? FileManager.default.removeItem(at: root)
-    }
-    let result = try LocalFileSystem(root: root).walk(excluding: .defaults)
-    #expect(result.files.map(\.string) == ["ok/a.json", "z.json"])
-    #expect(result.unreadable.map(\.string) == ["locked"])
-  #endif
+  let root = try makeTempTree(["ok/a.json": "", "locked/b.json": "", "z.json": ""])
+  let locked = root.appendingPathComponent("locked").path
+  try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: locked)
+  defer {
+    try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked)
+    try? FileManager.default.removeItem(at: root)
+  }
+  let result = try LocalFileSystem(root: root).walk(excluding: .defaults)
+  #expect(result.files.map(\.string) == ["ok/a.json", "z.json"])
+  #expect(result.unreadable.map(\.string) == ["locked"])
 }
+#endif
 
 @Test func decomposedNameIsListedNormalizedAndReadable() throws {
   let root = FileManager.default.temporaryDirectory.appendingPathComponent("martlet-\(UUID().uuidString)")

@@ -10,7 +10,7 @@ public protocol ReadOnlyFileSystem: Sendable {
 
 public struct WalkResult: Sendable, Equatable {
   public let files: [RelativePath]
-  /// Sorted directories (or entries) that could not be read and were skipped.
+  /// Sorted directories or entries that could not be read, or vanished during the walk, and were skipped.
   public let unreadable: [RelativePath]
 
   public init(files: [RelativePath], unreadable: [RelativePath]) {
