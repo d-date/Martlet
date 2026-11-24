@@ -171,6 +171,12 @@
         "pkg:npm/lodash@4.17.20"
       ],
       "ref" : "file:web"
+    },
+    {
+      "dependsOn" : [
+
+      ],
+      "ref" : "pkg:npm/lodash@4.17.20"
     }
   ],
   "metadata" : {

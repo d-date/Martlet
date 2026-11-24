@@ -251,4 +251,37 @@ private func component(_ id: ComponentID, in json: [String: Any]) -> [String: An
     let second = try CycloneDXEncoder().encode(doc, meta)
     #expect(first == second)
   }
+  /// CycloneDX 1.6: a component known to have no dependencies is listed with an empty `dependsOn`;
+  /// one whose dependencies are unknown is left out.
+  @Test func leavesAreListedOnlyWhenTheirSectionsAreComplete() throws {
+    let lockfile = RelativePath("web/package-lock.json")
+    let resolved = RelativePath("ios/App.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved")
+    let web = ComponentID.local(RelativePath("web"))
+    let ios = ComponentID.local(RelativePath("ios"))
+    let leaf = ComponentID.purl(PackageURL.npm(name: "leaf", version: "1.0.0"))
+    let pin = ComponentID.purl(PackageURL.swift(gitURL: "https://github.com/apple/swift-log", version: "1.17.2")!)
+
+    var inventory = Inventory()
+    let root = Component(id: top, name: "repo", kind: .application)
+    inventory.insert(root)
+    inventory.merge(
+      CatalogResult(
+        ecosystem: .npm, source: lockfile, roots: [leaf],
+        components: [Component(id: web, name: "web", kind: .application), Component(id: leaf, name: "leaf", foundIn: [lockfile])],
+        edges: [web: [leaf]], completeness: .complete))
+    inventory.merge(
+      CatalogResult(
+        ecosystem: .xcode, source: resolved, roots: [pin],
+        components: [Component(id: ios, name: "ios", kind: .application), Component(id: pin, name: "swift-log", foundIn: [resolved])],
+        edges: [ios: [pin]], completeness: .incomplete(reason: "no graph"), project: RelativePath("ios")))
+    inventory.addEdge(from: top, to: web)
+    inventory.addEdge(from: top, to: ios)
+
+    let json = try encode(SBOMDocument(root: root, inventory: inventory, diagnostics: []))
+    let dependencies = try #require(json["dependencies"] as? [[String: Any]])
+    let byRef = Dictionary(uniqueKeysWithValues: dependencies.map { ($0["ref"] as! String, $0["dependsOn"] as! [String]) })
+    #expect(byRef[leaf.rawValue] == [])
+    #expect(byRef[pin.rawValue] == nil)
+    #expect(byRef[web.rawValue] == [leaf.rawValue])
+  }
 }
