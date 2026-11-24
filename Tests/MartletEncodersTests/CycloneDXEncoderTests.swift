@@ -88,6 +88,10 @@ private func component(_ id: ComponentID, in json: [String: Any]) -> [String: An
     let project = try #require(component(app, in: json))
     #expect(project["purl"] == nil)
     #expect(project["version"] == nil)
+    // Scope is a runtime claim about dependencies; first-party projects and the root carry none.
+    #expect(project["scope"] == nil)
+    let root = try #require((json["metadata"] as? [String: Any])?["component"] as? [String: Any])
+    #expect(root["scope"] == nil)
   }
 
   @Test func vcsBecomesExternalReferenceAndRevisionProperty() throws {
@@ -115,7 +119,9 @@ private func component(_ id: ComponentID, in json: [String: Any]) -> [String: An
   @Test(arguments: [
     ("MIT", true), ("Apache-2.0 OR MIT", true), ("(MIT AND BSD-3-Clause) OR GPL-2.0-only WITH Classpath-exception-2.0", true),
     ("LicenseRef-Proprietary", true), ("SEE LICENSE IN LICENSE", false), ("MIT AND", false), ("(MIT", false),
-    ("MIT and Apache-2.0", false), ("Public Domain", false),
+    ("MIT and Apache-2.0", false), ("Public Domain", false), ("UNLICENSED", false), ("unknown", false),
+    ("NONE", false), ("BSD", false), ("GPL", false), ("LGPL", false), ("AGPL", false), ("public-domain", false),
+    ("MIT OR UNLICENSED", false), ("LicenseRef-foo", true),
   ])
   func declaredLicenseIsExpressionOnlyWhenValid(text: String, isExpression: Bool) throws {
     let json = try encode(document(libLicense: LicenseInfo(declared: text)))
@@ -185,6 +191,48 @@ private func component(_ id: ComponentID, in json: [String: Any]) -> [String: An
     #expect(compositions.first?["aggregate"] as? String == aggregate)
     #expect(compositions.first?["assemblies"] as? [String] == [app.rawValue])
     #expect(compositions.first?["dependencies"] as? [String] == [app.rawValue])
+  }
+
+  @Test func equalDeclaredAndConcludedIsOneExpression() throws {
+    let json = try encode(document(libLicense: LicenseInfo(declared: "MIT", concluded: "MIT")))
+    let licenses = try #require(component(lib, in: json)?["licenses"] as? [[String: String]])
+    #expect(licenses == [["expression": "MIT", "acknowledgement": "concluded"]])
+  }
+
+  @Test func sectionsOfOneProjectFoldToTheWeakestCompleteness() throws {
+    var doc = document(completeness: .complete)
+    var inventory = doc.inventory
+    inventory.merge(
+      CatalogResult(
+        ecosystem: .swiftpm, source: RelativePath("app/Package.resolved"), roots: [], components: [],
+        edges: [:], completeness: .incomplete(reason: "no graph")))
+    doc = SBOMDocument(root: doc.root, inventory: inventory, diagnostics: [])
+    let json = try encode(doc)
+    let compositions = try #require(json["compositions"] as? [[String: Any]])
+    #expect(compositions.count == 1)
+    #expect(compositions.first?["aggregate"] as? String == "incomplete")
+    #expect(compositions.first?["assemblies"] as? [String] == [app.rawValue])
+
+    let properties = try #require(component(app, in: json)?["properties"] as? [[String: String]])
+    #expect(properties == [
+      ["name": "martlet:completeness:npm", "value": "complete"],
+      ["name": "martlet:completeness:swiftpm", "value": "incomplete: no graph"],
+    ])
+  }
+
+  @Test(arguments: [
+    (Completeness.complete, Completeness.unknown, "unknown"), (.unknown, .incomplete(reason: "x"), "unknown"),
+    (.complete, .complete, "complete"),
+  ])
+  func weakestCompletenessWins(first: Completeness, second: Completeness, aggregate: String) throws {
+    var inventory = document(completeness: first).inventory
+    inventory.merge(
+      CatalogResult(
+        ecosystem: .swiftpm, source: RelativePath("app/Package.resolved"), roots: [], components: [],
+        edges: [:], completeness: second))
+    let doc = SBOMDocument(root: document().root, inventory: inventory, diagnostics: [])
+    let compositions = try #require(try encode(doc)["compositions"] as? [[String: Any]])
+    #expect(compositions.map { $0["aggregate"] as? String } == [aggregate])
   }
 
   @Test func sameInputSameBytes() throws {
