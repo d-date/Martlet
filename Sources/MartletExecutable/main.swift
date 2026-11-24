@@ -1,3 +1,0 @@
-import MartletCLI
-
-MartletCLI.run()

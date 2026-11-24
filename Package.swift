@@ -46,7 +46,11 @@ let package = Package(
       name: "MartletSwiftPMTests", dependencies: ["MartletSwiftPM", "MartletCatalogers", "MartletModel"]),
     .testTarget(
       name: "MartletTests",
-      dependencies: ["Martlet", "MartletSwiftPM", "MartletCatalogers", "MartletEncoders", "MartletModel"]),
+      dependencies: [
+        "Martlet", "MartletSwiftPM", "MartletCatalogers", "MartletEncoders", "MartletModel", "MartletCLI",
+        // Built alongside the tests so CLITests can run the real binary.
+        "MartletExecutable",
+      ]),
   ],
   swiftLanguageModes: [.v6]
 )
