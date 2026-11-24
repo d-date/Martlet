@@ -1,18 +1,22 @@
 import Foundation
 import MartletCatalogers
+import MartletModel
 
 #if canImport(Glibc)
   import Glibc
 #elseif canImport(Musl)
   import Musl
 #endif
-import MartletModel
 
 /// Catalogs one SwiftPM package with the toolchain's native SBOM support (Swift 6.4+), falling back to
-/// `Package.resolved` when the toolchain is missing or too old.
+/// `Package.resolved` when the package has not resolved its dependencies locally or the toolchain is
+/// missing or too old. It never resolves dependencies itself, so it neither touches the network nor
+/// rewrites `Package.resolved`.
 public struct SwiftPMIntegration {
   static let minimumVersion = SwiftVersion(major: 6, minor: 4, patch: 0)
-  static let fallbackWarning = "Swift 6.4+ not found; dependency graph is incomplete"
+  static let toolchainWarning = "Swift 6.4+ not found; dependency graph is incomplete"
+  static let unresolvedWarning =
+    "dependencies are not resolved locally; run `swift package resolve` for a complete graph"
 
   private let runner: any ToolRunner
   private let root: URL
@@ -36,8 +40,12 @@ public struct SwiftPMIntegration {
   }
 
   public func catalog(packageDirectory: RelativePath) async -> CatalogResult {
+    let workspaceState = packageDirectory.appending(RelativePath(".build/workspace-state.json"))
+    guard FileManager.default.fileExists(atPath: url(workspaceState).path) else {
+      return resolvedFallback(packageDirectory, reason: Self.unresolvedWarning)
+    }
     guard let version = await SwiftToolchain.detect(runner: runner), version >= Self.minimumVersion else {
-      return resolvedFallback(packageDirectory)
+      return resolvedFallback(packageDirectory, reason: Self.toolchainWarning)
     }
     do {
       return try await native(packageDirectory)
@@ -72,11 +80,14 @@ public struct SwiftPMIntegration {
       packageDirectory: packageDirectory, scanRoot: root.path)
   }
 
-  /// Runs `swift package --package-path <path> <subcommand> <args>` and returns stdout; a non-zero exit
-  /// carries the last 20 lines of stderr.
+  /// Runs `swift package --package-path <path> <subcommand> --disable-automatic-resolution <args>` and
+  /// returns stdout; a non-zero exit carries the last 20 lines of stderr. Without automatic resolution a
+  /// stale checkout fails the command instead of fetching or rewriting `Package.resolved`.
   @discardableResult
   private func swiftPackage(_ packagePath: String, _ subcommand: String, _ args: [String]) async throws -> Data {
-    let output = try await runner.run("swift", ["package", "--package-path", packagePath, subcommand] + args, cwd: root)
+    let output = try await runner.run(
+      "swift", ["package", "--package-path", packagePath, subcommand, "--disable-automatic-resolution"] + args,
+      cwd: root)
     guard output.status == 0 else {
       let tail = String(decoding: output.stderr, as: UTF8.self).trimmingCharacters(in: .newlines)
         .split(separator: "\n", omittingEmptySubsequences: false).suffix(20).joined(separator: "\n")
@@ -85,14 +96,14 @@ public struct SwiftPMIntegration {
     return output.stdout
   }
 
-  private func resolvedFallback(_ packageDirectory: RelativePath) -> CatalogResult {
+  private func resolvedFallback(_ packageDirectory: RelativePath, reason: String) -> CatalogResult {
     let path = packageDirectory.appending(RelativePath("Package.resolved"))
-    let warning = Diagnostic(severity: .warning, source: path, message: Self.fallbackWarning)
+    let warning = Diagnostic(severity: .warning, source: path, message: reason)
     let file: InputFile
     do {
       file = InputFile(path: path, data: try Data(contentsOf: url(path)))
     } catch {
-      return rootOnly(packageDirectory, completeness: .incomplete(reason: Self.fallbackWarning), diagnostics: [warning])
+      return rootOnly(packageDirectory, completeness: .incomplete(reason: reason), diagnostics: [warning])
     }
     do {
       let r = try SwiftPMResolvedCataloger().catalog(file, in: LocalFileSystem(root: root))
@@ -102,7 +113,7 @@ public struct SwiftPMIntegration {
     } catch {
       let unreadable = Diagnostic(severity: .warning, source: path, message: "Cannot read Package.resolved: \(error)")
       return rootOnly(
-        packageDirectory, completeness: .incomplete(reason: Self.fallbackWarning), diagnostics: [warning, unreadable])
+        packageDirectory, completeness: .incomplete(reason: reason), diagnostics: [warning, unreadable])
     }
   }
 

@@ -1,5 +1,11 @@
 import Foundation
 
+#if canImport(Glibc)
+  import Glibc
+#elseif canImport(Musl)
+  import Musl
+#endif
+
 public struct ToolOutput: Sendable, Equatable {
   public let status: Int32
   public let stdout: Data
@@ -17,13 +23,21 @@ public protocol ToolRunner: Sendable {
   func run(_ executable: String, _ args: [String], cwd: URL) async throws -> ToolOutput
 }
 
-public struct ToolNotFound: Error, Equatable {
-  public let executable: String
+public enum ToolRunnerError: Error, Equatable {
+  case notFound(String)
+  /// The tool ran longer than the runner's timeout and was killed.
+  case timedOut(Duration)
+  /// The tool was killed by a signal (POSIX) rather than exiting with a status.
+  case signaled(Int32)
 }
 
 /// Runs tools with Foundation's `Process`, resolving bare names through `PATH`.
 public struct ProcessToolRunner: ToolRunner {
-  public init() {}
+  public let timeout: Duration
+
+  public init(timeout: Duration = .seconds(300)) {
+    self.timeout = timeout
+  }
 
   public func run(_ executable: String, _ args: [String], cwd: URL) async throws -> ToolOutput {
     let process = Process()
@@ -55,10 +69,27 @@ public struct ProcessToolRunner: ToolRunner {
       collected.stderr = err.readDataToEndOfFile()
       done.leave()
     }
-    let status = await withCheckedContinuation { continuation in
-      done.notify(queue: .global()) { continuation.resume(returning: process.terminationStatus) }
+    DispatchQueue.global().asyncAfter(deadline: .now() + Self.seconds(timeout)) {
+      guard process.isRunning else { return }
+      collected.markTimedOut()
+      process.terminate()
+      // A child that ignores SIGTERM is killed after a grace period.
+      #if !os(Windows)
+        DispatchQueue.global().asyncAfter(deadline: .now() + 5) {
+          if process.isRunning { kill(process.processIdentifier, SIGKILL) }
+        }
+      #endif
     }
-    return ToolOutput(status: status, stdout: collected.stdout, stderr: collected.stderr)
+    await withCheckedContinuation { continuation in
+      done.notify(queue: .global()) { continuation.resume() }
+    }
+    if collected.timedOut { throw ToolRunnerError.timedOut(timeout) }
+    if process.terminationReason == .uncaughtSignal { throw ToolRunnerError.signaled(process.terminationStatus) }
+    return ToolOutput(status: process.terminationStatus, stdout: collected.stdout, stderr: collected.stderr)
+  }
+
+  private static func seconds(_ d: Duration) -> Double {
+    Double(d.components.seconds) + Double(d.components.attoseconds) / 1e18
   }
 
   /// A name containing a path separator is used as is; a bare name is searched in `PATH`.
@@ -82,12 +113,18 @@ public struct ProcessToolRunner: ToolRunner {
         if FileManager.default.isExecutableFile(atPath: candidate.path) { return candidate }
       }
     }
-    throw ToolNotFound(executable: executable)
+    throw ToolRunnerError.notFound(executable)
   }
 }
 
-/// Written by the two reader threads; read only after the dispatch group has completed.
+/// `stdout` and `stderr` are written by the two reader threads and read only after the dispatch group
+/// has completed. `timedOut` can race with completion, so it is locked.
 private final class Collected: @unchecked Sendable {
   var stdout = Data()
   var stderr = Data()
+  private let lock = NSLock()
+  private var didTimeOut = false
+
+  func markTimedOut() { lock.withLock { didTimeOut = true } }
+  var timedOut: Bool { lock.withLock { didTimeOut } }
 }

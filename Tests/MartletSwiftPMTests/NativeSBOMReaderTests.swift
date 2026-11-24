@@ -1,4 +1,5 @@
 import Foundation
+import MartletCatalogers
 import MartletModel
 import MartletSwiftPM
 import Testing
@@ -116,4 +117,46 @@ func pathDependenciesAreLocalToScanRoot(scanRoot: String, separator: String) thr
       cyclonedx: Data("{".utf8), showDependencies: Data("{}".utf8), resolved: nil,
       packageDirectory: RelativePath("."), scanRoot: "/")
   }
+}
+
+@Test func branchPinUsesResolvedRevisionAsVersion() throws {
+  // swift-log pinned to a branch: show-dependencies reports `unspecified`, Package.resolved has only a revision.
+  let resolved = try fixture("swiftpm/branch-pin/Package.resolved")
+  let r = try NativeSBOMReader.read(
+    cyclonedx: fixture("swiftpm/native-sample.cdx.json"),
+    showDependencies: fixture("swiftpm/branch-pin/show-deps.json"), resolved: resolved,
+    packageDirectory: RelativePath("."), scanRoot: "/FIXTURE")
+  let revision = "c7413d967b97aae67c46452bf7645bdb7b200e8e"
+  let expected = ComponentID(rawValue: "pkg:swift/github.com/apple/swift-log@\(revision)")
+  let logPackage = try #require(r.components.first { $0.id == expected })
+  #expect(logPackage.vcs?.revision == revision)
+  #expect(r.components.contains { $0.id == expected.product("Logging") })
+  // Same ID as the Package.resolved cataloger, so the two results merge.
+  let fromResolved = try SwiftPMResolvedCataloger().catalog(
+    InputFile(path: RelativePath("Package.resolved"), data: resolved), in: InMemoryFileSystem([:]))
+  #expect(fromResolved.components.contains { $0.id == expected })
+}
+
+@Test func packageKindsFollowRoleNotNativeType() throws {
+  let r = try readSample()
+  // Native marks swift-argument-parser as `application`; as a package it is a library.
+  #expect(r.components.first { $0.id == argumentParser }?.kind == .library)
+  #expect(r.components.first { $0.id == root }?.kind == .application)
+  #expect(r.components.first { $0.id == argumentParser.product("ArgumentParser") }?.kind == .library)
+}
+
+@Test func unknownDependencyRefsMakeGraphIncomplete() throws {
+  var bom = try JSONSerialization.jsonObject(with: fixture("swiftpm/native-sample.cdx.json")) as! [String: Any]
+  var deps = bom["dependencies"] as! [[String: Any]]
+  deps.append(["ref": "sample:App", "dependsOn": ["ghost:Thing"]])
+  bom["dependencies"] = deps
+  let r = try NativeSBOMReader.read(
+    cyclonedx: JSONSerialization.data(withJSONObject: bom), showDependencies: fixture("swiftpm/show-deps-sample.json"),
+    resolved: nil, packageDirectory: RelativePath("."), scanRoot: "/FIXTURE")
+  guard case .incomplete = r.completeness else {
+    Issue.record("expected incomplete, got \(r.completeness)")
+    return
+  }
+  #expect(r.diagnostics.contains { $0.message.contains("ghost:Thing") })
+  #expect(r.edges[root.product("App")]?.count == 2)
 }

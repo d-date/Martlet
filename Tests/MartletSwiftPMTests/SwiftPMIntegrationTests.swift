@@ -4,15 +4,32 @@ import MartletSwiftPM
 import Testing
 
 private let fallbackWarning = "Swift 6.4+ not found; dependency graph is incomplete"
+private let unresolvedWarning = "dependencies are not resolved locally; run `swift package resolve` for a complete graph"
 private let logPackage = ComponentID(rawValue: "pkg:swift/github.com/apple/swift-log@1.17.2")
+private let swift642 = "Swift version 6.4.2 (swift-6.4.2-RELEASE)\n"
 
-/// A scan root holding `App/Package.resolved` (the v3 fixture).
-private func rootWithResolved() throws -> URL {
+/// Creates `App/.build/workspace-state.json`, the marker that `App` has resolved its dependencies locally.
+private func markResolved(_ root: URL) throws {
+  let build = root.appendingPathComponent("App/.build", isDirectory: true)
+  try FileManager.default.createDirectory(at: build, withIntermediateDirectories: true)
+  try Data("{}".utf8).write(to: build.appendingPathComponent("workspace-state.json"))
+}
+
+/// A scan root holding `App/Package.resolved` (the v3 fixture), resolved locally unless told otherwise.
+private func rootWithResolved(resolvedLocally: Bool = true) throws -> URL {
   let root = try makeTemporaryDirectory()
   let app = root.appendingPathComponent("App", isDirectory: true)
   try FileManager.default.createDirectory(at: app, withIntermediateDirectories: true)
   try fixture("swiftpm/resolved-v3.json").write(to: app.appendingPathComponent("Package.resolved"))
+  if resolvedLocally { try markResolved(root) }
   return root
+}
+
+private final class CallLog: @unchecked Sendable {
+  private let lock = NSLock()
+  private var calls: [[String]] = []
+  func append(_ args: [String]) { lock.withLock { calls.append(args) } }
+  var all: [[String]] { lock.withLock { calls } }
 }
 
 private func versionOnly(_ version: String) -> @Sendable (String, [String]) throws -> ToolOutput {
@@ -43,9 +60,29 @@ func fallsBackWhenSwiftMissing(version: String) async throws {
   #expect(r.source == RelativePath("App/Package.resolved"))
 }
 
+@Test func unresolvedPackageFallsBackWithoutRunningTools() async throws {
+  let root = try rootWithResolved(resolvedLocally: false)
+  defer { try? FileManager.default.removeItem(at: root) }
+  let calls = CallLog()
+  let runner = FakeRunner { _, args in
+    calls.append(args)
+    return output(stdout: swift642)
+  }
+  let r = await SwiftPMIntegration(runner: runner, root: root).catalog(packageDirectory: RelativePath("App"))
+  #expect(calls.all.isEmpty)
+  guard case .incomplete = r.completeness else {
+    Issue.record("expected incomplete, got \(r.completeness)")
+    return
+  }
+  #expect(r.diagnostics.contains { $0.severity == .warning && $0.message == unresolvedWarning })
+  #expect(!r.diagnostics.contains { $0.message == fallbackWarning })
+  #expect(r.components.contains { $0.id == logPackage })
+}
+
 @Test func fallsBackToRootOnlyWithoutResolvedFile() async throws {
   let root = try makeTemporaryDirectory()
   defer { try? FileManager.default.removeItem(at: root) }
+  try markResolved(root)
   let r = await SwiftPMIntegration(runner: FakeRunner { _, _ in throw ToolMissing() }, root: root)
     .catalog(packageDirectory: RelativePath("App"))
   guard case .incomplete = r.completeness else {
@@ -59,9 +96,10 @@ func fallsBackWhenSwiftMissing(version: String) async throws {
 @Test func nativeFailureYieldsIncompleteRootOnly() async throws {
   let root = try makeTemporaryDirectory()
   defer { try? FileManager.default.removeItem(at: root) }
+  try markResolved(root)
   let stderr = (1...25).map { "line \($0)" }.joined(separator: "\n") + "\n"
   let runner = FakeRunner { _, args in
-    if args == ["--version"] { return output(stdout: "Swift version 6.4.2 (swift-6.4.2-RELEASE)\n") }
+    if args == ["--version"] { return output(stdout: swift642) }
     return output(1, stderr: stderr)
   }
   let r = await SwiftPMIntegration(runner: runner, root: root).catalog(packageDirectory: RelativePath("App"))
@@ -75,6 +113,20 @@ func fallsBackWhenSwiftMissing(version: String) async throws {
   #expect(!message.contains("line 5\n"))
 }
 
+@Test func toolTimeoutYieldsRootOnly() async throws {
+  let root = try makeTemporaryDirectory()
+  defer { try? FileManager.default.removeItem(at: root) }
+  try markResolved(root)
+  let runner = FakeRunner { _, args in
+    if args == ["--version"] { return output(stdout: swift642) }
+    throw ToolRunnerError.timedOut(.seconds(300))
+  }
+  let r = await SwiftPMIntegration(runner: runner, root: root).catalog(packageDirectory: RelativePath("App"))
+  #expect(r.components.map(\.id) == [.local(RelativePath("App"))])
+  #expect(r.completeness == .unknown)
+  #expect(r.diagnostics.count == 1)
+}
+
 /// Exercises the glue between commands without a toolchain: the fake writes the native fixture into
 /// the `--sbom-output-dir` it is given and answers `show-dependencies` with the fixture.
 @Test func combinesFakeToolOutputs() async throws {
@@ -83,7 +135,9 @@ func fallsBackWhenSwiftMissing(version: String) async throws {
   let native = try fixture("swiftpm/native-sample.cdx.json")
   let showDeps = try String(decoding: fixture("swiftpm/show-deps-sample.json"), as: UTF8.self)
   let runner = FakeRunner { _, args in
-    if args == ["--version"] { return output(stdout: "Swift version 6.4.2 (swift-6.4.2-RELEASE)\n") }
+    if args == ["--version"] { return output(stdout: swift642) }
+    // Both commands must refuse to resolve (and so to touch the network or Package.resolved).
+    guard args.contains("--disable-automatic-resolution") else { return output(1, stderr: "would resolve") }
     if args.contains("generate-sbom") {
       let i = try #require(args.firstIndex(of: "--sbom-output-dir"))
       let dir = URL(fileURLWithPath: args[i + 1], isDirectory: true)
@@ -110,6 +164,10 @@ func integratesWithRealToolchain() async throws {
       at: fixturesDirectory.appendingPathComponent("swiftpm/pathdep/\(name)", isDirectory: true),
       to: root.appendingPathComponent(name, isDirectory: true))
   }
+  // Path dependencies only, so resolving needs no network.
+  let resolve = try await ProcessToolRunner().run(
+    "swift", ["package", "--package-path", root.appendingPathComponent("App").path, "resolve"], cwd: root)
+  try #require(resolve.status == 0, "\(String(decoding: resolve.stderr, as: UTF8.self))")
   let r = await SwiftPMIntegration(runner: ProcessToolRunner(), root: root).catalog(packageDirectory: RelativePath("App"))
   let app = ComponentID.local(RelativePath("App"))
   let lib = ComponentID.local(RelativePath("Lib"))
@@ -142,7 +200,23 @@ func detectsSwiftVersion(text: String, expected: SwiftVersion) async {
 }
 
 @Test func processRunnerThrowsForMissingExecutable() async {
-  await #expect(throws: (any Error).self) {
+  await #expect(throws: ToolRunnerError.notFound("martlet-no-such-tool")) {
     try await ProcessToolRunner().run("martlet-no-such-tool", [], cwd: fixturesDirectory)
   }
 }
+
+#if !os(Windows)
+  @Test func processRunnerTimesOut() async {
+    let start = ContinuousClock.now
+    await #expect(throws: ToolRunnerError.timedOut(.milliseconds(300))) {
+      try await ProcessToolRunner(timeout: .milliseconds(300)).run("sleep", ["30"], cwd: fixturesDirectory)
+    }
+    #expect(ContinuousClock.now - start < .seconds(10))
+  }
+
+  @Test func processRunnerReportsSignalSeparately() async {
+    await #expect(throws: ToolRunnerError.signaled(9)) {
+      try await ProcessToolRunner().run("sh", ["-c", "kill -9 $$"], cwd: fixturesDirectory)
+    }
+  }
+#endif
