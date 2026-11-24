@@ -9,8 +9,8 @@ jobs:
   macos:
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v4
-      - uses: swift-actions/setup-swift@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: swift-actions/setup-swift@7ca6abe6b3b0e8b5421b88be48feee39cbf52c6a # v2
         with:
           swift-version: "6.4"
       - run: swift build
@@ -20,15 +20,15 @@ jobs:
     runs-on: ubuntu-24.04
     container: swift:6.4
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - run: swift build
       - run: swift test
 
   windows:
     runs-on: windows-2025
     steps:
-      - uses: actions/checkout@v4
-      - uses: compnerd/gha-setup-swift@v0.5.1
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: compnerd/gha-setup-swift@9ff1ee4c44888c5817fc14d1b257ac8cabb4935f # v0.5.1
         with:
           branch: swift-6.4-release
           tag: 6.4-RELEASE
@@ -37,6 +37,9 @@ jobs:
 
   validate:
     runs-on: ubuntu-24.04
+    defaults:
+      run:
+        shell: bash
     env:
       SOURCE_DATE_EPOCH: "1700000000"
       DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: "1"
@@ -44,8 +47,8 @@ jobs:
       SPDX_TOOLS_VERSION: 0.8.5
       GRYPE_VERSION: v0.122.1
     steps:
-      - uses: actions/checkout@v4
-      - uses: swift-actions/setup-swift@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: swift-actions/setup-swift@7ca6abe6b3b0e8b5421b88be48feee39cbf52c6a # v2
         with:
           swift-version: "6.4"
       - run: swift build -c release
@@ -67,6 +70,7 @@ jobs:
         run: |
           curl -sSfL -o cyclonedx \
             "https://github.com/CycloneDX/cyclonedx-cli/releases/download/${CYCLONEDX_CLI_VERSION}/cyclonedx-linux-x64"
+          echo "5e1595542a6367378a3944bbd3008caab3de65d572345361d3b9597b1dbbaaa0  cyclonedx" | sha256sum -c -
           chmod +x cyclonedx
           ./cyclonedx validate --input-file out/mono.cdx.json \
             --input-version v1_6 --fail-on-errors
@@ -79,8 +83,15 @@ jobs:
 
       - name: Match known vulnerabilities with Grype
         run: |
-          curl -sSfL "https://raw.githubusercontent.com/anchore/grype/${GRYPE_VERSION}/install.sh" \
-            | sh -s -- -b "$RUNNER_TEMP/bin" "${GRYPE_VERSION}"
-          "$RUNNER_TEMP/bin/grype" sbom:out/mono.cdx.json -o table | tee grype.txt
+          curl -sSfL -o grype.tar.gz \
+            "https://github.com/anchore/grype/releases/download/${GRYPE_VERSION}/grype_${GRYPE_VERSION#v}_linux_amd64.tar.gz"
+          echo "f1ba7e2917ee1395618de20a98da0aa7c0fb1788927797651047c50502a37538  grype.tar.gz" | sha256sum -c -
+          mkdir grype-bin
+          tar -xzf grype.tar.gz -C grype-bin grype
+          # The vulnerability database is fetched live, so results can change over time.
           # lodash@4.17.20 is pinned in the fixture on purpose (CVE-2021-23337).
-          grep -E 'lodash +4\.17\.20 .*(GHSA-35jh-r3h4-6jhm|CVE-2021-23337)' grype.txt
+          grype-bin/grype sbom:out/mono.cdx.json -o json > grype.json
+          jq -e '[.matches[]
+            | select(.artifact.name == "lodash" and .artifact.version == "4.17.20")
+            | ([.vulnerability.id] + [.relatedVulnerabilities[]?.id])[]
+            | select(. == "CVE-2021-23337" or . == "GHSA-35jh-r3h4-6jhm")] | length > 0' grype.json
