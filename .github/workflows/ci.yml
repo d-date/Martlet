@@ -2,6 +2,7 @@ name: CI
 
 on:
   push:
+    branches: [main]
   pull_request:
 
 jobs:
@@ -27,9 +28,59 @@ jobs:
     runs-on: windows-2025
     steps:
       - uses: actions/checkout@v4
-      - uses: compnerd/gha-setup-swift@main
+      - uses: compnerd/gha-setup-swift@v0.5.1
         with:
           branch: swift-6.4-release
           tag: 6.4-RELEASE
       - run: swift build
       - run: swift test
+
+  validate:
+    runs-on: ubuntu-24.04
+    env:
+      SOURCE_DATE_EPOCH: "1700000000"
+      DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: "1"
+      CYCLONEDX_CLI_VERSION: v0.27.2
+      SPDX_TOOLS_VERSION: 0.8.5
+      GRYPE_VERSION: v0.122.1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: swift-actions/setup-swift@v2
+        with:
+          swift-version: "6.4"
+      - run: swift build -c release
+
+      - name: Generate SBOMs
+        run: |
+          .build/release/martlet scan Tests/Fixtures/repos/mono --no-swift \
+            -f cyclonedx -f spdx -o out
+          ls out
+
+      - name: Determinism
+        run: |
+          .build/release/martlet scan Tests/Fixtures/repos/mono --no-swift \
+            -f cyclonedx -f spdx -o out-again
+          cmp out/mono.cdx.json out-again/mono.cdx.json
+          cmp out/mono.spdx.json out-again/mono.spdx.json
+
+      - name: Validate CycloneDX 1.6 with cyclonedx-cli
+        run: |
+          curl -sSfL -o cyclonedx \
+            "https://github.com/CycloneDX/cyclonedx-cli/releases/download/${CYCLONEDX_CLI_VERSION}/cyclonedx-linux-x64"
+          chmod +x cyclonedx
+          ./cyclonedx validate --input-file out/mono.cdx.json \
+            --input-version v1_6 --fail-on-errors
+
+      - name: Validate SPDX 2.3 with spdx-tools
+        run: |
+          python3 -m venv .venv-spdx
+          .venv-spdx/bin/pip install "spdx-tools==${SPDX_TOOLS_VERSION}"
+          .venv-spdx/bin/pyspdxtools -i out/mono.spdx.json
+
+      - name: Match known vulnerabilities with Grype
+        run: |
+          curl -sSfL "https://raw.githubusercontent.com/anchore/grype/${GRYPE_VERSION}/install.sh" \
+            | sh -s -- -b "$RUNNER_TEMP/bin" "${GRYPE_VERSION}"
+          "$RUNNER_TEMP/bin/grype" sbom:out/mono.cdx.json -o table | tee grype.txt
+          # lodash@4.17.20 is pinned in the fixture on purpose (CVE-2021-23337).
+          grep -E 'lodash +4\.17\.20 .*(GHSA-35jh-r3h4-6jhm|CVE-2021-23337)' grype.txt

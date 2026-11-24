@@ -202,7 +202,7 @@ protocol Encoder { func encode(_ inv: Inventory, _ meta: DocumentMetadata) throw
 ### 6.5 出力
 
 - 再現性: キーをソートし、配列もソートする。timestamp は `SOURCE_DATE_EPOCH`、なければ git の HEAD のコミット時刻、それもなければ 1970-01-01。CycloneDX の serialNumber と SPDX の ID は、内容のハッシュから UUIDv5 で作る。
-- 完全性: CycloneDX は `compositions[].aggregate` に `complete` / `incomplete_first_party_only` / `unknown` を書く。SPDX 2.3 は `NOASSERTION` と注記、SPDX 3.0.1 は `Relationship.completeness` に書く。
+- 完全性: CycloneDX は `compositions[].aggregate` に `complete` / `incomplete` / `unknown` を書く。SPDX 2.3 は `NOASSERTION` と注記、SPDX 3.0.1 は `Relationship.completeness` に書く。
 - 既定の形式（設計者の判断）: `cyclonedx` は 1.6（Dependency-Track などの受け側の対応が最も広い）。`spdx` は 2.3。新しい版は `cyclonedx@1.7` や `spdx@3.0.1` で明示する。
 - 複数の形式を 1 回の実行で出せる（`-f cyclonedx -f spdx`）。
 
