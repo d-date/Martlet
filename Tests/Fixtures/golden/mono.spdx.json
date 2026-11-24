@@ -1,0 +1,195 @@
+{
+  "SPDXID" : "SPDXRef-DOCUMENT",
+  "creationInfo" : {
+    "created" : "1970-01-01T00:00:00Z",
+    "creators" : [
+      "Tool: martlet-0.1.0"
+    ]
+  },
+  "dataLicense" : "CC0-1.0",
+  "documentNamespace" : "https://github.com/d-date/swift-sbom/spdxdocs/mono-414f0923-05e1-5264-bd1f-8df6097ba547",
+  "name" : "mono",
+  "packages" : [
+    {
+      "SPDXID" : "SPDXRef-file-.",
+      "copyrightText" : "NOASSERTION",
+      "downloadLocation" : "NOASSERTION",
+      "filesAnalyzed" : false,
+      "licenseConcluded" : "NOASSERTION",
+      "licenseDeclared" : "NOASSERTION",
+      "name" : "mono",
+      "primaryPackagePurpose" : "APPLICATION",
+      "supplier" : "NOASSERTION"
+    },
+    {
+      "SPDXID" : "SPDXRef-file-ios",
+      "copyrightText" : "NOASSERTION",
+      "downloadLocation" : "NOASSERTION",
+      "filesAnalyzed" : false,
+      "licenseConcluded" : "NOASSERTION",
+      "licenseDeclared" : "NOASSERTION",
+      "name" : "ios",
+      "primaryPackagePurpose" : "APPLICATION",
+      "supplier" : "NOASSERTION"
+    },
+    {
+      "SPDXID" : "SPDXRef-file-server",
+      "copyrightText" : "NOASSERTION",
+      "downloadLocation" : "NOASSERTION",
+      "filesAnalyzed" : false,
+      "licenseConcluded" : "NOASSERTION",
+      "licenseDeclared" : "NOASSERTION",
+      "name" : "server",
+      "primaryPackagePurpose" : "APPLICATION",
+      "supplier" : "NOASSERTION"
+    },
+    {
+      "SPDXID" : "SPDXRef-file-web",
+      "copyrightText" : "NOASSERTION",
+      "downloadLocation" : "NOASSERTION",
+      "filesAnalyzed" : false,
+      "licenseConcluded" : "NOASSERTION",
+      "licenseDeclared" : "NOASSERTION",
+      "name" : "web",
+      "primaryPackagePurpose" : "APPLICATION",
+      "supplier" : "NOASSERTION"
+    },
+    {
+      "SPDXID" : "SPDXRef-pkg-npm-lodash-4.17.20",
+      "checksums" : [
+        {
+          "algorithm" : "SHA512",
+          "checksumValue" : "3e585d15c8a594e20d7de57b362ea81754c011acb2641a19f1b72c8531ea39825896bab344ae616a0a5a824cb9a381df0b3cddd534645cf305aba70a93dac698"
+        }
+      ],
+      "copyrightText" : "NOASSERTION",
+      "downloadLocation" : "NOASSERTION",
+      "externalRefs" : [
+        {
+          "referenceCategory" : "PACKAGE-MANAGER",
+          "referenceLocator" : "pkg:npm/lodash@4.17.20",
+          "referenceType" : "purl"
+        }
+      ],
+      "filesAnalyzed" : false,
+      "licenseConcluded" : "NOASSERTION",
+      "licenseDeclared" : "MIT",
+      "name" : "lodash",
+      "primaryPackagePurpose" : "LIBRARY",
+      "supplier" : "NOASSERTION",
+      "versionInfo" : "4.17.20"
+    },
+    {
+      "SPDXID" : "SPDXRef-pkg-swift-github.com-apple-swift-argument-parser-1.8.2",
+      "copyrightText" : "NOASSERTION",
+      "downloadLocation" : "git+https://github.com/apple/swift-argument-parser@6a52f3251125d74daf04fcbd5e6f08a75d074382",
+      "externalRefs" : [
+        {
+          "referenceCategory" : "PACKAGE-MANAGER",
+          "referenceLocator" : "pkg:swift/github.com/apple/swift-argument-parser@1.8.2",
+          "referenceType" : "purl"
+        }
+      ],
+      "filesAnalyzed" : false,
+      "licenseConcluded" : "NOASSERTION",
+      "licenseDeclared" : "NOASSERTION",
+      "name" : "swift-argument-parser",
+      "primaryPackagePurpose" : "LIBRARY",
+      "supplier" : "NOASSERTION",
+      "versionInfo" : "1.8.2"
+    },
+    {
+      "SPDXID" : "SPDXRef-pkg-swift-github.com-apple-swift-log-1.17.2",
+      "copyrightText" : "NOASSERTION",
+      "downloadLocation" : "git+https://github.com/apple/swift-log@c7413d967b97aae67c46452bf7645bdb7b200e8e",
+      "externalRefs" : [
+        {
+          "referenceCategory" : "PACKAGE-MANAGER",
+          "referenceLocator" : "pkg:swift/github.com/apple/swift-log@1.17.2",
+          "referenceType" : "purl"
+        }
+      ],
+      "filesAnalyzed" : false,
+      "licenseConcluded" : "NOASSERTION",
+      "licenseDeclared" : "NOASSERTION",
+      "name" : "swift-log",
+      "primaryPackagePurpose" : "LIBRARY",
+      "supplier" : "NOASSERTION",
+      "versionInfo" : "1.17.2"
+    },
+    {
+      "SPDXID" : "SPDXRef-pkg-swift-github.com-krzyzanowskim-CryptoSwift-1.10.0",
+      "copyrightText" : "NOASSERTION",
+      "downloadLocation" : "git+https://github.com/krzyzanowskim/CryptoSwift.git@f2a627b84c1ff96f21ac2fcb623ab36142dd5512",
+      "externalRefs" : [
+        {
+          "referenceCategory" : "PACKAGE-MANAGER",
+          "referenceLocator" : "pkg:swift/github.com/krzyzanowskim/CryptoSwift@1.10.0",
+          "referenceType" : "purl"
+        }
+      ],
+      "filesAnalyzed" : false,
+      "licenseConcluded" : "NOASSERTION",
+      "licenseDeclared" : "NOASSERTION",
+      "name" : "CryptoSwift",
+      "primaryPackagePurpose" : "LIBRARY",
+      "supplier" : "NOASSERTION",
+      "versionInfo" : "1.10.0"
+    }
+  ],
+  "relationships" : [
+    {
+      "relatedSpdxElement" : "SPDXRef-file-.",
+      "relationshipType" : "DESCRIBES",
+      "spdxElementId" : "SPDXRef-DOCUMENT"
+    },
+    {
+      "relatedSpdxElement" : "SPDXRef-file-ios",
+      "relationshipType" : "DEPENDS_ON",
+      "spdxElementId" : "SPDXRef-file-."
+    },
+    {
+      "relatedSpdxElement" : "SPDXRef-file-server",
+      "relationshipType" : "DEPENDS_ON",
+      "spdxElementId" : "SPDXRef-file-."
+    },
+    {
+      "relatedSpdxElement" : "SPDXRef-file-web",
+      "relationshipType" : "DEPENDS_ON",
+      "spdxElementId" : "SPDXRef-file-."
+    },
+    {
+      "comment" : "xcode: incomplete: Package.resolved has no dependency graph",
+      "relatedSpdxElement" : "NOASSERTION",
+      "relationshipType" : "DEPENDS_ON",
+      "spdxElementId" : "SPDXRef-file-ios"
+    },
+    {
+      "relatedSpdxElement" : "SPDXRef-pkg-swift-github.com-krzyzanowskim-CryptoSwift-1.10.0",
+      "relationshipType" : "DEPENDS_ON",
+      "spdxElementId" : "SPDXRef-file-ios"
+    },
+    {
+      "comment" : "swiftpm: incomplete: Package.resolved has no dependency graph",
+      "relatedSpdxElement" : "NOASSERTION",
+      "relationshipType" : "DEPENDS_ON",
+      "spdxElementId" : "SPDXRef-file-server"
+    },
+    {
+      "relatedSpdxElement" : "SPDXRef-pkg-swift-github.com-apple-swift-argument-parser-1.8.2",
+      "relationshipType" : "DEPENDS_ON",
+      "spdxElementId" : "SPDXRef-file-server"
+    },
+    {
+      "relatedSpdxElement" : "SPDXRef-pkg-swift-github.com-apple-swift-log-1.17.2",
+      "relationshipType" : "DEPENDS_ON",
+      "spdxElementId" : "SPDXRef-file-server"
+    },
+    {
+      "relatedSpdxElement" : "SPDXRef-pkg-npm-lodash-4.17.20",
+      "relationshipType" : "DEPENDS_ON",
+      "spdxElementId" : "SPDXRef-file-web"
+    }
+  ],
+  "spdxVersion" : "SPDX-2.3"
+}
