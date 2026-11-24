@@ -9,24 +9,24 @@ public enum DocumentAssembler {
     let topID = ComponentID.local(RelativePath("."))
     // Inventory merging is order-independent; diagnostics are not, so fix their order here.
     let ordered = results.sorted { ($0.source, $0.ecosystem) < ($1.source, $1.ecosystem) }
-    let dropped = includeDev ? [] : devOnly(ordered)
+    let pruned = ordered.map { prune($0, includeDev: includeDev, topID: topID, rootName: rootName) }
 
     var inventory = Inventory()
-    for r in ordered {
-      inventory.merge(prune(r, dropping: dropped, topID: topID, rootName: rootName))
-    }
+    for r in pruned { inventory.merge(r) }
 
     inventory.insert(Component(id: topID, name: rootName, kind: .application))
-    for r in ordered {
+    for r in pruned {
       let project = r.project ?? r.source.directory
       let projectID = ComponentID.local(project)
       if projectID != topID {
-        // A SwiftPM root package already sits at this ID; keep its name and only fix the kind.
-        let name = inventory.components[projectID]?.name ?? String(project.string.split(separator: "/").last!)
-        inventory.insert(Component(id: projectID, name: name, kind: .application))
+        // A component already at this ID (a SwiftPM root package or a path dependency) is the project as is.
+        if inventory.components[projectID] == nil {
+          let name = String(project.string.split(separator: "/").last!)
+          inventory.insert(Component(id: projectID, name: name, kind: .application))
+        }
         inventory.addEdge(from: topID, to: projectID)
       }
-      for root in r.roots where root != projectID && !dropped.contains(root) {
+      for root in r.roots where root != projectID {
         inventory.addEdge(from: projectID, to: root)
       }
     }
@@ -35,18 +35,13 @@ public enum DocumentAssembler {
       root: inventory.components[topID]!, inventory: inventory, diagnostics: ordered.flatMap(\.diagnostics))
   }
 
-  /// Components whose merged scope is `.optional`: only npm dev dependencies are, in this plan.
-  private static func devOnly(_ results: [CatalogResult]) -> Set<ComponentID> {
-    var probe = Inventory()
-    for r in results { probe.merge(r) }
-    return Set(probe.components.values.filter { $0.scope == .optional }.map(\.id))
-  }
-
-  /// Drops `dropped` components and every edge touching them, and names a component at the scan root
-  /// `rootName` (the merge would otherwise keep the smaller of two names).
+  /// Without `includeDev`, drops this result's `.optional` components (only npm dev dependencies, in this
+  /// plan) with every edge and root touching them; another result that requires the same package keeps
+  /// it. Names a component at the scan root `rootName` (the merge would otherwise keep the smaller name).
   private static func prune(
-    _ r: CatalogResult, dropping dropped: Set<ComponentID>, topID: ComponentID, rootName: String
+    _ r: CatalogResult, includeDev: Bool, topID: ComponentID, rootName: String
   ) -> CatalogResult {
+    let dropped = includeDev ? [] : Set(r.components.filter { $0.scope == .optional }.map(\.id))
     let components = r.components.filter { !dropped.contains($0.id) }.map { c in
       guard c.id == topID else { return c }
       var renamed = c
