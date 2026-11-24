@@ -4,13 +4,17 @@ import Testing
 @testable import MartletCatalogers
 @testable import MartletModel
 
-private func run(_ data: Data, path: String = "package-lock.json") throws -> CatalogResult {
+private func run(
+  _ data: Data, path: String = "package-lock.json", files: [String: String] = [:]
+) throws -> CatalogResult {
   try NPMPackageLockCataloger().catalog(
-    InputFile(path: RelativePath(path), data: data), in: InMemoryFileSystem([:]))
+    InputFile(path: RelativePath(path), data: data), in: InMemoryFileSystem(files))
 }
 
-private func run(json: String, path: String = "package-lock.json") throws -> CatalogResult {
-  try run(Data(json.utf8), path: path)
+private func run(
+  json: String, path: String = "package-lock.json", files: [String: String] = [:]
+) throws -> CatalogResult {
+  try run(Data(json.utf8), path: path, files: files)
 }
 
 private func id(_ name: String, _ version: String) -> ComponentID {
@@ -128,6 +132,58 @@ private func version(of name: String, in r: CatalogResult) -> String? {
   #expect(try component(mixed, id("c", "1.0.0")).scope == .optional)
 }
 
+@Test func optionalAloneStaysRequired() throws {
+  let r = try run(
+    json: """
+      {"lockfileVersion": 3, "packages": {
+        "": {"dependencies": {"a": "1.0.0"}},
+        "node_modules/a": {"version": "1.0.0", "optional": true}
+      }}
+      """)
+  #expect(try component(r, id("a", "1.0.0")).scope == .required)
+  let v1 = try run(
+    json: """
+      {"lockfileVersion": 1, "dependencies": {"a": {"version": "1.0.0", "optional": true}}}
+      """,
+    files: ["package.json": #"{"dependencies": {"a": "1.0.0"}}"#])
+  #expect(try component(v1, id("a", "1.0.0")).scope == .required)
+  #expect(v1.completeness == .complete)
+}
+
+@Test func workspaceMembersContributeRootsEvenWhenNotListedAtTheRoot() throws {
+  let r = try run(
+    json: """
+      {"lockfileVersion": 3, "packages": {
+        "": {"workspaces": ["pkgs/*"]},
+        "node_modules/m": {"resolved": "pkgs/m", "link": true},
+        "pkgs/m": {"name": "m", "version": "1.0.0", "dependencies": {"a": "1.0.0"}, "devDependencies": {"b": "1.0.0"}},
+        "node_modules/a": {"version": "1.0.0"},
+        "node_modules/b": {"version": "1.0.0", "dev": true}
+      }}
+      """)
+  #expect(Set(r.roots) == [id("a", "1.0.0"), id("b", "1.0.0")])
+  #expect(edges(r, from: id("m", "1.0.0")) == [id("a", "1.0.0"), id("b", "1.0.0")])
+  #expect(r.completeness == .complete)
+}
+
+@Test func versionlessWorkspaceMemberIsProjectSide() throws {
+  let r = try run(
+    json: """
+      {"lockfileVersion": 3, "packages": {
+        "": {"workspaces": ["pkgs/*"], "dependencies": {"m": "*"}},
+        "node_modules/m": {"resolved": "pkgs/m", "link": true},
+        "pkgs/m": {"name": "m", "dependencies": {"a": "1.0.0", "missing": "1.0.0"}},
+        "node_modules/a": {"version": "1.0.0"}
+      }}
+      """)
+  // No component for the member; its link is not unresolved; its dependencies are roots.
+  #expect(r.components.map(\.id) == [id("a", "1.0.0")])
+  #expect(r.roots == [id("a", "1.0.0")])
+  // Its genuinely missing dependency is still reported, once.
+  #expect(r.completeness == .incomplete(reason: "unresolved: missing"))
+  #expect(r.diagnostics.count == 1)
+}
+
 @Test func resolvesWorkspaceLinks() throws {
   let r = try run(try fixture("npm/lock-v3-workspaces.json"))
   let everything = id("@modelcontextprotocol/server-everything", "2.3.1")
@@ -167,32 +223,49 @@ private func version(of name: String, in r: CatalogResult) -> String? {
   #expect(try component(r, id("@esbuild/aix-ppc64", "0.23.1")).scope == .optional)
 }
 
+private func v1Manifest() throws -> String {
+  String(decoding: try fixture("npm/lock-v1.package.json"), as: UTF8.self)
+}
+
 @Test func npmReadsV1() throws {
-  let r = try run(try fixture("npm/lock-v1.json"))
+  let r = try run(try fixture("npm/lock-v1.json"), files: ["package.json": try v1Manifest()])
   #expect(r.completeness == .complete)
   #expect(r.diagnostics.isEmpty)
   #expect(r.components.count == 223)
   #expect(r.components.contains { $0.id == id("source-map", "0.5.7") })
-  // v1 has no root entry: the top-level installs nothing else resolves to stand in for direct dependencies.
+  // Roots come from the sibling package.json (dependencies and devDependencies).
+  let rootNames = Set(r.roots.compactMap { rid in r.components.first { $0.id == rid }?.name })
   #expect(
-    Set(r.roots)
-      == [
-        id("eventemitter3", "4.0.0"), id("follow-redirects", "1.9.0"), id("requires-port", "1.0.0"),
-        id("async", try #require(version(of: "async", in: r))),
-        id("auto-changelog", try #require(version(of: "auto-changelog", in: r))),
-        id("concat-stream", try #require(version(of: "concat-stream", in: r))),
-        id("expect.js", try #require(version(of: "expect.js", in: r))),
-        id("mocha", try #require(version(of: "mocha", in: r))),
-        id("nyc", try #require(version(of: "nyc", in: r))),
-        id("socket.io", try #require(version(of: "socket.io", in: r))),
-        id("sse", try #require(version(of: "sse", in: r))),
-        // Top-level ws@3.3.3 is not what socket.io's nested ws resolves to.
-        id("ws", "3.3.3"),
-      ])
+    rootNames == [
+      "eventemitter3", "follow-redirects", "requires-port", "async", "auto-changelog", "concat-stream",
+      "expect.js", "mocha", "nyc", "semver", "socket.io", "socket.io-client", "sse", "ws",
+    ])
+  #expect(r.roots.contains(id("ws", "3.3.3")))
   #expect(edges(r, from: id("follow-redirects", "1.9.0")) == [id("debug", "3.2.6")])
   #expect(edges(r, from: id("debug", "3.2.6")) == [id("ms", "2.1.2")])
   // Nested tree: @babel/generator@7.6.0 has its own source-map@0.5.7.
   #expect(edges(r, from: id("@babel/generator", "7.6.0")).contains(id("source-map", "0.5.7")))
+}
+
+@Test func v1ManifestIsReadBesideTheLock() throws {
+  let r = try run(
+    try fixture("npm/lock-v1.json"), path: "web/package-lock.json",
+    files: ["web/package.json": try v1Manifest()])
+  #expect(r.completeness == .complete)
+  #expect(r.roots.count == 14)
+}
+
+@Test func v1WithoutManifestGuessesRootsAndIsIncomplete() throws {
+  let expected = Completeness.incomplete(
+    reason: "v1 lockfile without package.json: direct dependencies guessed")
+  for files in [[String: String](), ["package.json": "{ not json"]] {
+    let r = try run(try fixture("npm/lock-v1.json"), files: files)
+    #expect(r.completeness == expected)
+    #expect(r.diagnostics.count == 1 && r.diagnostics[0].severity == .warning)
+    // The heuristic falls back to top-level installs nothing else resolves to.
+    #expect(r.roots.contains(id("eventemitter3", "4.0.0")))
+    #expect(!r.roots.isEmpty)
+  }
 }
 
 @Test func v1NestedDependencyShadowsHoistedOne() throws {
@@ -206,8 +279,12 @@ private func version(of name: String, in r: CatalogResult) -> String? {
       """)
   #expect(edges(r, from: id("app-dep", "1.0.0")) == [id("x", "1.5.0")])
   #expect(Set(r.components.map(\.id)) == [id("app-dep", "1.0.0"), id("x", "1.5.0"), id("x", "2.0.0")])
-  // x@2.0.0 is required by nothing, so it is a direct dependency.
+  // x@2.0.0 is required by nothing, so the fallback guesses it is a direct dependency.
   #expect(Set(r.roots) == [id("app-dep", "1.0.0"), id("x", "2.0.0")])
+  guard case .incomplete = r.completeness else {
+    Issue.record("expected incomplete")
+    return
+  }
 }
 
 @Test func unresolvedDependencyMakesIncomplete() throws {
