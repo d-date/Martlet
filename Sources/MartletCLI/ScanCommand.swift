@@ -54,7 +54,7 @@ public struct ScanCommand: AsyncParsableCommand {
     if stdout && formats.count != 1 {
       throw ValidationError("--stdout needs exactly one format")
     }
-    if let name, name.contains("/") || name.contains("\\") || name == "." || name == ".." {
+    if let name, name.isEmpty || name.contains("/") || name.contains("\\") || name == "." || name == ".." {
       throw ValidationError("--name must be a plain file name: \(name)")
     }
   }

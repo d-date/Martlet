@@ -19,7 +19,9 @@ public struct EcosystemsCommand: ParsableCommand {
     Row(
       ecosystem: "xcode", inputs: "*.xcodeproj / *.xcworkspace Package.resolved",
       completeness: "incomplete (pinned packages only, no dependency graph)"),
-    Row(ecosystem: "npm", inputs: "package-lock.json", completeness: "complete (lockfileVersion 2 and 3)"),
+    Row(
+      ecosystem: "npm", inputs: "package-lock.json, npm-shrinkwrap.json",
+      completeness: "complete (lockfileVersion 1-3; v1 only with package.json)"),
   ]
 
   /// Fixed-width table; column widths come from the rows, so the output is deterministic.
