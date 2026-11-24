@@ -1,10 +1,10 @@
 # Martlet
 
-Martlet is a command-line tool that writes a software bill of materials (SBOM) for a whole repository. It is written in Swift and ships as one binary.
+Martlet is a command-line tool that writes a software bill of materials (SBOM) for a whole repository. It is written in Swift and builds to one binary.
 
 Swift projects rarely stop at SwiftPM. An iOS app might also have CocoaPods, and a server-side Swift service often ships with an npm front end. Martlet scans a directory, merges what it finds into one inventory, and writes CycloneDX or SPDX JSON.
 
-This is the foundation release. It reads SwiftPM, Xcode-resolved Swift packages, and npm lockfiles, and writes CycloneDX 1.6 and SPDX 2.3. The [roadmap](#roadmap) lists the rest.
+This is the foundation release. It reads SwiftPM, Xcode-resolved Swift packages, and npm lockfiles (`package-lock.json` and `npm-shrinkwrap.json`), and writes CycloneDX 1.6 and SPDX 2.3. The [roadmap](#roadmap) lists the rest.
 
 ## Why use Martlet
 
@@ -46,8 +46,8 @@ The foundation release does not yet match every cell in the Martlet column. It d
 
 Sources:
 
-- syft: <https://oss.anchore.com/docs/capabilities/swift/>
-- Trivy: <https://trivy.dev/latest/docs/coverage/language/swift/>
+- syft: <https://oss.anchore.com/docs/capabilities/swift/>, [anchore/syft#5615](https://github.com/anchore/syft/issues/5615)
+- Trivy: <https://trivy.dev/latest/docs/coverage/language/swift/>, [aquasecurity/trivy#11608](https://github.com/aquasecurity/trivy/issues/11608)
 - cdxgen: [cdxgen/cdxgen#921](https://github.com/cdxgen/cdxgen/issues/921)
 - sbom-tool: <https://github.com/microsoft/sbom-tool>
 - purl type definition: <https://github.com/package-url/purl-spec/blob/main/types/swift-definition.json>
@@ -109,12 +109,12 @@ List the supported inputs with `martlet ecosystems`.
 Martlet sorts keys and arrays, and derives the CycloneDX serial number and SPDX identifiers from the content. Set `SOURCE_DATE_EPOCH` to pin the timestamp:
 
 ```sh
-SOURCE_DATE_EPOCH=1700000000 martlet scan . -f cyclonedx -o a
-SOURCE_DATE_EPOCH=1700000000 martlet scan . -f cyclonedx -o b
-cmp a/*.cdx.json b/*.cdx.json
+SOURCE_DATE_EPOCH=1700000000 martlet scan . -f cyclonedx -o /tmp/a
+SOURCE_DATE_EPOCH=1700000000 martlet scan . -f cyclonedx -o /tmp/b
+cmp /tmp/a/*.cdx.json /tmp/b/*.cdx.json
 ```
 
-CI runs this comparison on every change.
+The CI workflow runs this comparison on the `mono` test fixture.
 
 ## Supported ecosystems
 
@@ -122,7 +122,7 @@ CI runs this comparison on every change.
 |---|---|---|---|
 | SwiftPM | `swift package generate-sbom` (Swift 6.4 or later), then `Package.resolved` | `swift` | Complete with Swift 6.4 and resolved dependencies. Incomplete from `Package.resolved` alone. |
 | Swift in Xcode | `Package.resolved` in `*.xcodeproj` and `*.xcworkspace` | `swift` | Incomplete. Pinned packages only, no edges. |
-| npm | `package-lock.json` (lockfileVersion 2 and 3) | `npm` | Complete. |
+| npm | `package-lock.json` and `npm-shrinkwrap.json` (lockfileVersion 1, 2, and 3) | `npm` | Complete. |
 
 For npm, Martlet reads the declared license and the integrity hash from the lockfile.
 
@@ -147,7 +147,7 @@ These ecosystems are planned and not yet implemented. The list follows the desig
 
 - CocoaPods (`Podfile.lock`)
 - Carthage (`Cartfile.resolved`)
-- Yarn, pnpm, and Bun lockfiles, and `npm-shrinkwrap.json`
+- Yarn, pnpm, and Bun lockfiles
 - Go (`go.mod`, `go.sum`)
 - Rust (`Cargo.lock`)
 - Gradle and Maven
@@ -170,7 +170,7 @@ Planned features:
 
 ## Validation
 
-CI checks the output of every change against the official tools:
+The CI workflow in `.github/workflows/ci.yml` runs these checks on the generated output of a test fixture:
 
 - `cyclonedx validate` from [cyclonedx-cli](https://github.com/CycloneDX/cyclonedx-cli) against CycloneDX 1.6.
 - `pyspdxtools` from [spdx-tools](https://github.com/spdx/tools-python) against SPDX 2.3.
