@@ -18,6 +18,13 @@ import Testing
     #expect(RelativePath("").string == ".")
   }
 
+  @Test func edgeCases() {
+    #expect(RelativePath("a/..").string == ".")
+    #expect(RelativePath("..").string == "..")
+    #expect(RelativePath("../..").string == "../..")
+    #expect(RelativePath("a/b/").string == "a/b")
+  }
+
   @Test func appendingAndDirectory() {
     #expect(RelativePath("a").appending(RelativePath("b/c")).string == "a/b/c")
     #expect(RelativePath(".").appending(RelativePath("b")).string == "b")

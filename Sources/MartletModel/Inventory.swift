@@ -27,12 +27,15 @@ public struct CatalogResult: Sendable {
   public let edges: [ComponentID: Set<ComponentID>]
   public let completeness: Completeness
   public let diagnostics: [Diagnostic]
+  /// Project directory this result belongs to; `nil` means the directory containing `source`.
+  public let project: RelativePath?
 
   public init(
     ecosystem: Ecosystem, source: RelativePath, roots: [ComponentID], components: [Component],
     edges: [ComponentID: Set<ComponentID>], completeness: Completeness,
-    diagnostics: [Diagnostic] = []
+    diagnostics: [Diagnostic] = [], project: RelativePath? = nil
   ) {
+    self.project = project
     self.ecosystem = ecosystem
     self.source = source
     self.roots = roots
@@ -43,8 +46,8 @@ public struct CatalogResult: Sendable {
   }
 }
 
-public struct Inventory: Sendable {
-  public struct Section: Sendable {
+public struct Inventory: Sendable, Equatable {
+  public struct Section: Sendable, Equatable {
     public let ecosystem: Ecosystem
     public let source: RelativePath
     /// Directory containing `source`.
@@ -70,26 +73,60 @@ public struct Inventory: Sendable {
 
   public init() {}
 
-  /// Same ID: union `foundIn`/`hashes`, max `scope`, keep the existing `version`/`license`/`vcs`
-  /// unless it is nil. Edges are unioned.
-  public mutating func merge(_ r: CatalogResult) {
-    for incoming in r.components {
-      guard var existing = components[incoming.id] else {
-        components[incoming.id] = incoming
-        continue
-      }
-      existing.foundIn.formUnion(incoming.foundIn)
-      existing.hashes.formUnion(incoming.hashes)
-      existing.scope = max(existing.scope, incoming.scope)
-      existing.version = existing.version ?? incoming.version
-      existing.license = existing.license ?? incoming.license
-      existing.vcs = existing.vcs ?? incoming.vcs
-      components[incoming.id] = existing
+  /// Insert a component, or fold it into an existing one with the same ID (see `merge`).
+  public mutating func insert(_ incoming: Component) {
+    guard var existing = components[incoming.id] else {
+      components[incoming.id] = incoming
+      return
     }
+    existing.foundIn.formUnion(incoming.foundIn)
+    existing.hashes.formUnion(incoming.hashes)
+    existing.scope = max(existing.scope, incoming.scope)
+    existing.purl = Self.smaller(existing.purl, incoming.purl)
+    existing.name = min(existing.name, incoming.name)
+    existing.version = Self.smaller(existing.version, incoming.version)
+    existing.kind = min(existing.kind.rawValue, incoming.kind.rawValue) == existing.kind.rawValue
+      ? existing.kind : incoming.kind
+    existing.parent = Self.smaller(existing.parent, incoming.parent)
+    existing.vcs = Self.smaller(existing.vcs, incoming.vcs) { ($0.url, $0.revision ?? "") < ($1.url, $1.revision ?? "") }
+    if existing.license != nil || incoming.license != nil {
+      existing.license = LicenseInfo(
+        declared: Self.smaller(existing.license?.declared, incoming.license?.declared),
+        concluded: Self.smaller(existing.license?.concluded, incoming.license?.concluded))
+    }
+    components[incoming.id] = existing
+  }
+
+  public mutating func addEdge(from: ComponentID, to: ComponentID) {
+    edges[from, default: []].insert(to)
+  }
+
+  /// Merge rules are commutative so the result does not depend on input order: evidence is
+  /// unioned, `scope` is the max, and scalar fields take the smaller non-nil value.
+  public mutating func merge(_ r: CatalogResult) {
+    for incoming in r.components { insert(incoming) }
     for (from, tos) in r.edges { edges[from, default: []].formUnion(tos) }
-    sections.append(
-      Section(
-        ecosystem: r.ecosystem, source: r.source, project: r.source.directory, roots: r.roots,
-        completeness: r.completeness))
+    let section = Section(
+      ecosystem: r.ecosystem, source: r.source, project: r.project ?? r.source.directory,
+      roots: r.roots, completeness: r.completeness)
+    let at = sections.firstIndex { Self.sectionKey(section).lexicographicallyPrecedes(Self.sectionKey($0)) } ?? sections.endIndex
+    sections.insert(section, at: at)
+  }
+
+  private static func sectionKey(_ s: Section) -> [String] {
+    [
+      String(Ecosystem.allCases.firstIndex(of: s.ecosystem)!), s.source.string, s.project.string,
+      s.roots.map(\.rawValue).joined(separator: "\n"), "\(s.completeness)",
+    ]
+  }
+
+  private static func smaller<T: Comparable>(_ a: T?, _ b: T?) -> T? {
+    smaller(a, b) { $0 < $1 }
+  }
+
+  private static func smaller<T>(_ a: T?, _ b: T?, by less: (T, T) -> Bool) -> T? {
+    guard let a else { return b }
+    guard let b else { return a }
+    return less(b, a) ? b : a
   }
 }
