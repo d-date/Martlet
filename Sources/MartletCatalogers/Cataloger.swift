@@ -19,7 +19,7 @@ public protocol Cataloger: Sendable {
 
 public enum CatalogerRegistry {
   /// All built-in catalogers; later tasks append their entries here.
-  public static let all: [any Cataloger] = []
+  public static let all: [any Cataloger] = [SwiftPMResolvedCataloger()]
 
   /// Catalogers that accept `path` and whose ecosystem is enabled. `catalogers` is injectable for tests.
   public static func catalogers(
