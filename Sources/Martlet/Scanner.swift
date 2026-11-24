@@ -39,10 +39,17 @@ public struct Scanner {
   public func scan() async throws -> SBOMDocument {
     let fs = LocalFileSystem(root: options.root)
     let walk = try fs.walk(excluding: options.excludes)
-    var diagnostics = walk.unreadable.map {
+    let diagnostics = walk.unreadable.map {
       Diagnostic(severity: .warning, source: $0, message: "Skipped: cannot be read")
     }
-    var results: [CatalogResult] = []
+    // What an unreadable directory holds is unknown for every ecosystem scanned.
+    var results: [CatalogResult] = walk.unreadable.filter(isDirectory).flatMap { directory in
+      options.ecosystems.sorted().map {
+        CatalogResult(
+          ecosystem: $0, source: directory, roots: [], components: [], edges: [:], completeness: .unknown,
+          project: directory)
+      }
+    }
     let selectable = options.ecosystems.union(options.ecosystems.contains(.xcode) ? [.swiftpm] : [])
 
     let packages =
@@ -72,20 +79,17 @@ public struct Scanner {
       // for either, and results are filtered on their own ecosystem below.
       let catalogers = CatalogerRegistry.catalogers(for: path, enabled: selectable)
       guard !catalogers.isEmpty else { continue }
-      let file: InputFile
-      do {
-        file = InputFile(path: path, data: try fs.read(path))
-      } catch {
-        diagnostics.append(Diagnostic(severity: .error, source: path, message: "Skipped: \(error)"))
-        continue
-      }
+      let data: Result<Data, any Error> = Result { try fs.read(path) }
       for cataloger in catalogers {
+        // A file that fails is kept as an unknown section of its project, with the error.
+        let result: CatalogResult
         do {
-          let result = try cataloger.catalog(file, in: fs)
-          if options.ecosystems.contains(result.ecosystem) { results.append(result) }
+          result = try cataloger.catalog(InputFile(path: path, data: data.get()), in: fs)
         } catch {
-          diagnostics.append(Diagnostic(severity: .error, source: path, message: "Skipped: \(error)"))
+          let diagnostic = Diagnostic(severity: .error, source: path, message: "Skipped: \(plainDescription(error))")
+          result = cataloger.unknownResult(for: path, diagnostic: diagnostic)
         }
+        if options.ecosystems.contains(result.ecosystem) { results.append(result) }
       }
     }
 
@@ -94,6 +98,14 @@ public struct Scanner {
       includeDev: options.includeDev)
     return SBOMDocument(
       root: assembled.root, inventory: assembled.inventory, diagnostics: diagnostics + assembled.diagnostics)
+  }
+
+  /// Root is excluded: an unreadable root fails the walk instead.
+  private func isDirectory(_ path: RelativePath) -> Bool {
+    var isDirectory: ObjCBool = false
+    let url = options.root.appendingPathComponent(path.string)
+    return path.string != "." && FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory)
+      && isDirectory.boolValue
   }
 
   static let unresolvedReason =

@@ -1,8 +1,10 @@
 import Foundation
 import MartletModel
 
-public struct NativeSBOMError: Error, Equatable {
+public struct NativeSBOMError: Error, Equatable, LocalizedError {
   public let message: String
+
+  public var errorDescription: String? { message }
 }
 
 /// Combines `swift package generate-sbom` (CycloneDX) with `swift package show-dependencies --format json`
@@ -24,7 +26,7 @@ public enum NativeSBOMReader {
       bom = try decoder.decode(BOM.self, from: cyclonedx)
       tree = try decoder.decode(DependencyNode.self, from: showDependencies)
     } catch {
-      throw NativeSBOMError(message: "cannot read SwiftPM output: \(error)")
+      throw NativeSBOMError(message: "cannot read SwiftPM output: \(plainDescription(error))")
     }
 
     let manifest = packageDirectory.appending(RelativePath("Package.swift"))
@@ -130,7 +132,7 @@ public enum NativeSBOMReader {
       diagnostics.append(
         Diagnostic(
           severity: .warning, source: packageDirectory.appending(RelativePath("Package.resolved")),
-          message: "Revisions unavailable: \(error)"))
+          message: "Revisions unavailable: \(plainDescription(error))"))
       return [:]
     }
   }

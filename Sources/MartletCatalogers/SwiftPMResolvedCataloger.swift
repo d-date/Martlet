@@ -50,6 +50,13 @@ public struct SwiftPMResolvedCataloger: Cataloger {
       diagnostics: diagnostics, project: isXcode ? Self.projectDirectory(of: file.path) : nil)
   }
 
+  public func unknownResult(for path: RelativePath, diagnostic: Diagnostic) -> CatalogResult {
+    let isXcode = Self.isXcode(path)
+    return CatalogResult(
+      ecosystem: isXcode ? .xcode : .swiftpm, source: path, roots: [], components: [], edges: [:],
+      completeness: .unknown, diagnostics: [diagnostic], project: isXcode ? Self.projectDirectory(of: path) : nil)
+  }
+
   private static func isXcode(_ path: RelativePath) -> Bool {
     path.string.split(separator: "/").dropLast().contains {
       $0.hasSuffix(".xcodeproj") || $0.hasSuffix(".xcworkspace")
@@ -124,7 +131,7 @@ extension SwiftPMResolvedCataloger {
     } catch let error as CatalogerError {
       throw error
     } catch {
-      throw CatalogerError.malformed("Package.resolved: \(error)")
+      throw CatalogerError.malformed("Package.resolved: \(plainDescription(error))")
     }
   }
 

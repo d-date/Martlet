@@ -15,6 +15,17 @@ public protocol Cataloger: Sendable {
   var ecosystem: Ecosystem { get }
   func accepts(_ path: RelativePath) -> Bool
   func catalog(_ file: InputFile, in fs: some ReadOnlyFileSystem) throws -> CatalogResult
+  /// What is recorded for `path` when it cannot be read or cataloged: no components and `.unknown`
+  /// completeness, in the section `catalog` would have filled, so the gap stays visible.
+  func unknownResult(for path: RelativePath, diagnostic: Diagnostic) -> CatalogResult
+}
+
+extension Cataloger {
+  public func unknownResult(for path: RelativePath, diagnostic: Diagnostic) -> CatalogResult {
+    CatalogResult(
+      ecosystem: ecosystem, source: path, roots: [], components: [], edges: [:], completeness: .unknown,
+      diagnostics: [diagnostic])
+  }
 }
 
 public enum CatalogerRegistry {

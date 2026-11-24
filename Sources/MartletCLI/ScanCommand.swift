@@ -68,7 +68,7 @@ public struct ScanCommand: AsyncParsableCommand {
     } catch let error as ValidationError {
       throw error
     } catch {
-      FileHandle.standardError.write(Data("error: \(error)\n".utf8))
+      FileHandle.standardError.write(Data("error: \(plainDescription(error))\n".utf8))
       throw ExitCode(2)
     }
   }

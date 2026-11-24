@@ -23,12 +23,20 @@ public protocol ToolRunner: Sendable {
   func run(_ executable: String, _ args: [String], cwd: URL) async throws -> ToolOutput
 }
 
-public enum ToolRunnerError: Error, Equatable {
+public enum ToolRunnerError: Error, Equatable, LocalizedError {
   case notFound(String)
   /// The tool ran longer than the runner's timeout and was killed.
   case timedOut(Duration)
   /// The tool was killed by a signal (POSIX) rather than exiting with a status.
   case signaled(Int32)
+
+  public var errorDescription: String? {
+    switch self {
+    case .notFound(let tool): "\(tool) not found in PATH"
+    case .timedOut(let limit): "timed out after \(limit.components.seconds) seconds"
+    case .signaled(let signal): "killed by signal \(signal)"
+    }
+  }
 }
 
 /// Runs tools with Foundation's `Process`, resolving bare names through `PATH`.
