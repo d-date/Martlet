@@ -118,6 +118,30 @@ private func relationships(_ json: [String: Any]) -> [[String]] {
     #expect(first != second)
   }
 
+  /// A raw ID that sanitizes to another ID's 8-digit suffixed form forces 16-digit suffixes.
+  @Test func suffixGrowsWhenItCollidesAgain() throws {
+    let json = try encode(
+      document(components: [
+        Component(id: ComponentID(rawValue: "pkg:npm/a@1"), name: "a1"),
+        Component(id: ComponentID(rawValue: "pkg:npm/a-1"), name: "a2"),
+        Component(id: ComponentID(rawValue: "pkg:npm/a-1-e51b16ad"), name: "a3"),
+      ]))
+    #expect(package(named: "a1", in: json)?["SPDXID"] as? String == "SPDXRef-pkg-npm-a-1-e51b16addd6430f1")
+    #expect(package(named: "a2", in: json)?["SPDXID"] as? String == "SPDXRef-pkg-npm-a-1-7792893531e4a22f")
+    #expect(package(named: "a3", in: json)?["SPDXID"] as? String == "SPDXRef-pkg-npm-a-1-e51b16ad")
+  }
+
+  @Test func idsDifferingOnlyInCaseAreDisambiguated() throws {
+    let json = try encode(
+      document(components: [
+        Component(id: ComponentID(rawValue: "pkg:swift/github.com/Foo/x"), name: "upper"),
+        Component(id: ComponentID(rawValue: "pkg:swift/github.com/foo/x"), name: "lower"),
+      ]))
+    let upper = try #require(package(named: "upper", in: json)?["SPDXID"] as? String)
+    let lower = try #require(package(named: "lower", in: json)?["SPDXID"] as? String)
+    #expect(upper.lowercased() != lower.lowercased())
+  }
+
   @Test func relationshipsDescribeDependAndContain() throws {
     let product = lib.product("Core")
     let json = try encode(document(components: [Component(id: product, name: "Core", kind: .framework, parent: lib)]))
@@ -172,18 +196,32 @@ private func relationships(_ json: [String: Any]) -> [[String]] {
     let https = ComponentID(rawValue: "pkg:swift/github.com/a/b@1.0.0")
     let scp = ComponentID(rawValue: "pkg:swift/github.com/c/d@1.0.0")
     let local = ComponentID(rawValue: "pkg:swift/e@1.0.0")
+    let token = ComponentID(rawValue: "pkg:swift/github.com/o/r@1.0.0")
+    let deploy = ComponentID(rawValue: "pkg:swift/github.com/o/s@1.0.0")
+    let dotless = ComponentID(rawValue: "pkg:swift/gitserver/repo@1.0.0")
     let json = try encode(
       document(components: [
         Component(id: https, name: "b", vcs: VCSReference(url: "https://github.com/a/b.git", revision: "abc123")),
         Component(id: scp, name: "d", vcs: VCSReference(url: "git@github.com:c/d.git")),
         Component(id: local, name: "e", vcs: VCSReference(url: "/Users/me/e", revision: "abc")),
+        Component(id: token, name: "r", vcs: VCSReference(url: "https://user:token@github.com/o/r.git", revision: "abc")),
+        Component(id: deploy, name: "s", vcs: VCSReference(url: "ssh://deploy@github.com/o/s")),
+        Component(id: dotless, name: "repo", vcs: VCSReference(url: "ssh://git@gitserver/repo")),
       ]))
     #expect(package(named: "b", in: json)?["downloadLocation"] as? String == "git+https://github.com/a/b.git@abc123")
     #expect(package(named: "d", in: json)?["downloadLocation"] as? String == "git+ssh://git@github.com/c/d.git")
     #expect(package(named: "e", in: json)?["downloadLocation"] as? String == "NOASSERTION")
+    // Credentials never reach the output; only `git@` survives, and only on ssh remotes.
+    #expect(package(named: "r", in: json)?["downloadLocation"] as? String == "git+https://github.com/o/r.git@abc")
+    #expect(package(named: "s", in: json)?["downloadLocation"] as? String == "git+ssh://github.com/o/s")
+    // spdx-tools only accepts hosts with a dotted TLD.
+    #expect(package(named: "repo", in: json)?["downloadLocation"] as? String == "NOASSERTION")
   }
 
-  @Test(arguments: ["MIT", "Apache-2.0 OR MIT", "GPL-2.0-only WITH Classpath-exception-2.0"])
+  @Test(arguments: [
+    "MIT", "Apache-2.0 OR MIT", "GPL-2.0-only WITH Classpath-exception-2.0", "GPL-2.0+",
+    "Apache-2.0 WITH LLVM-exception", "mit",
+  ])
   func validExpressionIsKept(text: String) throws {
     let json = try encode(document(libLicense: LicenseInfo(declared: text, concluded: text)))
     let entry = try #require(package(named: "lib", in: json))
@@ -214,6 +252,18 @@ private func relationships(_ json: [String: Any]) -> [[String]] {
          "name": "SEE LICENSE IN LICENSE"],
         ["licenseId": "LicenseRef-UNLICENSED", "extractedText": "UNLICENSED", "name": "UNLICENSED"],
       ])
+  }
+
+  /// Well-formed ids that are not on the SPDX License List make the whole expression a LicenseRef.
+  @Test(arguments: [
+    ("Apache2", "LicenseRef-Apache2"), ("MIT OR Apache2", "LicenseRef-MIT-OR-Apache2"), ("MIT+", "LicenseRef-MIT-"),
+    ("MIT WITH Apache-2.0", "LicenseRef-MIT-WITH-Apache-2.0"),
+  ])
+  func unlistedIDBecomesLicenseRef(text: String, licenseRef: String) throws {
+    let json = try encode(document(libLicense: LicenseInfo(declared: text)))
+    #expect(package(named: "lib", in: json)?["licenseDeclared"] as? String == licenseRef)
+    let infos = try #require(json["hasExtractedLicensingInfos"] as? [[String: String]])
+    #expect(infos == [["licenseId": licenseRef, "extractedText": text, "name": text]])
   }
 
   @Test func licenseRefsThatSanitizeAlikeAreDisambiguated() throws {

@@ -12,7 +12,11 @@ public struct SPDX23Encoder: Sendable {
     var components = inventory.components
     components[doc.root.id] = doc.root
     let ids = spdxIdentifiers(prefix: "SPDXRef-", for: components.keys.map(\.rawValue))
-    func ref(_ id: ComponentID) -> String { ids[id.rawValue]! }
+    func ref(_ id: ComponentID) -> String {
+      // Edges and sections only name components in the inventory; DocumentAssembler guarantees it.
+      guard let spdxID = ids[id.rawValue] else { preconditionFailure("No package for \(id.rawValue)") }
+      return spdxID
+    }
 
     // License text that is not a usable expression becomes a LicenseRef carrying the original text.
     let licenseTexts = components.values.flatMap { [$0.license?.declared, $0.license?.concluded] }.compactMap { $0 }
@@ -77,29 +81,37 @@ private func urlSafe(_ name: String) -> String {
 }
 
 /// Maps each raw value to `prefix` + the value with every character outside `[A-Za-z0-9.-]` replaced by
-/// `-`. When several values map to the same id, each of them gets `-` + the first 8 hex digits of the
-/// SHA-256 of its raw value.
+/// `-`. When several values map to the same id (ignoring case), each of them gets `-` + the first 8 hex
+/// digits of the SHA-256 of its raw value. If a suffixed id still equals another id, every suffix
+/// grows to 16 digits.
 private func spdxIdentifiers(prefix: String, for raws: [String]) -> [String: String] {
   func sanitized(_ raw: String) -> String {
     prefix + String(raw.map { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "." || $0 == "-") ? $0 : "-" })
   }
-  var ids: [String: String] = [:]
-  for (id, members) in Dictionary(grouping: Set(raws), by: sanitized) {
-    for raw in members {
-      ids[raw] =
-        members.count == 1
-        ? id : id + "-" + SHA256.hash(data: Data(raw.utf8)).prefix(4).map { String(format: "%02x", $0) }.joined()
-    }
+  func digest(_ raw: String, hexDigits: Int) -> String {
+    SHA256.hash(data: Data(raw.utf8)).prefix(hexDigits / 2).map { String(format: "%02x", $0) }.joined()
   }
-  return ids
+  let groups = Dictionary(grouping: Set(raws)) { sanitized($0).lowercased() }
+  for hexDigits in [8, 16] {
+    var ids: [String: String] = [:]
+    for members in groups.values {
+      for raw in members {
+        ids[raw] = members.count == 1 ? sanitized(raw) : sanitized(raw) + "-" + digest(raw, hexDigits: hexDigits)
+      }
+    }
+    if Set(ids.values.map { $0.lowercased() }).count == ids.count { return ids }
+  }
+  preconditionFailure("SPDX identifiers still collide with 16-digit suffixes")
 }
 
-/// `git+<url>[@<revision>]` for a URL with a transport SPDX accepts, otherwise NOASSERTION.
+/// `git+<url>[@<revision>]` when spdx-tools accepts it as a download location (a dotted host with a
+/// 2-5 letter TLD), otherwise NOASSERTION.
 private func downloadLocation(_ vcs: VCSReference?) -> String {
   guard let vcs else { return "NOASSERTION" }
-  let url = sshURLForSCPRemote(vcs.url)
-  guard ["https://", "http://", "ssh://", "git://"].contains(where: url.hasPrefix) else { return "NOASSERTION" }
-  return "git+" + url + (vcs.revision.map { "@" + $0 } ?? "")
+  let location = "git+" + publishableVCSURL(vcs.url) + (vcs.revision.map { "@" + $0 } ?? "")
+  let accepted = /git\+(https?|ssh|git):\/\/(git@)?[a-z0-9]+([\-.][a-z0-9]+)*\.[a-z]{2,5}(:[0-9]{1,5})?(\/.*)?/
+    .ignoresCase()
+  return location.wholeMatch(of: accepted) == nil ? "NOASSERTION" : location
 }
 
 // MARK: - Wire format (the subset of the SPDX 2.3 schema Martlet writes)
