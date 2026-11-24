@@ -1,0 +1,260 @@
+/// Package types Martlet can emit. More cases are added as cataloger support lands.
+public enum PurlType: String, Sendable, CaseIterable {
+  case swift
+  case npm
+}
+
+public enum PurlError: Error, Equatable, Sendable {
+  /// The string does not start with `pkg:`.
+  case notAPurl
+  case unsupportedType(String)
+  case missingName
+  /// The type requires a namespace (swift) but none was given.
+  case missingNamespace
+  /// Bad percent-escape, empty/duplicate qualifier key, or a segment that decodes to contain `/`.
+  case malformed(String)
+}
+
+/// A Package URL (https://github.com/package-url/purl-spec) in canonical form.
+///
+/// Normalization happens in `init`, so equal packages compare equal:
+/// npm namespace/name are lowercased, qualifier keys are lowercased, empty qualifier values
+/// and empty/`.`/`..` subpath segments are dropped. Swift names are case-sensitive.
+public struct PackageURL: Hashable, Comparable, Sendable, CustomStringConvertible {
+  public let type: PurlType
+  /// Slash-joined namespace segments, decoded. `nil` when absent.
+  public let namespace: String?
+  public let name: String
+  public let version: String?
+  public let qualifiers: [String: String]
+  public let subpath: String?
+
+  public init(
+    type: PurlType, namespace: String?, name: String, version: String?,
+    qualifiers: [String: String] = [:], subpath: String? = nil
+  ) {
+    self.type = type
+    let fold: (String) -> String = { type == .npm ? $0.lowercased() : $0 }
+    let namespaceSegments = (namespace ?? "").split(separator: "/").map { fold(String($0)) }
+    self.namespace = namespaceSegments.isEmpty ? nil : namespaceSegments.joined(separator: "/")
+    self.name = fold(name)
+    self.version = version.flatMap { $0.isEmpty ? nil : $0 }
+    var normalized: [String: String] = [:]
+    for (key, value) in qualifiers where !value.isEmpty {
+      normalized[key.lowercased()] = value
+    }
+    self.qualifiers = normalized
+    let subpathSegments = (subpath ?? "").split(separator: "/").map(String.init).filter {
+      $0 != "." && $0 != ".."
+    }
+    self.subpath = subpathSegments.isEmpty ? nil : subpathSegments.joined(separator: "/")
+  }
+
+  public var description: String {
+    var out = "pkg:\(type.rawValue)/"
+    if let namespace { out += PurlCoding.encodePath(namespace) + "/" }
+    out += PurlCoding.encode(name)
+    if let version { out += "@" + PurlCoding.encode(version) }
+    if !qualifiers.isEmpty {
+      out += "?" + qualifiers.sorted { $0.key < $1.key }
+        .map { "\($0.key)=\(PurlCoding.encode($0.value))" }.joined(separator: "&")
+    }
+    if let subpath { out += "#" + PurlCoding.encodePath(subpath) }
+    return out
+  }
+
+  public static func < (lhs: PackageURL, rhs: PackageURL) -> Bool {
+    lhs.description < rhs.description
+  }
+
+  // MARK: Parsing
+
+  public init(parsing string: String) throws(PurlError) {
+    guard string.lowercased().hasPrefix("pkg:") else { throw .notAPurl }
+    var rest = Substring(string.dropFirst(4))
+
+    var subpath: String?
+    if let hash = rest.firstIndex(of: "#") {
+      let raw = rest[rest.index(after: hash)...]
+      rest = rest[..<hash]
+      subpath = try PurlCoding.decodePath(raw)
+    }
+
+    var qualifiers: [String: String] = [:]
+    if let question = rest.firstIndex(of: "?") {
+      let raw = rest[rest.index(after: question)...]
+      rest = rest[..<question]
+      for pair in raw.split(separator: "&") {
+        guard let eq = pair.firstIndex(of: "=") else {
+          throw .malformed("qualifier without '=': \(pair)")
+        }
+        let key = pair[..<eq].lowercased()
+        let value = try PurlCoding.decode(pair[pair.index(after: eq)...])
+        guard !key.isEmpty else { throw .malformed("empty qualifier key") }
+        guard qualifiers[key] == nil else { throw .malformed("duplicate qualifier: \(key)") }
+        qualifiers[key] = value
+      }
+    }
+
+    while rest.hasPrefix("/") { rest = rest.dropFirst() }
+    guard let slash = rest.firstIndex(of: "/") else { throw .missingName }
+    let typeString = rest[..<slash].lowercased()
+    guard let type = PurlType(rawValue: typeString) else { throw .unsupportedType(typeString) }
+    rest = rest[rest.index(after: slash)...]
+
+    // The version separator is the rightmost '@'; '@' inside a name or scope is encoded as %40.
+    var version: String?
+    if let at = rest.lastIndex(of: "@") {
+      version = try PurlCoding.decode(rest[rest.index(after: at)...])
+      rest = rest[..<at]
+    }
+
+    var segments = rest.split(separator: "/")
+    guard let rawName = segments.popLast() else { throw .missingName }
+    let name = try PurlCoding.decodeSegment(rawName)
+    let namespace = segments.isEmpty ? nil : try PurlCoding.decodePath(segments)
+    if type == .swift && namespace == nil { throw .missingNamespace }
+
+    self.init(
+      type: type, namespace: namespace, name: name, version: version,
+      qualifiers: qualifiers, subpath: subpath)
+  }
+
+  // MARK: Factories
+
+  /// Builds `pkg:swift/<host>/<owner...>/<repo>` from a git remote URL.
+  /// Accepts `https://`, `http://`, `git://`, `ssh://` and scp-style `git@host:owner/repo`.
+  /// The host is lowercased; owner and repo keep their case. Returns nil when the URL has no
+  /// host or fewer than two path segments.
+  public static func swift(gitURL: String, version: String?) -> PackageURL? {
+    guard !gitURL.contains("\\") else { return nil }
+    var authority: Substring
+    var path: Substring
+
+    if let schemeEnd = gitURL.firstRange(of: "://") {
+      let afterScheme = gitURL[schemeEnd.upperBound...]
+      guard let slash = afterScheme.firstIndex(of: "/") else { return nil }
+      authority = afterScheme[..<slash]
+      path = afterScheme[slash...]
+    } else if let colon = gitURL.firstIndex(of: ":") {
+      authority = gitURL[..<colon]
+      path = gitURL[gitURL.index(after: colon)...]
+    } else {
+      return nil
+    }
+
+    if let at = authority.lastIndex(of: "@") { authority = authority[authority.index(after: at)...] }
+    if let colon = authority.firstIndex(of: ":") { authority = authority[..<colon] }
+    guard !authority.isEmpty, !authority.contains(where: \.isWhitespace) else { return nil }
+
+    if let cut = path.firstIndex(where: { $0 == "?" || $0 == "#" }) { path = path[..<cut] }
+    var segments = path.split(separator: "/").map(String.init)
+    if let last = segments.last, last.hasSuffix(".git") {
+      segments[segments.count - 1] = String(last.dropLast(4))
+    }
+    guard segments.count >= 2, !segments.contains(where: { $0.isEmpty || $0 == "." || $0 == ".." })
+    else { return nil }
+
+    let name = segments.removeLast()
+    let namespace = ([authority.lowercased()] + segments).joined(separator: "/")
+    return PackageURL(type: .swift, namespace: namespace, name: name, version: version)
+  }
+
+  /// `pkg:swift/<scope>/<name>` for Swift Package Registry packages.
+  public static func swiftRegistry(scope: String, name: String, version: String?) -> PackageURL {
+    PackageURL(type: .swift, namespace: scope, name: name, version: version)
+  }
+
+  /// `@scope/name` becomes namespace `@scope`, name `name`. npm names are lowercase per spec.
+  public static func npm(name: String, version: String?) -> PackageURL {
+    if name.hasPrefix("@"), let slash = name.firstIndex(of: "/") {
+      return PackageURL(
+        type: .npm, namespace: String(name[..<slash]),
+        name: String(name[name.index(after: slash)...]), version: version)
+    }
+    return PackageURL(type: .npm, namespace: nil, name: name, version: version)
+  }
+}
+
+/// Percent-encoding per purl-spec: everything except unreserved characters and `:` is escaped.
+enum PurlCoding {
+  private static let hex = Array("0123456789ABCDEF".utf8)
+
+  private static func isSafe(_ byte: UInt8) -> Bool {
+    switch byte {
+    case UInt8(ascii: "A")...UInt8(ascii: "Z"), UInt8(ascii: "a")...UInt8(ascii: "z"),
+      UInt8(ascii: "0")...UInt8(ascii: "9"), UInt8(ascii: "."), UInt8(ascii: "-"),
+      UInt8(ascii: "_"), UInt8(ascii: "~"), UInt8(ascii: ":"):
+      return true
+    default:
+      return false
+    }
+  }
+
+  static func encode(_ string: String) -> String {
+    var out: [UInt8] = []
+    for byte in string.utf8 {
+      if isSafe(byte) {
+        out.append(byte)
+      } else {
+        out.append(UInt8(ascii: "%"))
+        out.append(hex[Int(byte >> 4)])
+        out.append(hex[Int(byte & 0xF)])
+      }
+    }
+    return String(decoding: out, as: UTF8.self)
+  }
+
+  /// Encodes each `/`-separated segment, keeping the separators.
+  static func encodePath(_ path: String) -> String {
+    path.split(separator: "/").map { encode(String($0)) }.joined(separator: "/")
+  }
+
+  static func decode(_ string: Substring) throws(PurlError) -> String {
+    let bytes = Array(string.utf8)
+    var out: [UInt8] = []
+    var i = 0
+    while i < bytes.count {
+      if bytes[i] == UInt8(ascii: "%") {
+        guard i + 2 < bytes.count, let hi = nibble(bytes[i + 1]), let lo = nibble(bytes[i + 2])
+        else { throw .malformed("bad percent-escape in \(string)") }
+        out.append(hi << 4 | lo)
+        i += 3
+      } else {
+        out.append(bytes[i])
+        i += 1
+      }
+    }
+    // Invalid UTF-8 is replaced with U+FFFD on decoding, which changes the byte count.
+    let decoded = String(decoding: out, as: UTF8.self)
+    guard decoded.utf8.elementsEqual(out) else { throw .malformed("invalid UTF-8 in \(string)") }
+    return decoded
+  }
+
+  /// Decodes `/`-separated segments and rejoins them with `/`.
+  static func decodePath(_ path: some Collection<Substring>) throws(PurlError) -> String {
+    var decoded: [String] = []
+    for segment in path { decoded.append(try decodeSegment(segment)) }
+    return decoded.joined(separator: "/")
+  }
+
+  static func decodePath(_ path: Substring) throws(PurlError) -> String {
+    try decodePath(path.split(separator: "/"))
+  }
+
+  /// Decodes one path segment; an encoded `/` would silently change the structure, so reject it.
+  static func decodeSegment(_ segment: Substring) throws(PurlError) -> String {
+    let decoded = try decode(segment)
+    if decoded.contains("/") { throw .malformed("encoded '/' in segment \(segment)") }
+    return decoded
+  }
+
+  private static func nibble(_ byte: UInt8) -> UInt8? {
+    switch byte {
+    case UInt8(ascii: "0")...UInt8(ascii: "9"): return byte - UInt8(ascii: "0")
+    case UInt8(ascii: "a")...UInt8(ascii: "f"): return byte - UInt8(ascii: "a") + 10
+    case UInt8(ascii: "A")...UInt8(ascii: "F"): return byte - UInt8(ascii: "A") + 10
+    default: return nil
+    }
+  }
+}
