@@ -89,7 +89,7 @@ Other options:
 | `--no-swift` | Do not run `swift`. Read `Package.resolved` files instead. |
 | `--exclude GLOB` | Skip matching paths. Repeatable. |
 | `--no-default-excludes` | Scan directories that are skipped by default, such as `node_modules` and `.build`. |
-| `--include-dev` | Include development dependencies. |
+| `--include-dev` | Include npm dev dependencies and Swift test-only dependencies (test products and the packages only they use), with scope `optional`. |
 | `--timestamp auto\|now` | `auto` uses `SOURCE_DATE_EPOCH`, then the git commit time, then 1970-01-01. `now` uses the clock and breaks reproducibility. |
 | `--fail-on none\|incomplete\|warning` | Exit with code 1 when the scan is incomplete, or when it reports a warning or an error. `note:` lines, such as the caveat that SwiftPM's graph ignores build conditions, do not count. |
 
