@@ -1,0 +1,135 @@
+import Foundation
+import Martlet
+import MartletCatalogers
+import MartletModel
+import Testing
+
+private let mono = fixturesDirectory.appendingPathComponent("repos/mono", isDirectory: true)
+
+private func swiftID(_ url: String, _ version: String) -> ComponentID {
+  .purl(PackageURL.swift(gitURL: url, version: version)!)
+}
+
+private func npmID(_ name: String, _ version: String) -> ComponentID {
+  .purl(PackageURL.npm(name: name, version: version))
+}
+
+private let argumentParser = swiftID("https://github.com/apple/swift-argument-parser", "1.8.2")
+private let swiftLog = swiftID("https://github.com/apple/swift-log", "1.17.2")
+private let cryptoSwift = swiftID("https://github.com/krzyzanowskim/CryptoSwift.git", "1.10.0")
+private let lodash = npmID("lodash", "4.17.20")
+private let isNumber = npmID("is-number", "7.0.0")
+
+private func options(
+  _ root: URL, ecosystems: Set<Ecosystem> = Set(Ecosystem.allCases), useSwift: Bool = false,
+  includeDev: Bool = false, name: String? = nil
+) -> ScanOptions {
+  ScanOptions(
+    root: root, excludes: .defaults, ecosystems: ecosystems, useSwift: useSwift, includeDev: includeDev,
+    name: name)
+}
+
+private func scan(_ options: ScanOptions) async throws -> SBOMDocument {
+  try await Scanner(options: options, runner: NoToolsRunner()).scan()
+}
+
+@Test func monorepoProducesOneDocument() async throws {
+  let doc = try await scan(options(mono))
+  let top = ComponentID.local(RelativePath("."))
+  let server = ComponentID.local(RelativePath("server"))
+  let ios = ComponentID.local(RelativePath("ios"))
+  let web = ComponentID.local(RelativePath("web"))
+
+  #expect(doc.root.id == top)
+  #expect(doc.root.name == "mono")
+  #expect(doc.root.kind == .application)
+  #expect(doc.inventory.components[top] == doc.root)
+  #expect(doc.inventory.edges[top] == [server, ios, web])
+  #expect(doc.inventory.edges[server] == [argumentParser, swiftLog])
+  #expect(doc.inventory.edges[ios] == [cryptoSwift])
+  #expect(doc.inventory.edges[web] == [lodash])
+  #expect(doc.inventory.components[web]?.name == "web")
+  #expect(doc.inventory.components[web]?.kind == .application)
+  #expect(doc.inventory.sections.map(\.ecosystem) == [.swiftpm, .xcode, .npm])
+  #expect(doc.inventory.sections.map(\.project.string) == ["server", "ios", "web"])
+}
+
+@Test func nameOptionNamesTheTopLevelComponent() async throws {
+  let doc = try await scan(options(mono, name: "Acme"))
+  #expect(doc.root.name == "Acme")
+  #expect(doc.inventory.components[.local(RelativePath("."))]?.name == "Acme")
+}
+
+@Test func rootLevelProjectIsTopLevel() async throws {
+  let root = try makeTemporaryDirectory()
+  defer { try? FileManager.default.removeItem(at: root) }
+  try write(Data(contentsOf: mono.appendingPathComponent("web/package-lock.json")), to: "package-lock.json", in: root)
+
+  let doc = try await scan(options(root, name: "Demo"))
+  let top = ComponentID.local(RelativePath("."))
+  #expect(doc.root.id == top)
+  #expect(doc.root.name == "Demo")
+  #expect(doc.inventory.edges[top] == [lodash])
+  #expect(doc.inventory.components.keys.filter { $0.rawValue.hasPrefix("file:") } == [top])
+  #expect(doc.inventory.sections.map(\.project.string) == ["."])
+}
+
+@Test func devDependenciesExcludedByDefault() async throws {
+  let web = ComponentID.local(RelativePath("web"))
+
+  let byDefault = try await scan(options(mono))
+  #expect(byDefault.inventory.components[isNumber] == nil)
+  #expect(!byDefault.inventory.edges.values.contains { $0.contains(isNumber) })
+  #expect(byDefault.inventory.sections.first { $0.ecosystem == .npm }?.roots == [lodash])
+
+  let withDev = try await scan(options(mono, includeDev: true))
+  #expect(withDev.inventory.components[isNumber]?.scope == .optional)
+  #expect(withDev.inventory.edges[web] == [lodash, isNumber])
+}
+
+@Test func malformedLockfileIsDiagnosedNotFatal() async throws {
+  let root = try makeTemporaryDirectory()
+  defer { try? FileManager.default.removeItem(at: root) }
+  try write(Data(contentsOf: mono.appendingPathComponent("web/package-lock.json")), to: "web/package-lock.json", in: root)
+  try write(Data("{ not json".utf8), to: "broken/package-lock.json", in: root)
+
+  let doc = try await scan(options(root))
+  let errors = doc.diagnostics.filter { $0.severity == .error }
+  #expect(errors.count == 1)
+  #expect(errors.first?.source == RelativePath("broken/package-lock.json"))
+  #expect(doc.inventory.components[lodash] != nil)
+  #expect(doc.inventory.edges[.local(RelativePath("."))] == [.local(RelativePath("web"))])
+}
+
+@Test func ecosystemsFilterResultsNotCatalogers() async throws {
+  // The resolved cataloger is registered as .swiftpm but reports Xcode projects as .xcode.
+  let doc = try await scan(options(mono, ecosystems: [.xcode]))
+  #expect(doc.inventory.sections.map(\.ecosystem) == [.xcode])
+  #expect(doc.inventory.edges[.local(RelativePath("."))] == [.local(RelativePath("ios"))])
+}
+
+@Test func swiftPackagesAreCatalogedOnceWithSwift() async throws {
+  // Unresolved package: the integration falls back to Package.resolved without running tools.
+  let doc = try await scan(options(mono, useSwift: true))
+  let server = ComponentID.local(RelativePath("server"))
+  #expect(doc.inventory.sections.filter { $0.project.string == "server" }.count == 1)
+  #expect(doc.inventory.edges[server] == [argumentParser, swiftLog])
+  #expect(doc.diagnostics.contains { $0.severity == .warning && $0.source == RelativePath("server/Package.resolved") })
+}
+
+@Test func outputDoesNotDependOnResultOrder() async throws {
+  let forward = DocumentAssembler.assemble(results: try catalogMono(), rootName: "mono", includeDev: false)
+  let backward = DocumentAssembler.assemble(
+    results: try catalogMono().reversed(), rootName: "mono", includeDev: false)
+  #expect(forward.inventory == backward.inventory)
+  #expect(forward.diagnostics == backward.diagnostics)
+}
+
+private func catalogMono() throws -> [CatalogResult] {
+  let fs = LocalFileSystem(root: mono)
+  return try fs.walk(excluding: .defaults).files.flatMap { path in
+    try CatalogerRegistry.catalogers(for: path, enabled: Set(Ecosystem.allCases)).map {
+      try $0.catalog(InputFile(path: path, data: fs.read(path)), in: fs)
+    }
+  }
+}

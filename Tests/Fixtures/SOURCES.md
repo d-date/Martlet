@@ -16,6 +16,7 @@ Fixtures under `swiftpm/` are described below: v1 and v2 are real files copied u
 | `npm/lock-v3.json` | https://github.com/tj/commander.js (`package-lock.json`, lockfileVersion 3) | `a5a7dc084d4d2b7932e85ca049c5204e50a2c721` (2026-11-07) | MIT |
 | `npm/lock-v3-workspaces.json` | https://github.com/modelcontextprotocol/servers (`package-lock.json`, lockfileVersion 3; npm workspaces `src/*` with four `link: true` entries and 16 packages installed at two or three versions) | `a4a2e2434edf6476762e23c10099ae4931f62519` (2026-11-18) | MIT and Apache-2.0 (the project is mid-transition; see its `LICENSE`) |
 | `npm/lock-v1.package.json` | https://github.com/http-party/node-http-proxy (`package.json`, the manifest beside `lock-v1.json`; renamed so it is not picked up as a real manifest) | `9b96cd725127a024dabebec6c7ea8c807272223d` (2020-05-17) | MIT |
+| `repos/mono/` | Hand-made monorepo for the scanner tests. `server/Package.resolved` is a copy of `swiftpm/resolved-v3.json`; `ios/App.xcodeproj/.../Package.resolved` is one pin from `swiftpm/resolved-v2.json` in v3 form (its `originHash` is a placeholder); `web/package-lock.json` is a v3 lock for `web/package.json` (direct `lodash@4.17.20`, dev `is-number@7.0.0`) with integrities from the npm registry, accepted by `npm ls --package-lock-only` | n/a | n/a |
 
 Notes:
 - v1 includes a pin with `"version": null` (revision only), used to check the revision fallback.
