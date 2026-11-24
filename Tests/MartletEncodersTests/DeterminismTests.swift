@@ -75,4 +75,70 @@ private func document(order: [String], edgeOrder: [(String, String)]) -> SBOMDoc
     let text = String(decoding: data, as: UTF8.self)
     #expect(text == "{\n  \"a\" : \"2023-11-14T22:13:20Z\",\n  \"b\" : \"x/y\"\n}\n")
   }
+
+  @Test func digestCoversEveryEncodedField() {
+    func digest(_ edit: (inout Component) -> Void) -> String {
+      var c = component("a", version: "1.0")
+      edit(&c)
+      var inv = Inventory()
+      inv.insert(c)
+      return contentDigest(
+        SBOMDocument(root: component("root"), inventory: inv, diagnostics: []), format: "f")
+    }
+    let base = digest { _ in }
+    #expect(digest { $0.scope = .optional } != base)
+    #expect(digest { $0.license = LicenseInfo(declared: "MIT") } != base)
+    #expect(digest { $0.license = LicenseInfo(concluded: "MIT") } != digest { $0.license = LicenseInfo(declared: "MIT") })
+    #expect(digest { $0.vcs = VCSReference(url: "u", revision: "r") } != base)
+    #expect(digest { $0.parent = ComponentID(rawValue: "p") } != base)
+    #expect(digest { $0.name = "other" } != base)
+    #expect(digest { $0.kind = .application } != base)
+  }
+
+  @Test func digestCoversSections() {
+    func digest(_ completeness: Completeness?) -> String {
+      var inv = Inventory()
+      if let completeness {
+        inv.merge(
+          CatalogResult(
+            ecosystem: .npm, source: RelativePath("package-lock.json"), roots: [],
+            components: [], edges: [:], completeness: completeness))
+      }
+      return contentDigest(
+        SBOMDocument(root: component("root"), inventory: inv, diagnostics: []), format: "f")
+    }
+    #expect(digest(nil) != digest(.complete))
+    #expect(digest(.incomplete(reason: "a")) != digest(.incomplete(reason: "b")))
+    #expect(digest(.complete) != digest(.unknown))
+  }
+
+  @Test func digestSeparatorsCannotCollide() {
+    func digest(_ ids: [(String, String?)]) -> String {
+      var inv = Inventory()
+      for (id, v) in ids { inv.insert(component(id, version: v)) }
+      return contentDigest(
+        SBOMDocument(root: component("root"), inventory: inv, diagnostics: []), format: "f")
+    }
+    #expect(digest([("a|1", "2")]) != digest([("a", "1|2")]))
+    #expect(digest([("a", "1\ncomponent:b")]) != digest([("a", "1"), ("b", nil)]))
+    #expect(digest([("a", nil)]) != digest([("a", "")]))
+    var inv1 = Inventory(), inv2 = Inventory()
+    inv1.addEdge(from: ComponentID(rawValue: "a->b"), to: ComponentID(rawValue: "c"))
+    inv2.addEdge(from: ComponentID(rawValue: "a"), to: ComponentID(rawValue: "b->c"))
+    let d1 = SBOMDocument(root: component("r"), inventory: inv1, diagnostics: [])
+    let d2 = SBOMDocument(root: component("r"), inventory: inv2, diagnostics: [])
+    #expect(contentDigest(d1, format: "f") != contentDigest(d2, format: "f"))
+  }
+
+  @Test(arguments: ["inf", "1e3", "1.5", "-1", "0x10", " 1", "1 ", "", "99999999999999999999", "+5"])
+  func malformedSourceDateEpochFallsThrough(raw: String) async {
+    let date = await resolveTimestamp(
+      .auto, environment: ["SOURCE_DATE_EPOCH": raw], gitCommitTime: { Date(timeIntervalSince1970: 7) })
+    #expect(date == Date(timeIntervalSince1970: 7))
+  }
+
+  @Test func urnUUIDIsLowercase() {
+    let u = UUID(uuidString: "6BA7B810-9DAD-11D1-80B4-00C04FD430C8")!
+    #expect(urnUUID(u) == "urn:uuid:6ba7b810-9dad-11d1-80b4-00c04fd430c8")
+  }
 }

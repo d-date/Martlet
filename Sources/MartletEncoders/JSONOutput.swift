@@ -4,10 +4,10 @@ import Foundation
 public func encodeJSON<T: Encodable>(_ value: T) throws -> Data {
   let encoder = JSONEncoder()
   encoder.outputFormatting = [.sortedKeys, .prettyPrinted, .withoutEscapingSlashes]
+  nonisolated(unsafe) let formatter = ISO8601DateFormatter()
+  formatter.formatOptions = [.withInternetDateTime]
+  formatter.timeZone = TimeZone(identifier: "UTC")
   encoder.dateEncodingStrategy = .custom { date, encoder in
-    let formatter = ISO8601DateFormatter()
-    formatter.formatOptions = [.withInternetDateTime]
-    formatter.timeZone = TimeZone(identifier: "UTC")
     var container = encoder.singleValueContainer()
     try container.encode(formatter.string(from: date))
   }
