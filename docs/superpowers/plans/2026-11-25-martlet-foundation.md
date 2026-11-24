@@ -65,7 +65,7 @@ README.md
 - Create: `Package.swift`, 各 `Sources/*/` の空でない最小ファイル, `Sources/martlet/main.swift`, `Tests/MartletModelTests/SmokeTests.swift`, `.github/workflows/ci.yml`, `.gitignore`（`.build/`, `.swiftpm/`, `out/`）
 
 **Interfaces:**
-- Produces: ターゲット依存 `MartletModel ← MartletCatalogers ← Martlet`, `MartletModel ← MartletSwiftPM ← Martlet`, `MartletModel ← MartletEncoders ← Martlet`, `Martlet ← MartletCLI ← martlet`。`MartletSwiftPM` と `MartletEncoders` は `Crypto`（swift-crypto, from: "3.0.0"）に依存。`MartletCLI` は `ArgumentParser`（from: "1.5.0"）に依存。
+- Produces: ターゲット依存 `MartletModel ← MartletCatalogers ← Martlet`, `MartletModel, MartletCatalogers ← MartletSwiftPM ← Martlet`, `MartletModel ← MartletEncoders ← Martlet`, `Martlet ← MartletCLI ← martlet`。`MartletSwiftPM` と `MartletEncoders` は `Crypto`（swift-crypto, from: "3.0.0"）に依存。`MartletCLI` は `ArgumentParser`（from: "1.5.0"）に依存。
 
 - [ ] **Step 1:** `SmokeTests.swift` に `@Test func packageBuilds() { #expect(Bool(true)) }` を書き、`swift test` が通ることを確認。
 - [ ] **Step 2:** `ci.yml`: push と pull_request で `macos-15`, `ubuntu-24.04`, `windows-2025` の 3 ジョブ。Swift 6.4 を入れる（macOS/Linux は `swift-actions/setup-swift` か公式 `swift:6.4` コンテナ、Windows は `compnerd/gha-setup-swift` の `swift-6.4-release`。どれを使うかは実装者が選ぶ）。各ジョブで `swift build` と `swift test`。
@@ -124,7 +124,7 @@ func swiftFromGitURL(url: String, version: String?, expected: String) {
 
 **Interfaces:**
 - Produces:
-  - `struct RelativePath: Hashable, Comparable, Sendable` — `init(_ raw: String)` は `\` を `/` に、先頭 `./` を除き、Unicode を NFC に正規化。`var string: String`、`var directory: RelativePath`（ルート直下は `RelativePath(".")`）。
+  - `struct RelativePath: Hashable, Comparable, Sendable` — `init(_ raw: String)` は `\` を `/` に、先頭 `./` を除き、`a/../b` と `a/./b` を字句的に畳み（ルートより上に出る分は先頭の `../` として残す）、Unicode を NFC に正規化。`func appending(_ other: RelativePath) -> RelativePath`。`var string: String`、`var directory: RelativePath`（ルート直下は `RelativePath(".")`）。
   - `enum Ecosystem: String, Sendable, CaseIterable, Comparable { case swiftpm, xcode, npm }`
   - `struct ComponentID: Hashable, Comparable, Sendable { let rawValue: String }`、`static func purl(_ p: PackageURL) -> ComponentID`（= `p.description`）、`static func local(_ path: RelativePath) -> ComponentID`（= `"file:" + path.string`）、`func product(_ name: String) -> ComponentID`（= `rawValue + "#product:" + name`）
   - `enum ComponentKind: String, Sendable { case application, library, framework }`
@@ -146,6 +146,8 @@ func swiftFromGitURL(url: String, version: String?, expected: String) {
 @Test func normalizesSeparatorsAndUnicode() {
   #expect(RelativePath(#".\apps\日本語 App\Package.resolved"#).string == "apps/日本語 App/Package.resolved")
   #expect(RelativePath("Package.resolved").directory == RelativePath("."))
+  #expect(RelativePath("App/../Lib").string == "Lib")
+  #expect(RelativePath("../x").string == "../x")
 }
 @Test func mergeUnionsEvidenceAndKeepsStrongestScope() {
   var inv = Inventory()
@@ -233,12 +235,12 @@ func swiftFromGitURL(url: String, version: String?, expected: String) {
 - Produces:
   - `protocol ToolRunner: Sendable { func run(_ executable: String, _ args: [String], cwd: URL) async throws -> ToolOutput }`、`struct ToolOutput { let status: Int32; let stdout: Data; let stderr: Data }`、`struct ProcessToolRunner: ToolRunner`（`PATH` から実行ファイルを探す。Windows では `.exe` を補う）
   - `struct SwiftToolchain { static func detect(runner: some ToolRunner) async -> SwiftVersion? }`（`swift --version` の `Swift version X.Y(.Z)` を読む）、`struct SwiftVersion: Comparable`
-  - `enum NativeSBOMReader { static func read(cyclonedx: Data, showDependencies: Data, resolved: Data?, packageDirectory: RelativePath) throws -> CatalogResult }`
+  - `enum NativeSBOMReader { static func read(cyclonedx: Data, showDependencies: Data, resolved: Data?, packageDirectory: RelativePath, scanRoot: String) throws -> CatalogResult }`（`scanRoot` は show-dependencies の絶対パスを走査ルートからの相対パスに直すための絶対パス）
   - `struct SwiftPMIntegration { init(runner: some ToolRunner, root: URL); func catalog(packageDirectory: RelativePath) async -> CatalogResult }` — 6.4 以上なら `swift package --package-path <dir> generate-sbom --sbom-spec cyclonedx --sbom-output-dir <tmp>` と `swift package --package-path <dir> show-dependencies --format json` を実行。失敗時のフォールバックは下記。
 - 読み込み規則（NativeSBOMReader）:
   - `show-dependencies` を再帰的にたどり、identity → (url, path, version) の表を作る。
   - native の component のうち `swift-entity=swift-package` を package、`swift-product` を product とする。bom-ref の `:` より前が identity。
-  - package の purl は表の url から `PackageURL.swift(gitURL:version:)`。url がローカルパス（`/` や `C:\` で始まる、`file://`）のものは purl なしで `ComponentID.local(パッケージディレクトリからの相対パス)`。ルート package も同じ。version は表の version（`unspecified` は nil）。vcs の revision は `Package.resolved` から identity で引く。
+  - package の purl は表の url から `PackageURL.swift(gitURL:version:)`。url がローカルパス（`/` や `C:\` で始まる、`file://`）のものは purl なしで `ComponentID.local(走査ルートからの相対パス)`。ルート package は `ComponentID.local(packageDirectory)`。こうすると、同じディレクトリを別プロジェクトとして走査したときに ID が一致する。version は表の version（`unspecified` は nil）。vcs の revision は `Package.resolved` から identity で引く。
   - product は `parent = package の ID`、`id = package の ID.product(名前)`、purl なし。kind は native の type（`application` / `library`）をそのまま使う。
   - native の dependencies のうち、package → 自分の product の辺は捨てる（親子関係で表す）。それ以外の辺は ID を置き換えて残す。
   - roots = ルート package の ID。completeness は `.complete`（generate-sbom はビルド条件を反映しないことを `Diagnostic(.warning)` で残す）。
@@ -250,7 +252,7 @@ func swiftFromGitURL(url: String, version: String?, expected: String) {
 
 ```swift
 @Test func readsNativeSample() throws {
-  let r = try NativeSBOMReader.read(cyclonedx: fixture("native-sample.cdx.json"), showDependencies: fixture("show-deps-sample.json"), resolved: fixture("resolved-v3.json"), packageDirectory: RelativePath("."))
+  let r = try NativeSBOMReader.read(cyclonedx: fixture("native-sample.cdx.json"), showDependencies: fixture("show-deps-sample.json"), resolved: fixture("resolved-v3.json"), packageDirectory: RelativePath("."), scanRoot: "/FIXTURE")
   let log = ComponentID(rawValue: "pkg:swift/github.com/apple/swift-log@1.17.2")
   #expect(r.components.contains { $0.id == log && $0.vcs?.revision == "c7413d967b97aae67c46452bf7645bdb7b200e8e" })
   #expect(r.components.contains { $0.id == log.product("Logging") && $0.parent == log && $0.purl == nil })
@@ -260,7 +262,7 @@ func swiftFromGitURL(url: String, version: String?, expected: String) {
 }
 @Test func fallsBackWhenSwiftMissing() async { /* FakeRunner: `swift --version` throws; expects .incomplete and the warning text */ }
 @Test func nativeFailureYieldsIncompleteRootOnly() async { /* FakeRunner: generate-sbom exits 1; expects one component, .unknown */ }
-@Test(.enabled(if: swiftAtLeast(6, 4))) func integratesWithRealToolchain() async { /* runs on Fixtures/swiftpm/pathdep/App; expects lib product edge and ComponentID.local("../Lib") style id for Lib */ }
+@Test(.enabled(if: swiftAtLeast(6, 4))) func integratesWithRealToolchain() async { /* runs on Fixtures/swiftpm/pathdep/App; SwiftPMIntegration(root: pathdep).catalog(packageDirectory: "App"); expects root local("App"), Lib as local("Lib"), edge local("App").product("app") -> local("Lib").product("Lib") */ }
 ```
 （`FakeRunner` はテスト内の `ToolRunner` 実装。実ツールチェーンのテストは 1 本だけ。）
 
@@ -348,7 +350,7 @@ func swiftFromGitURL(url: String, version: String?, expected: String) {
   - `dependencies`: 辺を持つ全 ID について `{ref, dependsOn}`、どちらもソート。
   - `compositions`: section ごとに `{aggregate, assemblies: [プロジェクト ID], dependencies: [プロジェクト ID]}`。`.complete` → `complete`、`.incomplete` → `incomplete`、`.unknown` → `unknown`。
   - 配列はすべて `bom-ref` または `ref` でソート。
-- [ ] **Step 1: 失敗するテスト** — `matchesGolden`（Task 8 の mono fixture、timestamp 0 で golden とバイト一致。golden は初回に生成して目で確認し、cyclonedx-cli で検証してからコミット）、`productsAreNested`、`incompleteSectionIsReported`、`sameInputSameBytes`（2 回 encode して一致）。
+- [ ] **Step 1: 失敗するテスト** — `matchesGolden`（Task 8 の mono fixture を `useSwift: false` で Scanner に通し、`DocumentMetadata(timestamp: Date(timeIntervalSince1970: 0), toolVersion: "0.1.0")` で encode して golden とバイト一致。golden は初回に生成して目で確認し、cyclonedx-cli で検証してからコミット）、`productsAreNested`、`incompleteSectionIsReported`、`sameInputSameBytes`（2 回 encode して一致）。
 - [ ] **Step 2–4:** FAIL → 実装 → PASS。
 - [ ] **Step 5:** Commit `feat(encoders): write CycloneDX 1.6`
 
@@ -386,7 +388,7 @@ func swiftFromGitURL(url: String, version: String?, expected: String) {
   - 出力ファイル名: `<name>.cdx.json`、`<name>.spdx.json`。
   - 終了コード: 成功 0、`--fail-on` の条件に当たれば 1、引数エラー 64。診断は stderr に `warning: <source>: <message>` 形式。
   - `EcosystemsCommand`: 対応する入力ファイルと完全性を表で出す（このプランでは swiftpm / xcode / npm の 3 行）。
-- [ ] **Step 1: 失敗するテスト** — `scanWritesBothFormats`（mono fixture、`--no-swift -f cyclonedx -f spdx -o <tmp> --timestamp auto` で 2 ファイル、内容が golden と一致）、`rejectsUnsupportedFormat`（`-f spdx@3.0.1` → 64）、`failOnIncomplete`（mono は Xcode が incomplete なので 1）、`stdoutRequiresSingleFormat`。
+- [ ] **Step 1: 失敗するテスト** — テストはビルド済みの `martlet` を子プロセスで実行し、環境変数 `SOURCE_DATE_EPOCH=0` を渡す。`scanWritesBothFormats`（mono fixture、`--no-swift -f cyclonedx -f spdx -o <tmp>` で 2 ファイル、内容が Task 10/11 の golden とバイト一致）、`rejectsUnsupportedFormat`（`-f spdx@3.0.1` → 64）、`failOnIncomplete`（mono は Xcode が incomplete なので 1）、`stdoutRequiresSingleFormat`。
 - [ ] **Step 2–4:** FAIL → 実装 → PASS。
 - [ ] **Step 5:** 手で `swift run martlet scan Tests/Fixtures/repos/mono --no-swift -f cyclonedx -f spdx -o /tmp/martlet-out` を実行し、出力を目で確認。
 - [ ] **Step 6:** Commit `feat(cli): add martlet scan`
