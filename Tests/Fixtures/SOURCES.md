@@ -9,6 +9,7 @@ v1 and v2 are real files copied unmodified from public repositories; v3 is gener
 | `swiftpm/resolved-v3.json` | Output of `swift package resolve` on a two-dependency scratch package (swift-argument-parser, swift-log), Swift 6.x; no upstream repo | n/a | n/a |
 | `swiftpm/native-sample.cdx.json` | Unmodified output of `swift package generate-sbom --sbom-spec cyclonedx` (Swift 6.4.2) on the same scratch package | n/a | n/a |
 | `swiftpm/show-deps-sample.json` | `swift package show-dependencies --format json` (Swift 6.4.2) on the same scratch package; its absolute directory is replaced with `/FIXTURE` | n/a | n/a |
+| `swiftpm/branch-pin/{Package.resolved,show-deps.json}` | Derived from `resolved-v3.json` and `show-deps-sample.json`: swift-log is turned into a branch pin (`branch: main`, no version) and its show-dependencies version into `unspecified` | n/a | n/a |
 | `swiftpm/pathdep/{App,Lib}` | Two scratch packages: `App` (executable product `app`) depends on `../Lib` by path. Used by the real-toolchain test, which copies them to a temp directory first | n/a | n/a |
 
 Notes:

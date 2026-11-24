@@ -1,5 +1,4 @@
 import Foundation
-import MartletCatalogers
 import MartletModel
 
 public struct NativeSBOMError: Error, Equatable {
@@ -35,7 +34,7 @@ public enum NativeSBOMReader {
         message: "swift package generate-sbom ignores build-time conditionals (platforms, traits); "
           + "the graph may list dependencies a given build does not use")
     ]
-    let revisions = revisionsByID(resolved, packageDirectory: packageDirectory, diagnostics: &diagnostics)
+    let pins = pinsByIdentity(resolved, packageDirectory: packageDirectory, diagnostics: &diagnostics)
 
     var nodes: [String: DependencyNode] = [:]
     tree.visit { nodes[$0.identity] = nodes[$0.identity] ?? $0 }
@@ -43,33 +42,33 @@ public enum NativeSBOMReader {
     // Packages first, so products can find their parent.
     var idsByRef: [String: ComponentID] = [:]
     var components: [ComponentID: Component] = [:]
-    var skipped = false
+    var incomplete = false
     for entry in bom.components where entry.entity == "swift-package" {
       let identity = entry.identity
       guard let node = nodes[identity] else {
         diagnostics.append(Diagnostic(severity: .warning, source: manifest, message: "Skipped package '\(identity)': not in show-dependencies output"))
-        skipped = true
+        incomplete = true
         continue
       }
-      let version = node.version == "unspecified" ? nil : node.version
+      let pin = pins[identity]
+      // Branch and revision pins have no version; use the pinned revision, as the Package.resolved
+      // cataloger does, so both produce the same ID.
+      let version = node.version.flatMap { $0 == "unspecified" ? nil : $0 } ?? pin?.version ?? pin?.revision
       let component: Component
       if identity == tree.identity {
-        component = Component(id: .local(packageDirectory), name: node.name, kind: entry.kind, foundIn: [manifest])
+        component = Component(id: .local(packageDirectory), name: node.name, kind: .application, foundIn: [manifest])
       } else if let path = localPath(node.url) {
         component = Component(
-          id: .local(relative(path, to: scanRoot)), name: node.name, version: version, kind: entry.kind,
-          foundIn: [manifest])
+          id: .local(relative(path, to: scanRoot)), name: node.name, version: version, foundIn: [manifest])
       } else if let purl = PackageURL.swift(gitURL: node.url, version: version) {
-        let id = ComponentID.purl(purl)
         component = Component(
-          id: id, purl: purl, name: node.name, version: version, kind: entry.kind,
-          vcs: VCSReference(url: node.url, revision: revisions[id]), foundIn: [manifest])
+          id: .purl(purl), purl: purl, name: node.name, version: version,
+          vcs: VCSReference(url: node.url, revision: pin?.revision), foundIn: [manifest])
       } else if let purl = registryURL(identity: identity, url: node.url, version: version) {
-        component = Component(
-          id: .purl(purl), purl: purl, name: node.name, version: version, kind: entry.kind, foundIn: [manifest])
+        component = Component(id: .purl(purl), purl: purl, name: node.name, version: version, foundIn: [manifest])
       } else {
         diagnostics.append(Diagnostic(severity: .warning, source: manifest, message: "Skipped package '\(identity)': cannot derive a package URL from '\(node.url)'"))
-        skipped = true
+        incomplete = true
         continue
       }
       idsByRef[entry.ref] = component.id
@@ -87,34 +86,59 @@ public enum NativeSBOMReader {
     }
 
     var edges: [ComponentID: Set<ComponentID>] = [:]
+    var unknownRefs: Set<String> = []
     for dependency in bom.dependencies ?? [] {
-      guard let from = idsByRef[dependency.ref] else { continue }
+      let dependsOn = dependency.dependsOn ?? []
+      guard let from = idsByRef[dependency.ref] else {
+        unknownRefs.insert(dependency.ref)
+        continue
+      }
+      unknownRefs.formUnion(dependsOn.filter { idsByRef[$0] == nil })
       // A package's edge to its own product is expressed by `parent` instead.
-      let targets = (dependency.dependsOn ?? []).compactMap { idsByRef[$0] }.filter { parents[$0] != from }
+      let targets = dependsOn.compactMap { idsByRef[$0] }.filter { parents[$0] != from }
       if !targets.isEmpty { edges[from, default: []].formUnion(targets) }
+    }
+    for ref in unknownRefs.sorted() {
+      diagnostics.append(
+        Diagnostic(severity: .warning, source: manifest, message: "Dropped dependencies of or on unknown reference '\(ref)'"))
+      incomplete = true
     }
 
     return CatalogResult(
       ecosystem: .swiftpm, source: manifest, roots: [.local(packageDirectory)],
       components: components.values.sorted { $0.id < $1.id }, edges: edges,
-      completeness: skipped ? .incomplete(reason: "some SwiftPM packages could not be identified") : .complete,
+      completeness: incomplete
+        ? .incomplete(reason: "some SwiftPM packages or dependency references could not be identified") : .complete,
       diagnostics: diagnostics)
   }
 
-  /// Revisions from `Package.resolved`, keyed by the component ID the resolved cataloger derives for
-  /// each pin. Matching on that ID (URL plus version) rather than identity also covers v1 files.
-  private static func revisionsByID(
+  /// Pinned version and revision per package identity from `Package.resolved`. v1 files have no
+  /// identity, so it is derived from the repository URL as SwiftPM does: the last path component,
+  /// without `.git`, lowercased.
+  private static func pinsByIdentity(
     _ resolved: Data?, packageDirectory: RelativePath, diagnostics: inout [Diagnostic]
-  ) -> [ComponentID: String] {
+  ) -> [String: ResolvedPin.State] {
     guard let resolved else { return [:] }
-    let path = packageDirectory.appending(RelativePath("Package.resolved"))
     do {
-      let result = try SwiftPMResolvedCataloger().catalog(InputFile(path: path, data: resolved), in: InMemoryFileSystem([:]))
-      return Dictionary(result.components.compactMap { c in c.vcs?.revision.map { (c.id, $0) } }) { a, _ in a }
+      let file = try JSONDecoder().decode(ResolvedFile.self, from: resolved)
+      let pins = (file.pins ?? file.object?.pins ?? []).compactMap { pin -> (String, ResolvedPin.State)? in
+        guard let identity = pin.identity ?? pin.repositoryURL.map(identity(fromURL:)) else { return nil }
+        return (identity, pin.state)
+      }
+      return Dictionary(pins) { a, _ in a }
     } catch {
-      diagnostics.append(Diagnostic(severity: .warning, source: path, message: "Revisions unavailable: \(error)"))
+      diagnostics.append(
+        Diagnostic(
+          severity: .warning, source: packageDirectory.appending(RelativePath("Package.resolved")),
+          message: "Revisions unavailable: \(error)"))
       return [:]
     }
+  }
+
+  private static func identity(fromURL url: String) -> String {
+    var last = url.split(whereSeparator: { $0 == "/" || $0 == ":" }).last.map(String.init) ?? url
+    if last.hasSuffix(".git") { last.removeLast(4) }
+    return last.lowercased()
   }
 
   /// Registry packages (SE-0292) have identity `scope.name` and no git URL.
@@ -181,11 +205,28 @@ private struct BOM: Decodable {
   let dependencies: [Dependency]?
 }
 
+/// The parts of `Package.resolved` (v1: `object.pins`; v2/v3: `pins`) needed to look up pins by identity.
+private struct ResolvedFile: Decodable {
+  struct Object: Decodable { let pins: [ResolvedPin] }
+  let pins: [ResolvedPin]?
+  let object: Object?
+}
+
+private struct ResolvedPin: Decodable {
+  struct State: Decodable {
+    let version: String?
+    let revision: String?
+  }
+  let identity: String?
+  let repositoryURL: String?
+  let state: State
+}
+
 private struct DependencyNode: Decodable {
   let identity: String
   let name: String
   let url: String
-  let version: String
+  let version: String?
   let dependencies: [DependencyNode]
 
   func visit(_ body: (DependencyNode) -> Void) {
