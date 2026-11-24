@@ -97,9 +97,64 @@ private func scan(_ options: ScanOptions) async throws -> SBOMDocument {
   let errors = doc.diagnostics.filter { $0.severity == .error }
   #expect(errors.count == 1)
   #expect(errors.first?.source == RelativePath("broken/package-lock.json"))
+  #expect(errors.first?.message == "Skipped: package-lock.json: not valid JSON")
   #expect(doc.inventory.components[lodash] != nil)
-  #expect(doc.inventory.edges[.local(RelativePath("."))] == [.local(RelativePath("web"))])
+  // The broken file's project stays in the document, with nothing known about it.
+  let broken = ComponentID.local(RelativePath("broken"))
+  #expect(doc.inventory.edges[.local(RelativePath("."))] == [.local(RelativePath("web")), broken])
+  #expect(doc.inventory.edges[broken] == nil)
+  let section = doc.inventory.sections.first { $0.project == RelativePath("broken") }
+  #expect(section?.ecosystem == .npm)
+  #expect(section?.completeness == .unknown)
 }
+
+@Test func unsupportedLockfileVersionIsAnUnknownProject() async throws {
+  let root = try makeTemporaryDirectory()
+  defer { try? FileManager.default.removeItem(at: root) }
+  try write(Data(#"{"lockfileVersion": 4, "packages": {}}"#.utf8), to: "web/package-lock.json", in: root)
+
+  let doc = try await scan(options(root))
+  #expect(doc.inventory.edges[.local(RelativePath("."))] == [.local(RelativePath("web"))])
+  #expect(doc.inventory.sections.map(\.completeness) == [.unknown])
+  #expect(doc.inventory.sections.map(\.project) == [RelativePath("web")])
+  #expect(
+    doc.diagnostics.map(\.message) == ["Skipped: package-lock.json lockfileVersion 4 is not supported"])
+}
+
+@Test func unreadableXcodeResolvedFileKeepsItsProject() async throws {
+  let root = try makeTemporaryDirectory()
+  defer { try? FileManager.default.removeItem(at: root) }
+  try write(Data("{ not json".utf8), to: "ios/App.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved", in: root)
+
+  let doc = try await scan(options(root))
+  let section = try #require(doc.inventory.sections.first)
+  #expect(doc.inventory.sections.count == 1)
+  #expect(section.ecosystem == .xcode)
+  #expect(section.project == RelativePath("ios"))
+  #expect(section.completeness == .unknown)
+}
+
+#if !os(Windows)
+  @Test func unreadableDirectoryIsAnUnknownProject() async throws {
+    let root = try makeTemporaryDirectory()
+    defer {
+      try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: root.appendingPathComponent("secret").path)
+      try? FileManager.default.removeItem(at: root)
+    }
+    try write(Data(contentsOf: mono.appendingPathComponent("web/package-lock.json")), to: "secret/package-lock.json", in: root)
+    try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: root.appendingPathComponent("secret").path)
+    // Running as root ignores permissions; there is nothing to test then.
+    guard (try? FileManager.default.contentsOfDirectory(atPath: root.appendingPathComponent("secret").path)) == nil else { return }
+
+    let doc = try await scan(options(root, ecosystems: [.npm]))
+    let secret = ComponentID.local(RelativePath("secret"))
+    #expect(doc.inventory.edges[.local(RelativePath("."))] == [secret])
+    #expect(doc.inventory.sections.map(\.project) == [RelativePath("secret")])
+    #expect(doc.inventory.sections.map(\.completeness) == [.unknown])
+    #expect(doc.diagnostics.map(\.severity) == [.warning])
+    #expect(doc.diagnostics.first?.source == RelativePath("secret"))
+  }
+#endif
 
 @Test func ecosystemsFilterResultsNotCatalogers() async throws {
   // The resolved cataloger is registered as .swiftpm but reports Xcode projects as .xcode.

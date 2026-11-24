@@ -52,7 +52,7 @@ public struct SwiftPMIntegration {
     } catch let failure as Failure {
       return rootOnly(packageDirectory, message: failure.message)
     } catch {
-      return rootOnly(packageDirectory, message: "SwiftPM native SBOM failed: \(error)")
+      return rootOnly(packageDirectory, message: "SwiftPM native SBOM failed: \(plainDescription(error))")
     }
   }
 
@@ -111,7 +111,7 @@ public struct SwiftPMIntegration {
         ecosystem: r.ecosystem, source: r.source, roots: r.roots, components: r.components, edges: r.edges,
         completeness: r.completeness, diagnostics: [warning] + r.diagnostics, project: r.project)
     } catch {
-      let unreadable = Diagnostic(severity: .warning, source: path, message: "Cannot read Package.resolved: \(error)")
+      let unreadable = Diagnostic(severity: .warning, source: path, message: "Cannot read Package.resolved: \(plainDescription(error))")
       return rootOnly(
         packageDirectory, completeness: .incomplete(reason: reason), diagnostics: [warning, unreadable])
     }

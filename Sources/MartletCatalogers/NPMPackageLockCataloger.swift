@@ -21,7 +21,7 @@ public struct NPMPackageLockCataloger: Cataloger {
     do {
       lock = try JSONDecoder().decode(Lock.self, from: file.data)
     } catch {
-      throw CatalogerError.malformed("\(fileName): \(error)")
+      throw CatalogerError.malformed("\(fileName): \(plainDescription(error))")
     }
     guard let version = lock.lockfileVersion else {
       throw CatalogerError.malformed("\(fileName): missing lockfileVersion")

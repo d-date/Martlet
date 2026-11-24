@@ -121,6 +121,23 @@ private let mono = fixturesDirectory.appendingPathComponent("repos/mono").path
   let run = try martlet(["scan", mono, "--no-swift", "-o", file.path])
   #expect(run.status == 2)
   #expect(run.stderr.hasPrefix("error: "))
+  #expect(!run.stderr.contains("Error Domain="), "\(run.stderr)")
+}
+
+@Test func unsupportedLockfileFailsOnIncompleteOnly() throws {
+  let repo = try makeTemporaryDirectory()
+  defer { try? FileManager.default.removeItem(at: repo) }
+  try write(Data(#"{"lockfileVersion": 4, "packages": {}}"#.utf8), to: "web/package-lock.json", in: repo)
+
+  let plain = try martlet(["scan", repo.path, "--no-swift", "--stdout"])
+  #expect(plain.status == 0)
+  #expect(plain.stderr == "error: web/package-lock.json: Skipped: package-lock.json lockfileVersion 4 is not supported\n")
+  let bom = try #require(JSONSerialization.jsonObject(with: plain.stdout) as? [String: Any])
+  let compositions = try #require(bom["compositions"] as? [[String: Any]])
+  #expect(compositions.map { $0["aggregate"] as? String } == ["unknown"])
+  #expect(compositions.map { $0["assemblies"] as? [String] } == [["file:web"]])
+
+  #expect(try martlet(["scan", repo.path, "--no-swift", "--stdout", "--fail-on", "incomplete"]).status == 1)
 }
 
 @Test func rejectsPathLikeNames() throws {

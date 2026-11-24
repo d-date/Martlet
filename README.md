@@ -101,8 +101,10 @@ List the supported inputs with `martlet ecosystems`.
 |---|---|
 | 0 | The scan finished and wrote its output. |
 | 1 | `--fail-on` matched. |
-| 2 | A runtime error, such as an unreadable file or a failed write. |
+| 2 | The run itself failed, for example the scan root cannot be read or the output cannot be written. |
 | 64 | Invalid command-line usage. |
+
+A lockfile that is malformed, unreadable, or in an unsupported version does not stop the scan. Martlet prints an `error:` line for it, keeps its project in the SBOM with completeness `unknown`, and exits 0. Use `--fail-on incomplete` to make that fail the run.
 
 ### Reproducible output
 
