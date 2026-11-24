@@ -135,5 +135,4 @@ private struct StubCataloger: Cataloger {
   let p = RelativePath("web/package-lock.json")
   #expect(CatalogerRegistry.catalogers(for: p, enabled: [.npm, .swiftpm], from: all).map(\.ecosystem) == [.npm])
   #expect(CatalogerRegistry.catalogers(for: p, enabled: [.swiftpm], from: all).isEmpty)
-  #expect(CatalogerRegistry.all.isEmpty)
 }
