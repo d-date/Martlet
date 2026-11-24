@@ -13,13 +13,13 @@ private let defaultFixture: [String: String] = [
 @Test func walkSkipsDefaultExcludes() throws {
   let fs = InMemoryFileSystem(defaultFixture)
   #expect(
-    try fs.walk(excluding: .defaults).map(\.string) == ["Package.resolved", "web/package-lock.json"])
+    try fs.walk(excluding: .defaults).files.map(\.string) == ["Package.resolved", "web/package-lock.json"])
 }
 
 @Test func userGlobExcludes() throws {
   let fs = InMemoryFileSystem(["a/package-lock.json": "{}", "examples/b/package-lock.json": "{}"])
   let rules = ExcludeRules(directoryNames: ExcludeRules.defaults.directoryNames, globs: ["examples/**"])
-  #expect(try fs.walk(excluding: rules).map(\.string) == ["a/package-lock.json"])
+  #expect(try fs.walk(excluding: rules).files.map(\.string) == ["a/package-lock.json"])
 }
 
 @Test func globSemantics() throws {
@@ -27,7 +27,7 @@ private let defaultFixture: [String: String] = [
     "a/x.lock": "", "a/b/x.lock": "", "a/y.txt": "", "top.lock": "", "ab.txt": "", "a1.txt": "",
   ])
   func walked(_ g: String) throws -> [String] {
-    try fs.walk(excluding: ExcludeRules(directoryNames: [], globs: [g])).map(\.string)
+    try fs.walk(excluding: ExcludeRules(directoryNames: [], globs: [g])).files.map(\.string)
   }
   // `*` does not cross `/`.
   #expect(try walked("a/*.lock") == ["a/b/x.lock", "a/y.txt", "a1.txt", "ab.txt", "top.lock"])
@@ -39,7 +39,7 @@ private let defaultFixture: [String: String] = [
 
 @Test func twoSegmentNameMatchesBySuffixOnly() throws {
   let fs = InMemoryFileSystem(["Checkouts/a": "", "Carthage/Other/b": "", "x/Carthage/Build/c": ""])
-  #expect(try fs.walk(excluding: .defaults).map(\.string) == ["Carthage/Other/b", "Checkouts/a"])
+  #expect(try fs.walk(excluding: .defaults).files.map(\.string) == ["Carthage/Other/b", "Checkouts/a"])
 }
 
 @Test func inMemoryReadAndExists() throws {
@@ -65,7 +65,7 @@ private func makeTempTree(_ files: [String: String]) throws -> URL {
   defer { try? FileManager.default.removeItem(at: root) }
   let fs = LocalFileSystem(root: root)
   #expect(
-    try fs.walk(excluding: .defaults).map(\.string) == ["Package.resolved", "web/package-lock.json"])
+    try fs.walk(excluding: .defaults).files.map(\.string) == ["Package.resolved", "web/package-lock.json"])
   #expect(fs.exists(RelativePath("web/package-lock.json")))
   #expect(try fs.read(RelativePath("Package.resolved")) == Data("{}".utf8))
 }
@@ -76,7 +76,47 @@ private func makeTempTree(_ files: [String: String]) throws -> URL {
   try FileManager.default.createSymbolicLink(
     at: root.appendingPathComponent("link"), withDestinationURL: root.appendingPathComponent("real"))
   #expect(
-    try LocalFileSystem(root: root).walk(excluding: .defaults).map(\.string) == ["b.lock", "real/a.lock"])
+    try LocalFileSystem(root: root).walk(excluding: .defaults).files.map(\.string) == ["b.lock", "real/a.lock"])
+}
+
+@Test func globNormalizationAndMiddleDoubleStar() throws {
+  let fs = InMemoryFileSystem(["a/x.json": "", "a/b/c/x.json": "", "a/y.json": "", "examples/e.json": ""])
+  func walked(_ g: String) throws -> [String] {
+    try fs.walk(excluding: ExcludeRules(directoryNames: [], globs: [g])).files.map(\.string)
+  }
+  #expect(try walked("a/**/x.json") == ["a/y.json", "examples/e.json"])
+  #expect(try walked("./examples/**") == ["a/b/c/x.json", "a/x.json", "a/y.json"])
+  #expect(try walked(".\\examples\\**") == ["a/b/c/x.json", "a/x.json", "a/y.json"])
+}
+
+@Test(.enabled(if: getuid() != 0))
+func unreadableSubdirectoryIsListedNotFatal() throws {
+  #if os(Windows)
+    return
+  #else
+    let root = try makeTempTree(["ok/a.json": "", "locked/b.json": "", "z.json": ""])
+    let locked = root.appendingPathComponent("locked").path
+    try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: locked)
+    defer {
+      try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked)
+      try? FileManager.default.removeItem(at: root)
+    }
+    let result = try LocalFileSystem(root: root).walk(excluding: .defaults)
+    #expect(result.files.map(\.string) == ["ok/a.json", "z.json"])
+    #expect(result.unreadable.map(\.string) == ["locked"])
+  #endif
+}
+
+@Test func decomposedNameIsListedNormalizedAndReadable() throws {
+  let root = FileManager.default.temporaryDirectory.appendingPathComponent("martlet-\(UUID().uuidString)")
+  try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+  defer { try? FileManager.default.removeItem(at: root) }
+  try Data("x".utf8).write(to: root.appendingPathComponent("e\u{0301}.json"))
+  let fs = LocalFileSystem(root: root)
+  let files = try fs.walk(excluding: .defaults).files
+  #expect(files.map(\.string) == ["\u{00E9}.json"])
+  #expect(fs.exists(files[0]))
+  #expect(try fs.read(files[0]) == Data("x".utf8))
 }
 
 private struct StubCataloger: Cataloger {
