@@ -10,13 +10,23 @@ import Testing
   #expect(throws: (any Error).self) { try FormatSpec(argument: "spdx@3.0.1") }
 }
 
-/// The built `martlet`, next to the test bundle (or in `.build/debug` as a fallback).
+/// The built `martlet`: the test runner and the product share one build products directory.
 private func martletBinary() throws -> URL {
-  var candidates = Bundle.allBundles.filter { $0.bundleURL.pathExtension == "xctest" }
-    .map { $0.bundleURL.deletingLastPathComponent().appendingPathComponent("martlet") }
-  candidates.append(
+  #if os(Windows)
+    let name = "martlet.exe"
+  #else
+    let name = "martlet"
+  #endif
+  // On macOS the runner is inside an .xctest bundle (walk out of it); elsewhere the test binary sits in the directory.
+  var directories = Bundle.allBundles.filter { $0.bundleURL.pathExtension == "xctest" }
+    .map { $0.bundleURL.deletingLastPathComponent() }
+  if let executable = Bundle.main.executableURL { directories.append(executable.deletingLastPathComponent()) }
+  directories.append(URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent())
+  // Last resort.
+  directories.append(
     fixturesDirectory.deletingLastPathComponent().deletingLastPathComponent()
-      .appendingPathComponent(".build/debug/martlet"))
+      .appendingPathComponent(".build/debug", isDirectory: true))
+  let candidates = directories.map { $0.appendingPathComponent(name) }
   guard let found = candidates.first(where: { FileManager.default.isExecutableFile(atPath: $0.path) }) else {
     throw BinaryNotFound(searched: candidates.map(\.path))
   }
@@ -38,7 +48,9 @@ private func martlet(_ args: [String]) throws -> Run {
   let process = Process()
   process.executableURL = try martletBinary()
   process.arguments = args
-  process.environment = ["SOURCE_DATE_EPOCH": "0", "PATH": ProcessInfo.processInfo.environment["PATH"] ?? ""]
+  var environment = ProcessInfo.processInfo.environment
+  environment["SOURCE_DATE_EPOCH"] = "0"
+  process.environment = environment
   let out = Pipe()
   let err = Pipe()
   process.standardOutput = out
@@ -98,4 +110,34 @@ private let mono = fixturesDirectory.appendingPathComponent("repos/mono").path
 
 @Test func versionIsReported() throws {
   #expect(String(decoding: try martlet(["--version"]).stdout, as: UTF8.self) == "0.1.0\n")
+}
+
+@Test func outputPathThatIsAFileExitsTwo() throws {
+  let dir = try makeTemporaryDirectory()
+  defer { try? FileManager.default.removeItem(at: dir) }
+  let file = dir.appendingPathComponent("not-a-directory")
+  try Data().write(to: file)
+  let run = try martlet(["scan", mono, "--no-swift", "-o", file.path])
+  #expect(run.status == 2)
+  #expect(run.stderr.hasPrefix("error: "))
+}
+
+@Test func rejectsPathLikeNames() throws {
+  for bad in ["a/b", "a\\b", ".", ".."] {
+    #expect(try martlet(["scan", mono, "--no-swift", "--stdout", "--name", bad]).status == 64, "\(bad)")
+  }
+}
+
+@Test func diagnosticsGoToStderrSorted() throws {
+  let repo = try makeTemporaryDirectory()
+  defer { try? FileManager.default.removeItem(at: repo) }
+  for dir in ["b", "a"] { try write(Data("// swift\n".utf8), to: "\(dir)/Package.swift", in: repo) }
+  let run = try martlet(["scan", repo.path, "--no-swift", "--stdout"])
+  #expect(run.status == 0)
+  let lines = run.stderr.split(separator: "\n").map(String.init)
+  #expect(lines.count == 2, "\(run.stderr)")
+  #expect(lines.allSatisfy { $0.hasPrefix("warning: ") })
+  #expect(lines[0].hasPrefix("warning: a/Package.swift: "))
+  #expect(lines[1].hasPrefix("warning: b/Package.swift: "))
+  #expect(try martlet(["scan", repo.path, "--no-swift", "--stdout", "--fail-on", "warning"]).status == 1)
 }
