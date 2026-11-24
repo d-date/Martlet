@@ -106,6 +106,7 @@ private let mono = fixturesDirectory.appendingPathComponent("repos/mono").path
   let lines = String(decoding: run.stdout, as: UTF8.self).split(separator: "\n")
   #expect(lines.count == 4)
   #expect(lines.dropFirst().map { $0.split(separator: " ").first! } == ["swiftpm", "xcode", "npm"])
+  #expect(lines[3].contains("npm-shrinkwrap.json") && lines[3].contains("lockfileVersion 1-3"))
 }
 
 @Test func versionIsReported() throws {
@@ -123,7 +124,7 @@ private let mono = fixturesDirectory.appendingPathComponent("repos/mono").path
 }
 
 @Test func rejectsPathLikeNames() throws {
-  for bad in ["a/b", "a\\b", ".", ".."] {
+  for bad in ["", "a/b", "a\\b", ".", ".."] {
     #expect(try martlet(["scan", mono, "--no-swift", "--stdout", "--name", bad]).status == 64, "\(bad)")
   }
 }

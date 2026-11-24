@@ -122,13 +122,17 @@ The CI workflow runs this comparison on the `mono` test fixture.
 |---|---|---|---|
 | SwiftPM | `swift package generate-sbom` (Swift 6.4 or later), then `Package.resolved` | `swift` | Complete with Swift 6.4 and resolved dependencies. Incomplete from `Package.resolved` alone. |
 | Swift in Xcode | `Package.resolved` in `*.xcodeproj` and `*.xcworkspace` | `swift` | Incomplete. Pinned packages only, no edges. |
-| npm | `package-lock.json` and `npm-shrinkwrap.json` (lockfileVersion 1, 2, and 3) | `npm` | Complete. |
+| npm | `package-lock.json` and `npm-shrinkwrap.json` (lockfileVersion 1, 2, and 3) | `npm` | Complete. A lockfileVersion 1 file is complete only next to its `package.json`. |
 
 For npm, Martlet reads the declared license and the integrity hash from the lockfile.
 
 ### SwiftPM needs resolved dependencies
 
 By default Martlet runs `swift package generate-sbom`. That command needs the dependencies on disk, so run `swift package resolve` first. Without it, Martlet warns and falls back to `Package.resolved`, and marks the Swift part incomplete. If `swift` is missing or older than 6.4, the same fallback applies. `--no-swift` forces it.
+
+### Scanning untrusted repositories
+
+`swift package generate-sbom` and `show-dependencies` evaluate `Package.swift`, and a manifest is Swift code that runs on your machine. The sandbox SwiftPM applies on macOS limits what it can do, but it is still code from the repository. For a repository you do not trust, use `--no-swift`. Martlet then reads `Package.resolved` as data and runs nothing.
 
 ### No network by default
 
@@ -140,6 +144,7 @@ Martlet makes no network requests. It reads local files and, for Swift, runs the
 - SwiftPM products are child components of their package and have no purl. Match vulnerabilities against the package purl.
 - Dependencies from a Swift package registry (SE-0292) use `pkg:swift/<scope>/<name>`. The purl-spec does not define this form, so it is unverified.
 - Local path dependencies and the root package have no purl. They carry a `file:` identifier only.
+- npm packages installed from git or a local path still get a registry purl, `pkg:npm/<name>@<version>`. A later release adds the source location as `vcs_url`.
 
 ## Roadmap
 
