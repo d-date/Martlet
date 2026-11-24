@@ -133,3 +133,76 @@ private func catalogMono() throws -> [CatalogResult] {
     }
   }
 }
+
+@Test func devInOneLockRequiredInAnotherKeepsOnlyTheRequiredEdge() async throws {
+  let root = try makeTemporaryDirectory()
+  defer { try? FileManager.default.removeItem(at: root) }
+  try write(Data(contentsOf: mono.appendingPathComponent("web/package-lock.json")), to: "web/package-lock.json", in: root)
+  let api = """
+    {
+      "name": "api", "version": "1.0.0", "lockfileVersion": 3, "requires": true,
+      "packages": {
+        "": { "name": "api", "version": "1.0.0", "dependencies": { "is-number": "7.0.0" } },
+        "node_modules/is-number": {
+          "version": "7.0.0",
+          "resolved": "https://registry.npmjs.org/is-number/-/is-number-7.0.0.tgz",
+          "license": "MIT"
+        }
+      }
+    }
+    """
+  try write(Data(api.utf8), to: "api/package-lock.json", in: root)
+
+  let doc = try await scan(options(root))
+  #expect(doc.inventory.components[isNumber]?.scope == .required)
+  #expect(doc.inventory.edges[.local(RelativePath("api"))] == [isNumber])
+  #expect(doc.inventory.edges[.local(RelativePath("web"))] == [lodash])
+}
+
+@Test func packageWithoutResolvedIsStillAProject() async throws {
+  let root = try makeTemporaryDirectory()
+  defer { try? FileManager.default.removeItem(at: root) }
+  try write(Data(contentsOf: mono.appendingPathComponent("server/Package.swift")), to: "lib/Package.swift", in: root)
+
+  let doc = try await scan(options(root))
+  let lib = ComponentID.local(RelativePath("lib"))
+  #expect(doc.inventory.edges[.local(RelativePath("."))] == [lib])
+  #expect(doc.inventory.components[lib]?.name == "lib")
+  #expect(doc.inventory.components[lib]?.kind == .application)
+  #expect(doc.inventory.sections.count == 1)
+  #expect(doc.inventory.sections.first?.ecosystem == .swiftpm)
+  #expect(doc.inventory.sections.first?.completeness != .complete)
+  let warnings = doc.diagnostics.filter { $0.severity == .warning && $0.source == RelativePath("lib/Package.swift") }
+  #expect(warnings.count == 1)
+}
+
+@Test func excludedEcosystemsAreNotParsed() async throws {
+  let root = try makeTemporaryDirectory()
+  defer { try? FileManager.default.removeItem(at: root) }
+  try write(Data("{ not json".utf8), to: "web/package-lock.json", in: root)
+  try write(Data("{ not json".utf8), to: "ios/App.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved", in: root)
+
+  let npmOnly = try await scan(options(root, ecosystems: [.npm]))
+  #expect(npmOnly.diagnostics.filter { $0.severity == .error }.map(\.source) == [RelativePath("web/package-lock.json")])
+
+  // Xcode resolved files are read by the .swiftpm-registered cataloger, so it still runs for .xcode.
+  let xcodeOnly = try await scan(options(root, ecosystems: [.xcode]))
+  #expect(xcodeOnly.diagnostics.filter { $0.severity == .error }.count == 1)
+}
+
+@Test func existingComponentAtProjectKeepsItsKind() {
+  let app = ComponentID.local(RelativePath("App"))
+  let lib = ComponentID.local(RelativePath("Lib"))
+  let pathDependency = CatalogResult(
+    ecosystem: .swiftpm, source: RelativePath("App/Package.swift"), roots: [app],
+    components: [Component(id: app, name: "App", kind: .application), Component(id: lib, name: "Lib", kind: .library)],
+    edges: [app: [lib]], completeness: .complete)
+  let libPins = CatalogResult(
+    ecosystem: .swiftpm, source: RelativePath("Lib/Package.resolved"), roots: [swiftLog],
+    components: [Component(id: swiftLog, name: "swift-log")], edges: [:], completeness: .unknown)
+
+  let doc = DocumentAssembler.assemble(results: [pathDependency, libPins], rootName: "repo", includeDev: false)
+  #expect(doc.inventory.components[lib]?.kind == .library)
+  #expect(doc.inventory.edges[.local(RelativePath("."))] == [app, lib])
+  #expect(doc.inventory.edges[lib] == [swiftLog])
+}

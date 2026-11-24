@@ -43,6 +43,7 @@ public struct Scanner {
       Diagnostic(severity: .warning, source: $0, message: "Skipped: cannot be read")
     }
     var results: [CatalogResult] = []
+    let selectable = options.ecosystems.union(options.ecosystems.contains(.xcode) ? [.swiftpm] : [])
 
     let packages =
       options.useSwift && options.ecosystems.contains(.swiftpm)
@@ -54,9 +55,22 @@ public struct Scanner {
 
     // The integration reads these itself when it falls back.
     let handled = Set(packages.map { $0.appending(RelativePath("Package.resolved")) })
+
+    // Without the toolchain a package is read from its Package.resolved; one without it still counts as a project.
+    if !options.useSwift && options.ecosystems.contains(.swiftpm) {
+      let files = Set(walk.files)
+      for manifest in walk.files where manifest.string.split(separator: "/").last == "Package.swift" {
+        let directory = manifest.directory
+        if !files.contains(directory.appending(RelativePath("Package.resolved"))) {
+          results.append(unresolvedPackage(directory))
+        }
+      }
+    }
+
     for path in walk.files where !handled.contains(path) {
-      // Filter on each result's ecosystem: one cataloger can report more than one (SwiftPM and Xcode).
-      let catalogers = CatalogerRegistry.catalogers(for: path, enabled: Set(Ecosystem.allCases))
+      // The resolved cataloger is registered as .swiftpm but reports Xcode projects as .xcode, so it runs
+      // for either, and results are filtered on their own ecosystem below.
+      let catalogers = CatalogerRegistry.catalogers(for: path, enabled: selectable)
       guard !catalogers.isEmpty else { continue }
       let file: InputFile
       do {
@@ -80,5 +94,21 @@ public struct Scanner {
       includeDev: options.includeDev)
     return SBOMDocument(
       root: assembled.root, inventory: assembled.inventory, diagnostics: diagnostics + assembled.diagnostics)
+  }
+
+  static let unresolvedReason =
+    "Package.swift without Package.resolved; run with Swift 6.4 or resolve dependencies"
+
+  /// The package alone, for a manifest whose dependencies cannot be read without the toolchain.
+  private func unresolvedPackage(_ directory: RelativePath) -> CatalogResult {
+    let manifest = directory.appending(RelativePath("Package.swift"))
+    let id = ComponentID.local(directory)
+    let name = directory.string == "." ? options.root.standardizedFileURL.lastPathComponent
+      : String(directory.string.split(separator: "/").last!)
+    return CatalogResult(
+      ecosystem: .swiftpm, source: manifest, roots: [id],
+      components: [Component(id: id, name: name, kind: .application, foundIn: [manifest])], edges: [:],
+      completeness: .incomplete(reason: Self.unresolvedReason),
+      diagnostics: [Diagnostic(severity: .warning, source: manifest, message: Self.unresolvedReason)])
   }
 }
