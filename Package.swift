@@ -38,6 +38,8 @@ let package = Package(
     // Target is not named "martlet": that collides with the "Martlet" library directory on case-insensitive filesystems.
     .executableTarget(name: "MartletExecutable", dependencies: ["MartletCLI"]),
     .testTarget(name: "MartletModelTests", dependencies: ["MartletModel"]),
+    .testTarget(
+      name: "MartletCatalogersTests", dependencies: ["MartletCatalogers", "MartletModel"]),
   ],
   swiftLanguageModes: [.v6]
 )
