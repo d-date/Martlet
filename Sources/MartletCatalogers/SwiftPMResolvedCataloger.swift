@@ -63,7 +63,9 @@ private struct Pin {
   enum Kind { case remote, local, registry }
 
   let identity: String
-  let kind: Kind
+  /// `nil` when the file names a kind this cataloger does not know.
+  let kind: Kind?
+  let rawKind: String
   let location: String
   let version: String?
   let revision: String?
@@ -107,13 +109,13 @@ extension SwiftPMResolvedCataloger {
       case 1:
         return try decoder.decode(V1.self, from: data).object.pins.map {
           Pin(
-            identity: $0.package, kind: looksLocal($0.repositoryURL) ? .local : .remote,
+            identity: $0.package, kind: looksLocal($0.repositoryURL) ? .local : .remote, rawKind: "v1",
             location: $0.repositoryURL, version: $0.state.version, revision: $0.state.revision)
         }
       case 2, 3:
         return try decoder.decode(V2.self, from: data).pins.map {
           Pin(
-            identity: $0.identity, kind: try kind($0.kind), location: $0.location,
+            identity: $0.identity, kind: kind($0.kind), rawKind: $0.kind, location: $0.location,
             version: $0.state.version, revision: $0.state.revision)
         }
       default:
@@ -126,12 +128,12 @@ extension SwiftPMResolvedCataloger {
     }
   }
 
-  private static func kind(_ raw: String) throws -> Pin.Kind {
+  private static func kind(_ raw: String) -> Pin.Kind? {
     switch raw {
     case "remoteSourceControl": return .remote
     case "localSourceControl": return .local
     case "registry": return .registry
-    default: throw CatalogerError.malformed("Package.resolved: unknown pin kind '\(raw)'")
+    default: return nil
     }
   }
 
@@ -142,8 +144,10 @@ extension SwiftPMResolvedCataloger {
   }
 
   fileprivate static func component(for pin: Pin, foundIn path: RelativePath) -> Result<Component, Skip> {
+    guard let kind = pin.kind else { return .failure(Skip(reason: "unknown kind '\(pin.rawKind)'")) }
     let version = pin.version ?? pin.revision
-    switch pin.kind {
+    guard version != nil else { return .failure(Skip(reason: "no version or revision")) }
+    switch kind {
     case .remote:
       guard let purl = PackageURL.swift(gitURL: pin.location, version: version) else {
         return .failure(Skip(reason: "cannot derive a package URL from '\(pin.location)'"))
@@ -167,15 +171,21 @@ extension SwiftPMResolvedCataloger {
       // Absolute locations are machine-specific and cannot be made relative to the scan root here.
       let isAbsolute =
         pin.location.hasPrefix("/") || pin.location.hasPrefix("\\") || pin.location.hasPrefix("file://")
-        || pin.location.wholeMatch(of: /[A-Za-z]:[\\\/].*/) != nil
+        || isDriveLetterPath(pin.location)
       guard !isAbsolute else {
         return .failure(Skip(reason: "local package at an absolute path '\(pin.location)'"))
       }
-      let local = RelativePath(pin.location)
+      // Locations are relative to the package directory; component IDs are relative to the scan root.
+      let local = projectDirectory(of: path).appending(RelativePath(pin.location))
       return .success(
         Component(
           id: .local(local), name: local.string.split(separator: "/").last.map(String.init) ?? pin.identity,
           version: version, vcs: VCSReference(url: pin.location, revision: pin.revision), foundIn: [path]))
     }
+  }
+
+  private static func isDriveLetterPath(_ location: String) -> Bool {
+    let c = Array(location.prefix(3))
+    return c.count == 3 && c[0].isASCII && c[0].isLetter && c[1] == ":" && (c[2] == "/" || c[2] == "\\")
   }
 }

@@ -87,8 +87,16 @@ private let incomplete = Completeness.incomplete(reason: "Package.resolved has n
 }
 
 @Test func malformedJSONThrowsMalformed() {
-  #expect(throws: CatalogerError.self) { try run(json: "{not json") }
-  #expect(throws: CatalogerError.self) { try run(json: #"{"version":3}"#) }
+  for json in ["{not json", #"{"version":3}"#] {
+    do {
+      _ = try run(json: json)
+      Issue.record("expected malformed for \(json)")
+    } catch let CatalogerError.malformed(message) {
+      #expect(!message.isEmpty)
+    } catch {
+      Issue.record("wrong error \(error)")
+    }
+  }
 }
 
 @Test func projectDirectory() {
@@ -157,4 +165,34 @@ private let incomplete = Completeness.incomplete(reason: "Package.resolved has n
 
 @Test func registryIsEnrolled() {
   #expect(CatalogerRegistry.all.contains { $0 is SwiftPMResolvedCataloger })
+}
+
+@Test func unknownKindSkipsOnlyThatPin() throws {
+  let r = try run(
+    json: """
+      {"pins":[
+      {"identity":"a","kind":"remoteSourceControl","location":"https://github.com/o/a","state":{"version":"1.0.0"}},
+      {"identity":"b","kind":"fileSystem","location":"https://github.com/o/b","state":{"version":"1.0.0"}}
+      ],"version":3}
+      """)
+  #expect(purls(r) == ["pkg:swift/github.com/o/a@1.0.0"])
+  #expect(r.diagnostics.map(\.message) == ["Skipped pin 'b': unknown kind 'fileSystem'"])
+}
+
+@Test func pinWithoutVersionOrRevisionIsSkipped() throws {
+  let r = try run(
+    json: """
+      {"pins":[{"identity":"x","kind":"remoteSourceControl","location":"https://github.com/o/x","state":{}}],"version":3}
+      """)
+  #expect(r.components.isEmpty)
+  #expect(r.diagnostics.count == 1 && r.diagnostics[0].severity == .warning)
+}
+
+@Test func relativeLocalPinResolvesAgainstPackageDirectory() throws {
+  let r = try run(
+    "apps/a/Package.resolved",
+    json: """
+      {"pins":[{"identity":"s","kind":"localSourceControl","location":"../Shared","state":{"revision":"r"}}],"version":3}
+      """)
+  #expect(r.components.map(\.id) == [ComponentID.local(RelativePath("apps/Shared"))])
 }

@@ -1,6 +1,6 @@
 # Fixture sources
 
-All fixtures are real files copied unmodified from public repositories.
+v1 and v2 are real files copied unmodified from public repositories; v3 is generated (see below).
 
 | Fixture | Repo | Commit | License |
 | --- | --- | --- | --- |
