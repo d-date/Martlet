@@ -45,7 +45,8 @@ let package = Package(
     .testTarget(
       name: "MartletSwiftPMTests", dependencies: ["MartletSwiftPM", "MartletCatalogers", "MartletModel"]),
     .testTarget(
-      name: "MartletTests", dependencies: ["Martlet", "MartletSwiftPM", "MartletCatalogers", "MartletModel"]),
+      name: "MartletTests",
+      dependencies: ["Martlet", "MartletSwiftPM", "MartletCatalogers", "MartletEncoders", "MartletModel"]),
   ],
   swiftLanguageModes: [.v6]
 )

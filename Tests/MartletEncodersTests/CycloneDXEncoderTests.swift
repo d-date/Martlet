@@ -1,0 +1,196 @@
+import Foundation
+import MartletEncoders
+import MartletModel
+import Testing
+
+private let meta = DocumentMetadata(timestamp: Date(timeIntervalSince1970: 0), toolVersion: "0.1.0")
+private let top = ComponentID.local(RelativePath("."))
+private let app = ComponentID.local(RelativePath("app"))
+private let lib = ComponentID.purl(PackageURL.npm(name: "lib", version: "1.0.0"))
+
+/// Top level -> app -> lib, with one npm section for `app`.
+private func document(
+  components extra: [Component] = [], completeness: Completeness = .complete,
+  libLicense: LicenseInfo? = nil
+) -> SBOMDocument {
+  var inventory = Inventory()
+  let root = Component(id: top, name: "repo", kind: .application)
+  inventory.insert(root)
+  inventory.insert(Component(id: app, name: "app", kind: .application))
+  inventory.insert(
+    Component(
+      id: lib, purl: PackageURL.npm(name: "lib", version: "1.0.0"), name: "lib", version: "1.0.0",
+      hashes: [Hash(algorithm: .sha512, hex: "AB")], license: libLicense))
+  for c in extra { inventory.insert(c) }
+  inventory.addEdge(from: top, to: app)
+  inventory.addEdge(from: app, to: lib)
+  inventory.merge(
+    CatalogResult(
+      ecosystem: .npm, source: RelativePath("app/package-lock.json"), roots: [lib], components: [],
+      edges: [:], completeness: completeness))
+  return SBOMDocument(root: root, inventory: inventory, diagnostics: [])
+}
+
+private func encode(_ doc: SBOMDocument) throws -> [String: Any] {
+  let data = try CycloneDXEncoder().encode(doc, meta)
+  return try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+}
+
+private func components(_ json: [String: Any]) -> [[String: Any]] {
+  json["components"] as? [[String: Any]] ?? []
+}
+
+private func component(_ id: ComponentID, in json: [String: Any]) -> [String: Any]? {
+  components(json).first { $0["bom-ref"] as? String == id.rawValue }
+}
+
+@Suite struct CycloneDXEncoderTests {
+  @Test func writesDocumentHeader() throws {
+    let doc = document()
+    let json = try encode(doc)
+    #expect(json["$schema"] as? String == "http://cyclonedx.org/schema/bom-1.6.schema.json")
+    #expect(json["bomFormat"] as? String == "CycloneDX")
+    #expect(json["specVersion"] as? String == "1.6")
+    #expect(json["version"] as? Int == 1)
+    let expected = urnUUID(uuidV5(namespace: .martlet, name: contentDigest(doc, format: "cyclonedx-1.6")))
+    #expect(json["serialNumber"] as? String == expected)
+
+    let metadata = try #require(json["metadata"] as? [String: Any])
+    #expect(metadata["timestamp"] as? String == "1970-01-01T00:00:00Z")
+    let tools = try #require((metadata["tools"] as? [String: Any])?["components"] as? [[String: Any]])
+    #expect(tools.count == 1)
+    #expect(tools.first?["type"] as? String == "application")
+    #expect(tools.first?["name"] as? String == "martlet")
+    #expect(tools.first?["version"] as? String == "0.1.0")
+    let root = try #require(metadata["component"] as? [String: Any])
+    #expect(root["bom-ref"] as? String == top.rawValue)
+    #expect(root["type"] as? String == "application")
+    #expect(root["name"] as? String == "repo")
+  }
+
+  @Test func rootIsNotRepeatedInComponents() throws {
+    let json = try encode(document())
+    #expect(components(json).map { $0["bom-ref"] as? String } == [app.rawValue, lib.rawValue])
+  }
+
+  @Test func mapsComponentFields() throws {
+    let json = try encode(document())
+    let entry = try #require(component(lib, in: json))
+    #expect(entry["type"] as? String == "library")
+    #expect(entry["name"] as? String == "lib")
+    #expect(entry["version"] as? String == "1.0.0")
+    #expect(entry["purl"] as? String == "pkg:npm/lib@1.0.0")
+    #expect(entry["scope"] as? String == "required")
+    let hashes = try #require(entry["hashes"] as? [[String: String]])
+    #expect(hashes == [["alg": "SHA-512", "content": "ab"]])
+
+    // A local project has no purl or version; both keys are left out.
+    let project = try #require(component(app, in: json))
+    #expect(project["purl"] == nil)
+    #expect(project["version"] == nil)
+  }
+
+  @Test func vcsBecomesExternalReferenceAndRevisionProperty() throws {
+    let id = ComponentID.purl(PackageURL.swift(gitURL: "https://github.com/a/b.git", version: "1.0.0")!)
+    let doc = document(components: [
+      Component(id: id, name: "b", version: "1.0.0", vcs: VCSReference(url: "https://github.com/a/b.git", revision: "abc123"))
+    ])
+    let entry = try #require(component(id, in: try encode(doc)))
+    let refs = try #require(entry["externalReferences"] as? [[String: String]])
+    #expect(refs == [["type": "vcs", "url": "https://github.com/a/b.git"]])
+    let properties = try #require(entry["properties"] as? [[String: String]])
+    #expect(properties == [["name": "martlet:vcs-revision", "value": "abc123"]])
+  }
+
+  /// The schema requires an IRI reference; scp-style git locations are not one.
+  @Test func scpStyleVCSLocationIsWrittenAsSSHURL() throws {
+    let id = ComponentID.purl(PackageURL.swift(gitURL: "git@github.com:a/b.git", version: "1.0.0")!)
+    let doc = document(components: [
+      Component(id: id, name: "b", version: "1.0.0", vcs: VCSReference(url: "git@github.com:a/b.git"))
+    ])
+    let refs = try #require(component(id, in: try encode(doc))?["externalReferences"] as? [[String: String]])
+    #expect(refs == [["type": "vcs", "url": "ssh://git@github.com/a/b.git"]])
+  }
+
+  @Test(arguments: [
+    ("MIT", true), ("Apache-2.0 OR MIT", true), ("(MIT AND BSD-3-Clause) OR GPL-2.0-only WITH Classpath-exception-2.0", true),
+    ("LicenseRef-Proprietary", true), ("SEE LICENSE IN LICENSE", false), ("MIT AND", false), ("(MIT", false),
+    ("MIT and Apache-2.0", false), ("Public Domain", false),
+  ])
+  func declaredLicenseIsExpressionOnlyWhenValid(text: String, isExpression: Bool) throws {
+    let json = try encode(document(libLicense: LicenseInfo(declared: text)))
+    let licenses = try #require(component(lib, in: json)?["licenses"] as? [[String: Any]])
+    if isExpression {
+      #expect(licenses.count == 1)
+      #expect(licenses.first?["expression"] as? String == text)
+      #expect(licenses.first?["acknowledgement"] == nil)
+    } else {
+      #expect(licenses.count == 1)
+      #expect((licenses.first?["license"] as? [String: String]) == ["name": text])
+    }
+  }
+
+  @Test func concludedLicenseIsAcknowledged() throws {
+    let json = try encode(document(libLicense: LicenseInfo(concluded: "MIT")))
+    let licenses = try #require(component(lib, in: json)?["licenses"] as? [[String: String]])
+    #expect(licenses == [["expression": "MIT", "acknowledgement": "concluded"]])
+  }
+
+  /// The schema allows at most one expression, so two licenses are written as named licenses.
+  @Test func declaredAndConcludedAreBothKept() throws {
+    let json = try encode(document(libLicense: LicenseInfo(declared: "MIT", concluded: "Apache-2.0")))
+    let licenses = try #require(component(lib, in: json)?["licenses"] as? [[String: [String: String]]])
+    #expect(licenses == [
+      ["license": ["name": "MIT"]],
+      ["license": ["name": "Apache-2.0", "acknowledgement": "concluded"]],
+    ])
+  }
+
+  @Test func productsAreNested() throws {
+    let product = lib.product("Core")
+    let rootProduct = top.product("Tool")
+    let doc = document(components: [
+      Component(id: product, name: "Core", kind: .framework, parent: lib),
+      Component(id: rootProduct, name: "Tool", kind: .application, parent: top),
+    ])
+    let json = try encode(doc)
+    #expect(components(json).map { $0["bom-ref"] as? String } == [app.rawValue, lib.rawValue])
+    let nested = try #require(component(lib, in: json)?["components"] as? [[String: Any]])
+    #expect(nested.map { $0["bom-ref"] as? String } == [product.rawValue])
+    #expect(nested.first?["type"] as? String == "framework")
+    let root = try #require((json["metadata"] as? [String: Any])?["component"] as? [String: Any])
+    let rootNested = try #require(root["components"] as? [[String: Any]])
+    #expect(rootNested.map { $0["bom-ref"] as? String } == [rootProduct.rawValue])
+  }
+
+  @Test func dependenciesAreSorted() throws {
+    let other = ComponentID.purl(PackageURL.npm(name: "aaa", version: "1.0.0"))
+    var doc = document(components: [Component(id: other, name: "aaa")])
+    var inventory = doc.inventory
+    inventory.addEdge(from: app, to: other)
+    doc = SBOMDocument(root: doc.root, inventory: inventory, diagnostics: [])
+    let dependencies = try #require(try encode(doc)["dependencies"] as? [[String: Any]])
+    #expect(dependencies.map { $0["ref"] as? String } == [top.rawValue, app.rawValue].sorted())
+    let appDeps = dependencies.first { $0["ref"] as? String == app.rawValue }?["dependsOn"] as? [String]
+    #expect(appDeps == [other.rawValue, lib.rawValue])
+  }
+
+  @Test(arguments: [
+    (Completeness.complete, "complete"), (.incomplete(reason: "no graph"), "incomplete"), (.unknown, "unknown"),
+  ])
+  func incompleteSectionIsReported(completeness: Completeness, aggregate: String) throws {
+    let json = try encode(document(completeness: completeness))
+    let compositions = try #require(json["compositions"] as? [[String: Any]])
+    #expect(compositions.count == 1)
+    #expect(compositions.first?["aggregate"] as? String == aggregate)
+    #expect(compositions.first?["assemblies"] as? [String] == [app.rawValue])
+    #expect(compositions.first?["dependencies"] as? [String] == [app.rawValue])
+  }
+
+  @Test func sameInputSameBytes() throws {
+    let doc = document(libLicense: LicenseInfo(declared: "MIT"))
+    let first = try CycloneDXEncoder().encode(doc, meta)
+    let second = try CycloneDXEncoder().encode(doc, meta)
+    #expect(first == second)
+  }
+}
