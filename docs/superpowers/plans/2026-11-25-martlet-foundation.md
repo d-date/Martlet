@@ -49,7 +49,7 @@ Sources/
   MartletEncoders/     Determinism.swift, CycloneDXEncoder.swift, SPDX23Encoder.swift, JSONOutput.swift
   Martlet/             Scanner.swift, DocumentAssembler.swift
   MartletCLI/          ScanCommand.swift, FormatSpec.swift, MartletCommand.swift
-  martlet/             main.swift  (calls MartletCommand.main())
+  MartletExecutable/   main.swift  (product name `martlet`; calls MartletCommand.main())
 Tests/
   MartletModelTests/ MartletCatalogersTests/ MartletSwiftPMTests/ MartletEncodersTests/ MartletTests/
   Fixtures/            swiftpm/, npm/, repos/
@@ -62,7 +62,7 @@ README.md
 ### Task 1: パッケージ雛形と CI
 
 **Files:**
-- Create: `Package.swift`, 各 `Sources/*/` の空でない最小ファイル, `Sources/martlet/main.swift`, `Tests/MartletModelTests/SmokeTests.swift`, `.github/workflows/ci.yml`, `.gitignore`（`.build/`, `.swiftpm/`, `out/`）
+- Create: `Package.swift`, 各 `Sources/*/` の空でない最小ファイル, `Sources/MartletExecutable/main.swift`, `Tests/MartletModelTests/SmokeTests.swift`, `.github/workflows/ci.yml`, `.gitignore`（`.build/`, `.swiftpm/`, `out/`）
 
 **Interfaces:**
 - Produces: ターゲット依存 `MartletModel ← MartletCatalogers ← Martlet`, `MartletModel, MartletCatalogers ← MartletSwiftPM ← Martlet`, `MartletModel ← MartletEncoders ← Martlet`, `Martlet ← MartletCLI ← martlet`。`MartletSwiftPM` と `MartletEncoders` は `Crypto`（swift-crypto, from: "3.0.0"）に依存。`MartletCLI` は `ArgumentParser`（from: "1.5.0"）に依存。
@@ -376,7 +376,7 @@ func swiftFromGitURL(url: String, version: String?, expected: String) {
 ### Task 12: CLI `martlet scan`
 
 **Files:**
-- Create: `Sources/MartletCLI/{MartletCommand,ScanCommand,FormatSpec}.swift`, `Sources/martlet/main.swift`
+- Create: `Sources/MartletCLI/{MartletCommand,ScanCommand,FormatSpec}.swift`, `Sources/MartletExecutable/main.swift`
 - Test: `Tests/MartletTests/CLITests.swift`
 
 **Interfaces:**
