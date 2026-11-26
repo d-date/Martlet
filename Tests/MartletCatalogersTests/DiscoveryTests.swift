@@ -169,8 +169,10 @@ func unreadableSubdirectoryIsListedNotFatal() throws {
   var files: [RelativePath: URL] = [:]
   var raw: [RelativePath: URL] = [:]
   var unreadable: [RelativePath] = []
+  var collisions: [RelativePath: [String]] = [:]
   LocalFileSystem(root: root).walkEntries(
-    gone, in: RelativePath("web"), rules: rules, files: &files, raw: &raw, unreadable: &unreadable)
+    gone, in: RelativePath("web"), rules: rules, files: &files, raw: &raw, unreadable: &unreadable,
+    collisions: &collisions)
   #expect(unreadable.map(\.string) == ["web/package-lock.json", "web/Carthage"])
   #expect(files.isEmpty)
 }
@@ -186,6 +188,30 @@ func unreadableSubdirectoryIsListedNotFatal() throws {
   #expect(fs.exists(files[0]))
   #expect(try fs.read(files[0]) == Data("x".utf8))
 }
+
+#if !os(Windows)
+  /// `web\\package-lock.json` at the root and `package-lock.json` in `web` both read as
+  /// `web/package-lock.json` (as NFD and NFC spellings of one name do on Linux). Which one a reader would
+  /// get is arbitrary, so neither is listed: the path is unreadable and the collision is recorded.
+  @Test func entriesWithTheSameNormalizedPathAreUnreadable() throws {
+    let root = try makeTempTree([
+      "web\\package-lock.json": "{}", "web/package-lock.json": "{}", "web/package.json": "{}",
+      // A directory collision drops what either directory holds, whichever was listed first.
+      "app\\ios/Package.resolved": "{}", "app/ios/Package.swift": "", "app/other.json": "",
+      // Excluded either way, so not reported.
+      "x\\node_modules/a.json": "", "x/node_modules/b.json": "",
+    ])
+    defer { try? FileManager.default.removeItem(at: root) }
+    let result = try LocalFileSystem(root: root).walk(excluding: .defaults)
+    #expect(result.files.map(\.string) == ["app/other.json", "web/package.json"])
+    #expect(result.unreadable.map(\.string) == ["app/ios", "web/package-lock.json"])
+    #expect(
+      result.collisions == [
+        RelativePath("app/ios"): ["app\\ios", "ios"],
+        RelativePath("web/package-lock.json"): ["package-lock.json", "web\\package-lock.json"],
+      ])
+  }
+#endif
 
 private struct StubCataloger: Cataloger {
   let ecosystem: Ecosystem

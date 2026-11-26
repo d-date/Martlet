@@ -608,3 +608,27 @@ private func npmLock(_ name: String) -> Data {
     #expect(doc.diagnostics.contains { $0.severity == .note && $0.source == RelativePath("web/package-lock.json") })
   }
 #endif
+
+#if !os(Windows)
+  /// Two entries that read as one path are reported as one that cannot be read, and the warning names both.
+  @Test func entriesWithTheSameNormalizedPathAreAnUnknownSection() async throws {
+    let root = try makeTemporaryDirectory()
+    defer { try? FileManager.default.removeItem(at: root) }
+    try write(npmLock("from-nested"), to: "web/package-lock.json", in: root)
+    try write(npmLock("from-backslash"), to: "web\\package-lock.json", in: root)
+
+    let doc = try await scan(options(root, ecosystems: [.npm]))
+    #expect(doc.inventory.sections.map(\.source.string) == ["web/package-lock.json"])
+    #expect(doc.inventory.sections.map(\.completeness) == [.unknown])
+    #expect(doc.inventory.components[npmID("from-nested", "1.0.0")] == nil)
+    #expect(doc.inventory.components[npmID("from-backslash", "1.0.0")] == nil)
+    let source = RelativePath("web/package-lock.json")
+    #expect(
+      doc.diagnostics.filter { $0.source == source } == [
+        Diagnostic(
+          severity: .warning, source: source,
+          message: "Skipped: 'package-lock.json' and 'web\\package-lock.json' have the same path once `\\` is read as `/` and names are NFC-normalized"),
+        Diagnostic(severity: .error, source: source, message: "Skipped: cannot be read"),
+      ])
+  }
+#endif
