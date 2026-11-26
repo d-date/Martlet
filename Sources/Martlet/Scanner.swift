@@ -65,7 +65,11 @@ public struct Scanner {
 
     // Without the toolchain a package is read from its Package.resolved; one without it still counts as a project.
     if !options.useSwift && options.ecosystems.contains(.swiftpm) {
-      results += Self.manifestsWithoutResolvedFile(walked).map(unresolvedPackage)
+      results += Self.manifestsWithoutResolvedFile(walked).map {
+        SwiftPMIntegration.packageOnly(
+          $0, rootName: ScanOptions.directoryName(options.root), reason: Self.unresolvedReason,
+          warning: Self.unresolvedReason)
+      }
     }
 
     let assembled = DocumentAssembler.assemble(
@@ -184,16 +188,4 @@ public struct Scanner {
 
   static let unresolvedReason =
     "Package.swift without Package.resolved; run with Swift 6.4 or resolve dependencies"
-
-  /// The package alone, for a manifest whose dependencies cannot be read without the toolchain.
-  private func unresolvedPackage(_ directory: RelativePath) -> CatalogResult {
-    let manifest = directory.appending("Package.swift")
-    let id = ComponentID.local(directory)
-    let name = directory.string == "." ? ScanOptions.directoryName(options.root) : directory.lastComponent
-    return CatalogResult(
-      ecosystem: .swiftpm, source: manifest, roots: [id],
-      components: [Component(id: id, name: name, kind: .application, foundIn: [manifest])], edges: [:],
-      completeness: .incomplete(reason: Self.unresolvedReason),
-      diagnostics: [Diagnostic(severity: .warning, source: manifest, message: Self.unresolvedReason)])
-  }
 }
