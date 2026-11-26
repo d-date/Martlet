@@ -20,6 +20,8 @@ public struct SwiftPMIntegration {
   static let nativeFailureReason = "SwiftPM native SBOM failed; dependency graph is incomplete"
   static let staleCheckoutsWarning =
     "checkouts are missing or do not match Package.resolved; run `swift package resolve` for a complete graph"
+  static let missingArtifactsWarning =
+    "binary artifacts are missing from .build; run `swift package resolve` for a complete graph"
   static let unreadableStateWarning =
     "cannot read .build/workspace-state.json; run `swift package resolve` for a complete graph"
 
@@ -83,7 +85,8 @@ public struct SwiftPMIntegration {
   /// workspace state needs its checkout directory and every registry one its download directory, and
   /// each pin of a listed `Package.resolved` needs a dependency in the same state: SwiftPM compares the
   /// revision together with the version or branch, so the same commit checked out on a branch does not
-  /// satisfy a version pin. Local and edited packages need nothing fetched.
+  /// satisfy a version pin. Local and edited packages need nothing fetched. Every remote binary artifact
+  /// the state records must be on disk, or SwiftPM downloads it again.
   private func checkoutProblem(_ packageDirectory: RelativePath) -> String? {
     let build = packageDirectory.appending(".build")
     guard let data = try? Data(contentsOf: url(build.appending("workspace-state.json"))),
@@ -113,6 +116,10 @@ public struct SwiftPMIntegration {
       }
     }
 
+    for artifact in state.object.artifacts where artifact.source.type == "remote" {
+      guard FileManager.default.fileExists(atPath: artifact.path) else { return Self.missingArtifactsWarning }
+    }
+
     // One that is missing or cannot be read is not compared; the native scan reports it.
     let resolvedPath = packageDirectory.appending("Package.resolved")
     guard let resolved = try? walked.read(resolvedPath), let file = try? JSONDecoder().decode(ResolvedFile.self, from: resolved)
@@ -131,7 +138,16 @@ public struct SwiftPMIntegration {
 
   /// The parts of `.build/workspace-state.json` (version 7, written by SwiftPM 6.x) that say what is on disk.
   private struct WorkspaceState: Decodable {
-    struct Object: Decodable { let dependencies: [Dependency] }
+    struct Object: Decodable {
+      let dependencies: [Dependency]
+      let artifacts: [Artifact]
+    }
+    /// A binary target's artifact; `path` is absolute.
+    struct Artifact: Decodable {
+      struct Source: Decodable { let type: String }
+      let path: String
+      let source: Source
+    }
     struct Dependency: Decodable {
       struct Ref: Decodable { let identity: String }
       struct State: Decodable {
