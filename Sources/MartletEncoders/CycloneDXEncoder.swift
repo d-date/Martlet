@@ -31,8 +31,10 @@ public struct CycloneDXEncoder: Sendable {
       let completeness = projectSections[c.id, default: []].map {
         CDXProperty(name: "martlet:completeness:\($0.ecosystem.rawValue)", value: describe($0.completeness))
       }
+      // Only the root and project directories are first-party; a local product or path dependency
+      // is a dependency and keeps its scope.
       return CDXComponent(
-        c, isFirstParty: c.id == doc.root.id || c.id.rawValue.hasPrefix("file:"), extraProperties: completeness,
+        c, isFirstParty: c.id == doc.root.id || projectSections[c.id] != nil, extraProperties: completeness,
         children: children[c.id, default: []].sorted { $0.id < $1.id }.map(convert))
     }
 
