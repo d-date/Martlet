@@ -69,7 +69,17 @@ public struct Scanner {
     }
 
     let walked = WalkedFileSystem(base: fs, walk: walk)
+    var notes: [Diagnostic] = []
     for path in walk.files where !handled.contains(path) {
+      // npm installs from npm-shrinkwrap.json and ignores a package-lock.json beside it. A shrinkwrap the
+      // walk could not read still wins; its unknown section comes from `unreadableResults`.
+      if path.string.split(separator: "/").last == "package-lock.json", options.ecosystems.contains(.npm),
+        walked.exists(path.directory.appending(RelativePath("npm-shrinkwrap.json")))
+      {
+        notes.append(
+          Diagnostic(severity: .note, source: path, message: "Ignored: npm-shrinkwrap.json takes precedence"))
+        continue
+      }
       // The resolved cataloger is registered as .swiftpm but reports Xcode projects as .xcode, so it runs
       // for either, and results are filtered on their own ecosystem below.
       let catalogers = CatalogerRegistry.catalogers(for: path, enabled: selectable)
@@ -92,7 +102,7 @@ public struct Scanner {
       results: results, rootName: options.rootName,
       includeDev: options.includeDev)
     return SBOMDocument(
-      root: assembled.root, inventory: assembled.inventory, diagnostics: unreadable.diagnostics + assembled.diagnostics)
+      root: assembled.root, inventory: assembled.inventory, diagnostics: unreadable.diagnostics + notes + assembled.diagnostics)
   }
 
   /// Ecosystems whose catalogers run; see the file loop in `scan`.
