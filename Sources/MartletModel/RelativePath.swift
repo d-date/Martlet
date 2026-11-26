@@ -29,6 +29,25 @@ public struct RelativePath: Hashable, Comparable, Sendable {
     return RelativePath(string + "/" + other.string)
   }
 
+  public func appending(_ other: String) -> RelativePath { appending(RelativePath(other)) }
+
+  /// Whether the path lies above the root; after normalization `..` survives only as leading segments.
+  public var escapesRoot: Bool { string == ".." || string.hasPrefix("../") }
+
+  /// The last segment: the file or directory name, or `.` for the root.
+  public var lastComponent: String {
+    guard let slash = string.lastIndex(of: "/") else { return string }
+    return String(string[string.index(after: slash)...])
+  }
+
+  /// Whether `location` is an absolute filesystem location: `/…`, `\…`, `file://…` or a drive letter
+  /// (`C:\…`, `C:/…`). Such a location cannot be made relative to the scan root lexically.
+  public static func isAbsolute(_ location: String) -> Bool {
+    if location.hasPrefix("/") || location.hasPrefix("\\") || location.hasPrefix("file://") { return true }
+    let c = Array(location.prefix(3))
+    return c.count == 3 && c[0].isASCII && c[0].isLetter && c[1] == ":" && (c[2] == "/" || c[2] == "\\")
+  }
+
   /// The containing directory; items directly under the root yield `.`.
   public var directory: RelativePath {
     let parts = string.split(separator: "/")

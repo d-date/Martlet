@@ -61,7 +61,7 @@ public struct SwiftPMIntegration {
   }
 
   public func catalog(packageDirectory: RelativePath) async -> CatalogResult {
-    let workspaceState = packageDirectory.appending(RelativePath(".build/workspace-state.json"))
+    let workspaceState = packageDirectory.appending(".build/workspace-state.json")
     guard FileManager.default.fileExists(atPath: url(workspaceState).path) else {
       return resolvedFallback(packageDirectory, reason: Self.unresolvedWarning)
     }
@@ -93,14 +93,14 @@ public struct SwiftPMIntegration {
   /// each pin of a listed `Package.resolved` needs a dependency at its revision (or registry version).
   /// Local and edited packages need nothing fetched.
   private func checkoutProblem(_ packageDirectory: RelativePath) -> String? {
-    let build = packageDirectory.appending(RelativePath(".build"))
-    guard let data = try? Data(contentsOf: url(build.appending(RelativePath("workspace-state.json")))),
+    let build = packageDirectory.appending(".build")
+    guard let data = try? Data(contentsOf: url(build.appending("workspace-state.json"))),
       let state = try? JSONDecoder().decode(WorkspaceState.self, from: data), state.version == 7
     else { return Self.unreadableStateWarning }
 
     func isDirectory(_ path: String) -> Bool {
       var isDirectory: ObjCBool = false
-      return FileManager.default.fileExists(atPath: url(build.appending(RelativePath(path))).path, isDirectory: &isDirectory)
+      return FileManager.default.fileExists(atPath: url(build.appending(path)).path, isDirectory: &isDirectory)
         && isDirectory.boolValue
     }
     enum Available { case revision(String), version(String), local }
@@ -122,7 +122,7 @@ public struct SwiftPMIntegration {
     }
 
     // One that is missing or cannot be read is not compared; the native scan reports it.
-    let resolvedPath = packageDirectory.appending(RelativePath("Package.resolved"))
+    let resolvedPath = packageDirectory.appending("Package.resolved")
     guard listed.contains(resolvedPath), let resolved = try? Data(contentsOf: url(resolvedPath)),
       let file = try? JSONDecoder().decode(ResolvedFile.self, from: resolved)
     else { return nil }
@@ -190,7 +190,7 @@ public struct SwiftPMIntegration {
     }
     let cyclonedx = try Data(contentsOf: outputDirectory.appendingPathComponent(files[0]))
     let showDependencies = try await swiftPackage(packagePath, "show-dependencies", ["--format", "json"])
-    let resolvedPath = packageDirectory.appending(RelativePath("Package.resolved"))
+    let resolvedPath = packageDirectory.appending("Package.resolved")
     let resolved = listed.contains(resolvedPath) ? try? Data(contentsOf: url(resolvedPath)) : nil
     let r = try NativeSBOMReader.read(
       cyclonedx: cyclonedx, showDependencies: showDependencies, resolved: resolved,
@@ -227,12 +227,12 @@ public struct SwiftPMIntegration {
   private func resolvedFallback(
     _ packageDirectory: RelativePath, reason: String, warning message: String? = nil
   ) -> CatalogResult {
-    let path = packageDirectory.appending(RelativePath("Package.resolved"))
+    let path = packageDirectory.appending("Package.resolved")
     var warning = Diagnostic(severity: .warning, source: path, message: message ?? reason)
     // Without Package.resolved the warning belongs to the manifest, the only file that exists.
     guard listed.contains(path) || unreadable.contains(path) else {
       warning = Diagnostic(
-        severity: .warning, source: packageDirectory.appending(RelativePath("Package.swift")),
+        severity: .warning, source: packageDirectory.appending("Package.swift"),
         message: warning.message)
       return rootOnly(packageDirectory, completeness: .incomplete(reason: reason), diagnostics: [warning])
     }
@@ -261,9 +261,9 @@ public struct SwiftPMIntegration {
   private func rootOnly(
     _ packageDirectory: RelativePath, completeness: Completeness, diagnostics: [Diagnostic]
   ) -> CatalogResult {
-    let manifest = packageDirectory.appending(RelativePath("Package.swift"))
+    let manifest = packageDirectory.appending("Package.swift")
     let id = ComponentID.local(packageDirectory)
-    let name = packageDirectory.string == "." ? root.lastPathComponent : String(packageDirectory.string.split(separator: "/").last!)
+    let name = packageDirectory.string == "." ? root.lastPathComponent : packageDirectory.lastComponent
     return CatalogResult(
       ecosystem: .swiftpm, source: manifest, roots: [id],
       components: [Component(id: id, name: name, kind: .application, foundIn: [manifest])], edges: [:], completeness: completeness,

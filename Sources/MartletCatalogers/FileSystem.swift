@@ -193,7 +193,7 @@ public struct LocalFileSystem: ReadOnlyFileSystem {
     if let raw = walked[p] { return raw }
     let segments = p.string.split(separator: "/")
     // `:` is rejected so a segment such as `C:` cannot escape the root on Windows.
-    if segments.contains(where: { $0 == ".." || $0.contains(":") }) {
+    if p.escapesRoot || segments.contains(where: { $0.contains(":") }) {
       throw FileSystemError(message: "Unsafe path: \(p.string)")
     }
     var base = root

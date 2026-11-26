@@ -29,7 +29,7 @@ public enum NativeSBOMReader {
       throw NativeSBOMError(message: "cannot read SwiftPM output: \(plainDescription(error))")
     }
 
-    let manifest = packageDirectory.appending(RelativePath("Package.swift"))
+    let manifest = packageDirectory.appending("Package.swift")
     var diagnostics = [
       Diagnostic(
         severity: .note, source: manifest,
@@ -63,7 +63,7 @@ public enum NativeSBOMReader {
         let location = relative(path, to: scanRoot)
         // A `../` ID would depend on where the scan root is checked out; skip it as the Package.resolved
         // cataloger skips absolute local pins.
-        if location.string == ".." || location.string.hasPrefix("../") {
+        if location.escapesRoot {
           diagnostics.append(Diagnostic(severity: .warning, source: manifest, message: "Skipped package '\(identity)': local path '\(path)' is outside the scan root"))
           incomplete = true
           continue
@@ -191,7 +191,7 @@ public enum NativeSBOMReader {
     } catch {
       diagnostics.append(
         Diagnostic(
-          severity: .warning, source: packageDirectory.appending(RelativePath("Package.resolved")),
+          severity: .warning, source: packageDirectory.appending("Package.resolved"),
           message: "Revisions unavailable: \(plainDescription(error))"))
       return [:]
     }
@@ -212,13 +212,9 @@ public enum NativeSBOMReader {
 
   /// The filesystem path in `url`, or nil when it is not a local path (`/…`, `C:\…`, `\\…`, `file://…`).
   static func localPath(_ url: String) -> String? {
-    if url.hasPrefix("file://") {
-      return URL(string: url)?.path ?? String(url.dropFirst("file://".count))
-    }
-    if url.hasPrefix("/") || url.hasPrefix("\\") { return url }
-    let c = Array(url.prefix(3))
-    if c.count == 3, c[0].isASCII, c[0].isLetter, c[1] == ":", c[2] == "/" || c[2] == "\\" { return url }
-    return nil
+    guard RelativePath.isAbsolute(url) else { return nil }
+    guard url.hasPrefix("file://") else { return url }
+    return URL(string: url)?.path ?? String(url.dropFirst("file://".count))
   }
 
   /// `path` relative to `base`, both absolute; walks up with `..` when `path` lies outside `base`.
