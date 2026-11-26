@@ -418,3 +418,68 @@ func detectsSwiftVersion(text: String, expected: SwiftVersion) async {
   let listed = await catalog(WalkResult(files: [resolved], unreadable: []))
   #expect(listed.components.contains { $0.id == logPackage })
 }
+
+#if !os(Windows)
+  /// A root resolved locally whose toolchain answers with the native fixture and the branch-pin
+  /// show-dependencies, so swift-log's version comes from Package.resolved alone.
+  private func catalogBranchPin(
+    walk: (RelativePath) -> WalkResult, prepare: (URL) throws -> Void = { _ in }
+  ) async throws -> CatalogResult {
+    let root = try makeTemporaryDirectory()
+    let resolved = root.appendingPathComponent("App/Package.resolved")
+    defer {
+      try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: resolved.path)
+      try? FileManager.default.removeItem(at: root)
+    }
+    try markResolved(root)
+    try fixture("swiftpm/branch-pin/Package.resolved").write(to: resolved)
+    try prepare(resolved)
+    let native = try fixture("swiftpm/native-sample.cdx.json")
+    let showDeps = try fixture("swiftpm/branch-pin/show-deps.json")
+    let runner = FakeRunner { _, args in
+      if args == ["--version"] { return output(stdout: swift642) }
+      if args.contains("generate-sbom") {
+        let i = try #require(args.firstIndex(of: "--sbom-output-dir"))
+        try native.write(to: URL(fileURLWithPath: args[i + 1], isDirectory: true).appendingPathComponent("cyclonedx.json"))
+        return output()
+      }
+      if args.contains("show-dependencies") { return ToolOutput(status: 0, stdout: showDeps, stderr: Data()) }
+      throw ToolMissing()
+    }
+    return await SwiftPMIntegration(runner: runner, root: root, walk: walk(RelativePath("App/Package.resolved")))
+      .catalog(packageDirectory: RelativePath("App"))
+  }
+
+  private let revisionsUnavailable = "Revisions unavailable: Package.resolved cannot be read"
+
+  @Test func nativeScanWarnsWhenTheWalkCannotReadPackageResolved() async throws {
+    let r = try await catalogBranchPin(walk: { WalkResult(files: [], unreadable: [$0]) })
+    #expect(r.source == RelativePath("App/Package.swift"))
+    #expect(r.diagnostics.contains {
+      $0.severity == .warning && $0.source == RelativePath("App/Package.resolved") && $0.message == revisionsUnavailable
+    })
+    guard case .incomplete = r.completeness else {
+      Issue.record("expected incomplete, got \(r.completeness)")
+      return
+    }
+  }
+
+  @Test func nativeScanWarnsWhenPackageResolvedCannotBeOpened() async throws {
+    // Running as root ignores permissions; there is nothing to test then.
+    guard geteuid() != 0 else { return }
+    let r = try await catalogBranchPin(
+      walk: { WalkResult(files: [$0], unreadable: []) },
+      prepare: { try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: $0.path) })
+    #expect(r.diagnostics.contains { $0.source == RelativePath("App/Package.resolved") && $0.message == revisionsUnavailable })
+    guard case .incomplete = r.completeness else {
+      Issue.record("expected incomplete, got \(r.completeness)")
+      return
+    }
+  }
+
+  @Test func nativeScanReadsBranchPinRevisionFromAListedPackageResolved() async throws {
+    let r = try await catalogBranchPin(walk: { WalkResult(files: [$0], unreadable: []) })
+    #expect(r.completeness == .complete)
+    #expect(!r.diagnostics.contains { $0.severity == .warning })
+  }
+#endif
