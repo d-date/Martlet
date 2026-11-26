@@ -234,7 +234,7 @@ private func scan(_ options: ScanOptions) async throws -> SBOMDocument {
     #expect(unresolved.inventory.edges[package] == [argumentParser, swiftLog])
 
     // With .build it sees the workspace state and asks the toolchain.
-    try write(Data("{}".utf8), to: ".build/workspace-state.json", in: directory)
+    try markResolved(directory, pins: Data(contentsOf: directory.appendingPathComponent("Package.resolved")))
     let resolved = try await Scanner(
       options: options(root, ecosystems: [.swiftpm], useSwift: true),
       runner: FakeRunner { _, _ in ToolOutput(status: 0, stdout: Data("hello".utf8), stderr: Data()) }

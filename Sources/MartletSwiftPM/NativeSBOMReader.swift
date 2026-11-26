@@ -197,7 +197,7 @@ public enum NativeSBOMReader {
     }
   }
 
-  private static func identity(fromURL url: String) -> String {
+  static func identity(fromURL url: String) -> String {
     var last = url.split(whereSeparator: { $0 == "/" || $0 == ":" }).last.map(String.init) ?? url
     if last.hasSuffix(".git") { last.removeLast(4) }
     return last.lowercased()
@@ -270,13 +270,13 @@ private struct BOM: Decodable {
 }
 
 /// The parts of `Package.resolved` (v1: `object.pins`; v2/v3: `pins`) needed to look up pins by identity.
-private struct ResolvedFile: Decodable {
+struct ResolvedFile: Decodable {
   struct Object: Decodable { let pins: [ResolvedPin] }
   let pins: [ResolvedPin]?
   let object: Object?
 }
 
-private struct ResolvedPin: Decodable {
+struct ResolvedPin: Decodable {
   struct State: Decodable {
     let version: String?
     let revision: String?

@@ -10,14 +10,18 @@ import MartletModel
 
 /// Catalogs one SwiftPM package with the toolchain's native SBOM support (Swift 6.4+), falling back to
 /// `Package.resolved` when the package has not resolved its dependencies locally or the toolchain is
-/// missing or too old. It never resolves dependencies itself, so it neither touches the network nor
-/// rewrites `Package.resolved`.
+/// missing or too old. It runs the toolchain only when the checkouts match `Package.resolved`, and never
+/// resolves dependencies itself, so it neither touches the network nor rewrites `Package.resolved`.
 public struct SwiftPMIntegration {
   static let minimumVersion = SwiftVersion(major: 6, minor: 4, patch: 0)
   static let toolchainWarning = "Swift 6.4+ not found; dependency graph is incomplete"
   static let unresolvedWarning =
     "dependencies are not resolved locally; run `swift package resolve` for a complete graph"
   static let nativeFailureReason = "SwiftPM native SBOM failed; dependency graph is incomplete"
+  static let staleCheckoutsWarning =
+    "checkouts are missing or do not match Package.resolved; run `swift package resolve` for a complete graph"
+  static let unreadableStateWarning =
+    "cannot read .build/workspace-state.json; run `swift package resolve` for a complete graph"
 
   private let runner: any ToolRunner
   private let root: URL
@@ -61,6 +65,9 @@ public struct SwiftPMIntegration {
     guard FileManager.default.fileExists(atPath: url(workspaceState).path) else {
       return resolvedFallback(packageDirectory, reason: Self.unresolvedWarning)
     }
+    if let problem = checkoutProblem(packageDirectory) {
+      return resolvedFallback(packageDirectory, reason: problem)
+    }
     guard let version = await toolchain.version(runner, cwd: root), version >= Self.minimumVersion else {
       return resolvedFallback(packageDirectory, reason: Self.toolchainWarning)
     }
@@ -78,6 +85,77 @@ public struct SwiftPMIntegration {
   }
 
   private struct Failure: Error { let message: String }
+
+  /// Why SwiftPM could still fetch something for this package, or nil when nothing is missing:
+  /// `--disable-automatic-resolution` only stops re-resolving, and SwiftPM still clones, checks out or
+  /// downloads what `Package.resolved` pins and `.build` lacks. Every source-control dependency in the
+  /// workspace state needs its checkout directory and every registry one its download directory, and
+  /// each pin of a listed `Package.resolved` needs a dependency at its revision (or registry version).
+  /// Local and edited packages need nothing fetched.
+  private func checkoutProblem(_ packageDirectory: RelativePath) -> String? {
+    let build = packageDirectory.appending(RelativePath(".build"))
+    guard let data = try? Data(contentsOf: url(build.appending(RelativePath("workspace-state.json")))),
+      let state = try? JSONDecoder().decode(WorkspaceState.self, from: data), state.version == 7
+    else { return Self.unreadableStateWarning }
+
+    func isDirectory(_ path: String) -> Bool {
+      var isDirectory: ObjCBool = false
+      return FileManager.default.fileExists(atPath: url(build.appending(RelativePath(path))).path, isDirectory: &isDirectory)
+        && isDirectory.boolValue
+    }
+    enum Available { case revision(String), version(String), local }
+    var available: [String: Available] = [:]
+    for dependency in state.object.dependencies {
+      let s = dependency.state
+      switch (s.name, s.checkoutState?.revision, s.version, dependency.subpath) {
+      case ("sourceControlCheckout", let revision?, _, let subpath?):
+        guard isDirectory("checkouts/\(subpath)") else { return Self.staleCheckoutsWarning }
+        available[dependency.packageRef.identity] = .revision(revision)
+      case ("registryDownload", _, let version?, let subpath?):
+        guard isDirectory("registry/downloads/\(subpath)") else { return Self.staleCheckoutsWarning }
+        available[dependency.packageRef.identity] = .version(version)
+      case ("fileSystem", _, _, _), ("edited", _, _, _):
+        available[dependency.packageRef.identity] = .local
+      default:
+        return Self.unreadableStateWarning
+      }
+    }
+
+    // One that is missing or cannot be read is not compared; the native scan reports it.
+    let resolvedPath = packageDirectory.appending(RelativePath("Package.resolved"))
+    guard listed.contains(resolvedPath), let resolved = try? Data(contentsOf: url(resolvedPath)),
+      let file = try? JSONDecoder().decode(ResolvedFile.self, from: resolved)
+    else { return nil }
+    for pin in file.pins ?? file.object?.pins ?? [] {
+      guard let identity = pin.identity ?? pin.repositoryURL.map(NativeSBOMReader.identity(fromURL:)) else { continue }
+      switch (available[identity], pin.state.revision, pin.state.version) {
+      case (.local, _, _): continue
+      case (.revision(let have), let want?, _) where have == want: continue
+      case (.version(let have), nil, let want?) where have == want: continue
+      default: return Self.staleCheckoutsWarning
+      }
+    }
+    return nil
+  }
+
+  /// The parts of `.build/workspace-state.json` (version 7, written by SwiftPM 6.x) that say what is on disk.
+  private struct WorkspaceState: Decodable {
+    struct Object: Decodable { let dependencies: [Dependency] }
+    struct Dependency: Decodable {
+      struct Ref: Decodable { let identity: String }
+      struct State: Decodable {
+        struct Checkout: Decodable { let revision: String }
+        let name: String
+        let checkoutState: Checkout?
+        let version: String?
+      }
+      let packageRef: Ref
+      let state: State
+      let subpath: String?
+    }
+    let version: Int
+    let object: Object
+  }
 
   /// Runs `swift --version` once, on first use, for every package this integration catalogs. Every
   /// `swift package` call runs in the scan root, so one detection there serves them all.
