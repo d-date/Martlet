@@ -260,6 +260,30 @@ private func version(of name: String, in r: CatalogResult) -> String? {
   }
 }
 
+/// npm omits `name` from a lock entry when it equals the folder name, also for versioned entries.
+@Test func versionedLocalPackageWithoutNameIsNamedAfterItsFolder() throws {
+  let r = try run(
+    json: """
+      {"lockfileVersion": 3, "packages": {
+        "": {"workspaces": ["pkgs/*"], "dependencies": {"utils": "*", "shared": "file:../shared"}},
+        "node_modules/utils": {"resolved": "pkgs/utils", "link": true},
+        "pkgs/utils": {"version": "1.0.0", "dependencies": {"a": "1.0.0"}},
+        "node_modules/shared": {"resolved": "../shared", "link": true},
+        "../shared": {"version": "2.0.0"},
+        "node_modules/a": {"version": "1.0.0"}
+      }}
+      """,
+    path: "web/package-lock.json")
+  let member = ComponentID.local(RelativePath("web/pkgs/utils"))
+  let shared = ComponentID.local(RelativePath("shared"))
+  #expect(try component(r, member).name == "utils")
+  #expect(try component(r, shared).name == "shared")
+  #expect(Set(r.roots) == [member, shared, id("a", "1.0.0")])
+  #expect(edges(r, from: member) == [id("a", "1.0.0")])
+  #expect(r.completeness == .complete)
+  #expect(r.diagnostics.isEmpty)
+}
+
 @Test func resolvesWorkspaceLinks() throws {
   let r = try run(try fixture("npm/lock-v3-workspaces.json"))
   // Workspace members are identified by location, not a registry purl.
