@@ -744,6 +744,19 @@ private func v1Manifest() throws -> String {
   #expect(throws: CatalogerError.self) { try run(json: #"{"packages": {}}"#) }
 }
 
+/// A `packages` or `dependencies` that is there but not an object of entries means a broken lock, not
+/// one to read from the other key or to take for an empty project.
+@Test(arguments: [
+  (#"{"lockfileVersion": 2, "packages": [], "dependencies": {"a": {"version": "1.0.0"}}}"#, "packages"),
+  (#"{"lockfileVersion": 3, "packages": "x"}"#, "packages"),
+  (#"{"lockfileVersion": 1, "dependencies": []}"#, "dependencies"),
+])
+func entriesThatAreNotAnObjectAreMalformed(json: String, key: String) {
+  #expect(throws: CatalogerError.malformed("package-lock.json: \(key) is not an object")) {
+    try run(json: json, files: ["package.json": "{}"])
+  }
+}
+
 @Test func registryContainsNPMCataloger() {
   #expect(CatalogerRegistry.all.contains { $0.ecosystem == .npm })
   #expect(
