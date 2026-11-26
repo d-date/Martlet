@@ -1,4 +1,6 @@
 import Foundation
+import MartletCatalogers
+import MartletModel
 import MartletSwiftPM
 
 let fixturesDirectory = URL(fileURLWithPath: #filePath)
@@ -62,4 +64,13 @@ func markResolved(_ package: URL, pins resolved: Data? = nil) throws {
   let build = package.appendingPathComponent(".build", isDirectory: true)
   try FileManager.default.createDirectory(at: build, withIntermediateDirectories: true)
   try JSONSerialization.data(withJSONObject: state).write(to: build.appendingPathComponent("workspace-state.json"))
+}
+
+extension SwiftPMIntegration {
+  /// An integration over `walk`, or over a walk of `root` with the default excludes.
+  init(runner: some ToolRunner, root: URL, walk: WalkResult? = nil) {
+    let fs = LocalFileSystem(root: root)
+    let walk = walk ?? (try? fs.walk(excluding: .defaults)) ?? WalkResult(files: [], unreadable: [])
+    self.init(runner: runner, root: root, walked: WalkedFileSystem(base: fs, walk: walk))
+  }
 }

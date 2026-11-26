@@ -25,27 +25,18 @@ public struct SwiftPMIntegration {
 
   private let runner: any ToolRunner
   private let root: URL
-  private let fs: LocalFileSystem
-  /// Files and uninspectable entries of the scan's walk.
-  private let listed: Set<RelativePath>
-  private let unreadable: Set<RelativePath>
+  private let walked: WalkedFileSystem
   private let toolchain = ToolchainCache()
 
   /// - Parameters:
   ///   - root: The scan root; package directories are relative to it.
-  ///   - fileSystem: The scan's file system over `root`. After a walk it maps paths to their raw
-  ///     on-disk names, which RelativePath does not preserve.
-  ///   - walk: The scan's walk of `root`. A `Package.resolved` is read only where it lists the file, so a
-  ///     symlinked or excluded one is missing here as it is to `--no-swift`. Defaults to walking `root`
-  ///     with the default excludes.
-  public init(runner: some ToolRunner, root: URL, fileSystem: LocalFileSystem? = nil, walk: WalkResult? = nil) {
+  ///   - walked: The scan's walk of `root`. A `Package.resolved` is read only where it lists the file, so
+  ///     a symlinked or excluded one is missing here as it is to `--no-swift`. Its base maps paths to
+  ///     their raw on-disk names, which RelativePath does not preserve.
+  public init(runner: some ToolRunner, root: URL, walked: WalkedFileSystem) {
     self.runner = runner
     self.root = Self.realPath(root)
-    let fs = fileSystem ?? LocalFileSystem(root: root)
-    self.fs = fs
-    let walk = walk ?? (try? fs.walk(excluding: .defaults)) ?? WalkResult(files: [], unreadable: [])
-    self.listed = Set(walk.files)
-    self.unreadable = Set(walk.unreadable)
+    self.walked = walked
   }
 
   /// SwiftPM reports real paths (e.g. `/private/var/...` for `/var/...` on macOS), so the scan root must be
@@ -123,8 +114,7 @@ public struct SwiftPMIntegration {
 
     // One that is missing or cannot be read is not compared; the native scan reports it.
     let resolvedPath = packageDirectory.appending("Package.resolved")
-    guard listed.contains(resolvedPath), let resolved = try? Data(contentsOf: url(resolvedPath)),
-      let file = try? JSONDecoder().decode(ResolvedFile.self, from: resolved)
+    guard let resolved = try? walked.read(resolvedPath), let file = try? JSONDecoder().decode(ResolvedFile.self, from: resolved)
     else { return nil }
     for pin in file.pins ?? file.object?.pins ?? [] {
       guard let identity = pin.identity ?? pin.repositoryURL.map(NativeSBOMReader.identity(fromURL:)) else { continue }
@@ -191,13 +181,13 @@ public struct SwiftPMIntegration {
     let cyclonedx = try Data(contentsOf: outputDirectory.appendingPathComponent(files[0]))
     let showDependencies = try await swiftPackage(packagePath, "show-dependencies", ["--format", "json"])
     let resolvedPath = packageDirectory.appending("Package.resolved")
-    let resolved = listed.contains(resolvedPath) ? try? Data(contentsOf: url(resolvedPath)) : nil
+    let resolved = try? walked.read(resolvedPath)
     let r = try NativeSBOMReader.read(
       cyclonedx: cyclonedx, showDependencies: showDependencies, resolved: resolved,
       packageDirectory: packageDirectory, scanRoot: root.path)
     // One that is there but cannot be read is reported like a malformed one; the reader marks the graph
     // incomplete when a package needed its revision.
-    guard resolved == nil, listed.contains(resolvedPath) || unreadable.contains(resolvedPath) else { return r }
+    guard resolved == nil, walked.exists(resolvedPath) else { return r }
     return r.adding(diagnostics: [
       Diagnostic(
         severity: .warning, source: resolvedPath, message: "Revisions unavailable: Package.resolved cannot be read")
@@ -229,7 +219,7 @@ public struct SwiftPMIntegration {
     let path = packageDirectory.appending("Package.resolved")
     var warning = Diagnostic(severity: .warning, source: path, message: message ?? reason)
     // Without Package.resolved the warning belongs to the manifest, the only file that exists.
-    guard listed.contains(path) || unreadable.contains(path) else {
+    guard walked.exists(path) else {
       warning = Diagnostic(
         severity: .warning, source: packageDirectory.appending("Package.swift"),
         message: warning.message)
@@ -240,10 +230,10 @@ public struct SwiftPMIntegration {
       SwiftPMResolvedCataloger().unknownResult(for: path, diagnostic: error).prepending(diagnostics: [warning])
     }
     // An entry the walk could not inspect may be a symlink, so it is not opened.
-    guard listed.contains(path) else { return unknown(.skipped(Diagnostic.cannotBeRead, source: path)) }
+    guard walked.status(path) == .file else { return unknown(.skipped(Diagnostic.cannotBeRead, source: path)) }
     do {
-      let file = InputFile(path: path, data: try Data(contentsOf: url(path)))
-      return try SwiftPMResolvedCataloger().catalog(file, in: fs).prepending(diagnostics: [warning])
+      let file = InputFile(path: path, data: try walked.read(path))
+      return try SwiftPMResolvedCataloger().catalog(file, in: walked).prepending(diagnostics: [warning])
     } catch {
       return unknown(.skipped(error, source: path))
     }
@@ -264,6 +254,6 @@ public struct SwiftPMIntegration {
 
   /// The raw on-disk URL of `path`, which may not be a real path; see `realPath`.
   private func url(_ path: RelativePath) -> URL {
-    (try? fs.url(path)) ?? root.appendingPathComponent(path.string)
+    (try? walked.base.url(path)) ?? root.appendingPathComponent(path.string)
   }
 }
