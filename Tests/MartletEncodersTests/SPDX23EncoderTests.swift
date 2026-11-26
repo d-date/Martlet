@@ -131,6 +131,16 @@ private func relationships(_ json: [String: Any]) -> [[String]] {
     #expect(package(named: "a3", in: json)?["SPDXID"] as? String == "SPDXRef-pkg-npm-a-1-e51b16ad")
   }
 
+  /// Raw IDs that equal both the 8- and the 16-digit suffixed forms still get unique IDs instead of aborting.
+  @Test func idsStayUniqueWhenBothSuffixLengthsCollide() throws {
+    let raws = ["pkg:npm/a@1", "pkg:npm/a-1", "pkg:npm/a-1-e51b16ad", "pkg:npm/a-1-e51b16addd6430f1"]
+    let doc = document(components: raws.enumerated().map { Component(id: ComponentID(rawValue: $1), name: "c\($0)") })
+    let json = try encode(doc)
+    let ids = try raws.indices.map { try #require(package(named: "c\($0)", in: json)?["SPDXID"] as? String) }
+    #expect(Set(ids.map { $0.lowercased() }).count == raws.count)
+    #expect(try SPDX23Encoder().encode(doc, meta) == SPDX23Encoder().encode(doc, meta))
+  }
+
   @Test func idsDifferingOnlyInCaseAreDisambiguated() throws {
     let json = try encode(
       document(components: [
