@@ -47,21 +47,21 @@ public struct Scanner {
   public func scan() async throws -> SBOMDocument {
     let fs = LocalFileSystem(root: options.root)
     let walk = try fs.walk(excluding: options.excludes)
-    let unreadable = Self.unreadableResults(
-      walk.unreadable, ecosystems: options.ecosystems, isDirectory: { isDirectory($0, in: fs) })
-    var results = unreadable.results
     let selectable = Self.selectable(options.ecosystems)
 
     let packages =
       options.useSwift && options.ecosystems.contains(.swiftpm)
       ? walk.files.filter { $0.string.split(separator: "/").last == "Package.swift" }.map(\.directory) : []
+    // The integration reads these itself when it falls back.
+    let handled = Set(packages.map { $0.appending(RelativePath("Package.resolved")) })
+
+    let unreadable = Self.unreadableResults(
+      walk.unreadable, ecosystems: options.ecosystems, handled: handled, isDirectory: { isDirectory($0, in: fs) })
+    var results = unreadable.results
     let integration = SwiftPMIntegration(runner: runner, root: options.root, fileSystem: fs)
     for package in packages {
       results.append(await integration.catalog(packageDirectory: package))
     }
-
-    // The integration reads these itself when it falls back.
-    let handled = Set(packages.map { $0.appending(RelativePath("Package.resolved")) })
 
     // Without the toolchain a package is read from its Package.resolved; one without it still counts as a project.
     if !options.useSwift && options.ecosystems.contains(.swiftpm) {
@@ -107,13 +107,15 @@ public struct Scanner {
 
   /// Sections for entries the walk could not read. What an unreadable directory holds is unknown for
   /// every ecosystem scanned; an unreadable entry named like an input file is that file's unknown
-  /// section and carries an error. Any other entry only gets a warning.
+  /// section and carries an error. Any other entry only gets a warning. `handled` files are reported by
+  /// the Swift path instead.
   static func unreadableResults(
-    _ unreadable: [RelativePath], ecosystems: Set<Ecosystem>, isDirectory: (RelativePath) -> Bool
+    _ unreadable: [RelativePath], ecosystems: Set<Ecosystem>, handled: Set<RelativePath>,
+    isDirectory: (RelativePath) -> Bool
   ) -> (results: [CatalogResult], diagnostics: [Diagnostic]) {
     var results: [CatalogResult] = []
     var diagnostics: [Diagnostic] = []
-    for path in unreadable {
+    for path in unreadable where !handled.contains(path) {
       let warning = Diagnostic(severity: .warning, source: path, message: "Skipped: cannot be read")
       if isDirectory(path) {
         diagnostics.append(warning)

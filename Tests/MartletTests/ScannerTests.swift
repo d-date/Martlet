@@ -173,12 +173,22 @@ private func scan(_ options: ScanOptions) async throws -> SBOMDocument {
   // On Linux a directory with read but no execute permission lists its entries, but they cannot be
   // inspected, so the walk reports the lockfile itself as unreadable rather than its directory.
   let (results, diagnostics) = Scanner.unreadableResults(
-    [RelativePath("web/package-lock.json"), RelativePath("web/README.md")], ecosystems: [.npm],
+    [RelativePath("web/package-lock.json"), RelativePath("web/README.md")], ecosystems: [.npm], handled: [],
     isDirectory: { _ in false })
   #expect(results.map(\.source) == [RelativePath("web/package-lock.json")])
   #expect(results.map(\.completeness) == [.unknown])
   #expect(results.flatMap(\.diagnostics).map(\.source) == [RelativePath("web/package-lock.json")])
   #expect(diagnostics.map(\.source) == [RelativePath("web/README.md")])
+}
+
+@Test func unreadableResolvedFileOfASwiftPackageIsLeftToTheSwiftPath() {
+  // Where a single entry's attributes cannot be read (for example a Windows ACL), Package.swift can be
+  // walked while Package.resolved is not; SwiftPMIntegration already reports that file for the package.
+  let (results, diagnostics) = Scanner.unreadableResults(
+    [RelativePath("App/Package.resolved"), RelativePath("Other/Package.resolved")], ecosystems: [.swiftpm],
+    handled: [RelativePath("App/Package.resolved")], isDirectory: { _ in false })
+  #expect(results.map(\.source) == [RelativePath("Other/Package.resolved")])
+  #expect(diagnostics.isEmpty)
 }
 
 #if !os(Windows)
