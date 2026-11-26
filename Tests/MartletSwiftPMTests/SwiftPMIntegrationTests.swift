@@ -282,19 +282,25 @@ func detectsSwiftVersion(text: String, expected: SwiftVersion) async {
   }
 
   // On timeout the processes the tool started are killed with it, not left running.
-  @Test func processRunnerKillsTheToolsProcessGroupOnTimeout() async throws {
+  @Test(arguments: [
+    "sleep 30 & echo $! > grandchild.pid; wait",
+    // The tool dies on SIGTERM but leaves a grandchild that ignores it.
+    "(trap '' TERM; exec sleep 30) & echo $! > grandchild.pid; wait",
+  ])
+  func processRunnerKillsTheToolsProcessGroupOnTimeout(script: String) async throws {
     let directory = FileManager.default.temporaryDirectory
       .appendingPathComponent("martlet-pgroup-\(UUID().uuidString)", isDirectory: true)
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: directory) }
     await #expect(throws: ToolRunnerError.timedOut(.milliseconds(500))) {
       try await ProcessToolRunner(timeout: .milliseconds(500))
-        .run("sh", ["-c", "sleep 30 & echo $! > grandchild.pid; wait"], cwd: directory)
+        .run("sh", ["-c", script], cwd: directory)
     }
     let text = try String(contentsOf: directory.appendingPathComponent("grandchild.pid"), encoding: .utf8)
     let grandchild = try #require(pid_t(text.trimmingCharacters(in: .whitespacesAndNewlines)))
     var alive = true
-    for _ in 0..<50 where alive {
+    // Well under the 5 s SIGKILL grace period for the tool itself.
+    for _ in 0..<20 where alive {
       alive = kill(grandchild, 0) == 0 && !isZombie(grandchild)
       if alive { try await Task.sleep(for: .milliseconds(100)) }
     }
