@@ -49,7 +49,7 @@ private func scanTestOnlyFixture(includeDev: Bool) async throws -> SBOMDocument 
   let root = try makeTemporaryDirectory()
   defer { try? FileManager.default.removeItem(at: root) }
   try write(Data("// swift-tools-version:6.0\n".utf8), to: "App/Package.swift", in: root)
-  try write(Data("{}".utf8), to: "App/.build/workspace-state.json", in: root)
+  try markResolved(root.appendingPathComponent("App"))
   let runner = FakeRunner { _, args in
     if args == ["--version"] {
       return ToolOutput(status: 0, stdout: Data("Swift version 6.4.2 (swift-6.4.2-RELEASE)\n".utf8), stderr: Data())

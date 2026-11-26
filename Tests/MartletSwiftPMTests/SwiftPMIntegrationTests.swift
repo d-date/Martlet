@@ -14,20 +14,13 @@ private let unresolvedWarning = "dependencies are not resolved locally; run `swi
 private let logPackage = ComponentID(rawValue: "pkg:swift/github.com/apple/swift-log@1.17.2")
 private let swift642 = "Swift version 6.4.2 (swift-6.4.2-RELEASE)\n"
 
-/// Creates `App/.build/workspace-state.json`, the marker that `App` has resolved its dependencies locally.
-private func markResolved(_ root: URL) throws {
-  let build = root.appendingPathComponent("App/.build", isDirectory: true)
-  try FileManager.default.createDirectory(at: build, withIntermediateDirectories: true)
-  try Data("{}".utf8).write(to: build.appendingPathComponent("workspace-state.json"))
-}
-
 /// A scan root holding `App/Package.resolved` (the v3 fixture), resolved locally unless told otherwise.
 private func rootWithResolved(resolvedLocally: Bool = true) throws -> URL {
   let root = try makeTemporaryDirectory()
   let app = root.appendingPathComponent("App", isDirectory: true)
   try FileManager.default.createDirectory(at: app, withIntermediateDirectories: true)
   try fixture("swiftpm/resolved-v3.json").write(to: app.appendingPathComponent("Package.resolved"))
-  if resolvedLocally { try markResolved(root) }
+  if resolvedLocally { try markResolved(app, pins: fixture("swiftpm/resolved-v3.json")) }
   return root
 }
 
@@ -128,7 +121,7 @@ func fallsBackWhenSwiftMissing(version: String) async throws {
 @Test func fallsBackToRootOnlyWithoutResolvedFile() async throws {
   let root = try makeTemporaryDirectory()
   defer { try? FileManager.default.removeItem(at: root) }
-  try markResolved(root)
+  try markResolved(root.appendingPathComponent("App"))
   let r = await SwiftPMIntegration(runner: FakeRunner { _, _ in throw ToolMissing() }, root: root)
     .catalog(packageDirectory: RelativePath("App"))
   guard case .incomplete = r.completeness else {
@@ -187,7 +180,7 @@ func fallsBackWhenSwiftMissing(version: String) async throws {
 @Test func nativeFailureWithoutResolvedFileYieldsIncompleteRootOnly() async throws {
   let root = try makeTemporaryDirectory()
   defer { try? FileManager.default.removeItem(at: root) }
-  try markResolved(root)
+  try markResolved(root.appendingPathComponent("App"))
   let stderr = (1...25).map { "line \($0)" }.joined(separator: "\n") + "\n"
   let runner = FakeRunner { _, args in
     if args == ["--version"] { return output(stdout: swift642) }
@@ -226,7 +219,7 @@ func fallsBackWhenSwiftMissing(version: String) async throws {
 @Test func toolTimeoutYieldsRootOnly() async throws {
   let root = try makeTemporaryDirectory()
   defer { try? FileManager.default.removeItem(at: root) }
-  try markResolved(root)
+  try markResolved(root.appendingPathComponent("App"))
   let runner = FakeRunner { _, args in
     if args == ["--version"] { return output(stdout: swift642) }
     throw ToolRunnerError.timedOut(.seconds(300))
@@ -431,7 +424,7 @@ func detectsSwiftVersion(text: String, expected: SwiftVersion) async {
       try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: resolved.path)
       try? FileManager.default.removeItem(at: root)
     }
-    try markResolved(root)
+    try markResolved(root.appendingPathComponent("App"), pins: fixture("swiftpm/branch-pin/Package.resolved"))
     try fixture("swiftpm/branch-pin/Package.resolved").write(to: resolved)
     try prepare(resolved)
     let native = try fixture("swiftpm/native-sample.cdx.json")
@@ -483,3 +476,154 @@ func detectsSwiftVersion(text: String, expected: SwiftVersion) async {
     #expect(!r.diagnostics.contains { $0.severity == .warning })
   }
 #endif
+
+// MARK: - Checkouts must match Package.resolved before the toolchain runs
+
+private let staleCheckoutsWarning =
+  "checkouts are missing or do not match Package.resolved; run `swift package resolve` for a complete graph"
+private let unreadableStateWarning =
+  "cannot read .build/workspace-state.json; run `swift package resolve` for a complete graph"
+private let parserRevision = "6a52f3251125d74daf04fcbd5e6f08a75d074382"
+private let logRevision = "c7413d967b97aae67c46452bf7645bdb7b200e8e"
+
+/// A `dependencies` entry of workspace-state.json version 7.
+private func checkout(_ identity: String, revision: String, subpath: String? = nil) -> String {
+  """
+  {"basedOn": null, "packageRef": {"identity": "\(identity)", "kind": "remoteSourceControl",
+   "location": "https://github.com/apple/\(identity)", "name": "\(identity)"},
+   "state": {"checkoutState": {"revision": "\(revision)", "version": "1.0.0"}, "name": "sourceControlCheckout"},
+   "subpath": "\(subpath ?? identity)"}
+  """
+}
+
+private func workspaceState(_ dependencies: [String], version: Int = 7) -> String {
+  #"{"object": {"artifacts": [], "dependencies": ["# + dependencies.joined(separator: ",")
+    + #"], "prebuilts": []}, "version": \#(version)}"#
+}
+
+/// A scan root whose `App` holds `resolved` (default: the v3 fixture), `state` as its workspace state, and
+/// the checkout directories named in `checkouts`.
+private func rootWithWorkspace(
+  state: String, checkouts: [String], resolved: Data? = nil, extraDirectories: [String] = []
+) throws -> URL {
+  let root = try makeTemporaryDirectory()
+  let app = root.appendingPathComponent("App", isDirectory: true)
+  for directory in checkouts.map({ ".build/checkouts/\($0)" }) + extraDirectories + [".build"] {
+    try FileManager.default.createDirectory(
+      at: app.appendingPathComponent(directory, isDirectory: true), withIntermediateDirectories: true)
+  }
+  try (resolved ?? fixture("swiftpm/resolved-v3.json")).write(to: app.appendingPathComponent("Package.resolved"))
+  try Data(state.utf8).write(to: app.appendingPathComponent(".build/workspace-state.json"))
+  return root
+}
+
+/// Catalogs `App`, recording every tool call; the toolchain is 6.4.2 and every `swift package` call fails.
+private func catalogLogged(_ root: URL) async -> (CatalogResult, [[String]]) {
+  let calls = CallLog()
+  let runner = FakeRunner { _, args in
+    calls.append(args)
+    return args == ["--version"] ? output(stdout: swift642) : output(1, stderr: "stop\n")
+  }
+  let walk = WalkResult(files: [RelativePath("App/Package.resolved")], unreadable: [])
+  let r = await SwiftPMIntegration(runner: runner, root: root, walk: walk).catalog(packageDirectory: RelativePath("App"))
+  return (r, calls.all)
+}
+
+/// `--disable-automatic-resolution` stops re-resolution, but SwiftPM still clones or checks out what
+/// Package.resolved pins and the checkouts lack. Such a package is read from Package.resolved instead.
+@Test(arguments: [
+  // swift-log is pinned but not checked out.
+  ([checkout("swift-argument-parser", revision: parserRevision)], ["swift-argument-parser"], staleCheckoutsWarning),
+  // swift-log is checked out at another revision.
+  ([checkout("swift-argument-parser", revision: parserRevision), checkout("swift-log", revision: "0000000")],
+   ["swift-argument-parser", "swift-log"], staleCheckoutsWarning),
+  // The state lists swift-log, but its checkout directory is gone.
+  ([checkout("swift-argument-parser", revision: parserRevision), checkout("swift-log", revision: logRevision)],
+   ["swift-argument-parser"], staleCheckoutsWarning),
+])
+func checkoutsThatDoNotMatchPackageResolvedRunNoTools(
+  dependencies: [String], checkouts: [String], warning: String
+) async throws {
+  let root = try rootWithWorkspace(state: workspaceState(dependencies), checkouts: checkouts)
+  defer { try? FileManager.default.removeItem(at: root) }
+  let (r, calls) = await catalogLogged(root)
+  #expect(calls.isEmpty)
+  #expect(r.source == RelativePath("App/Package.resolved"))
+  #expect(r.components.contains { $0.id == logPackage })
+  #expect(r.completeness != .complete && r.completeness != .unknown)
+  #expect(r.diagnostics.contains { $0.severity == .warning && $0.message == warning })
+}
+
+/// A state Martlet cannot read could hide a missing checkout, so it is treated like one.
+@Test(arguments: [
+  "{ not json",
+  "{}",
+  // Another version may have another shape.
+  workspaceState([], version: 8),
+  #"{"object": {"dependencies": [{"packageRef": {"identity": "swift-log"}, "state": {"name": "custom"}, "subpath": "x"}]}, "version": 7}"#,
+  #"{"object": {"dependencies": [{"packageRef": {}, "state": {"name": "fileSystem"}}]}, "version": 7}"#,
+])
+func unreadableWorkspaceStateRunsNoTools(state: String) async throws {
+  let root = try rootWithWorkspace(state: state, checkouts: ["swift-argument-parser", "swift-log"])
+  defer { try? FileManager.default.removeItem(at: root) }
+  let (r, calls) = await catalogLogged(root)
+  #expect(calls.isEmpty)
+  #expect(r.source == RelativePath("App/Package.resolved"))
+  #expect(r.completeness != .complete && r.completeness != .unknown)
+  #expect(r.diagnostics.contains { $0.severity == .warning && $0.message == unreadableStateWarning })
+}
+
+/// Checkouts that match every pin, local packages, edited packages and downloaded registry releases
+/// need no network, so the toolchain runs.
+@Test func matchingCheckoutsRunTheToolchain() async throws {
+  let registryPin = #"""
+    {"pins": [
+      {"identity": "swift-log", "kind": "remoteSourceControl", "location": "https://github.com/apple/swift-log",
+       "state": {"branch": "main", "revision": "\#(logRevision)"}},
+      {"identity": "mona.linkedlist", "kind": "registry", "location": "", "state": {"version": "1.1.0"}}],
+     "version": 2}
+    """#
+  let state = workspaceState([
+    // Checked out into a subpath that differs from the identity.
+    checkout("swift-log", revision: logRevision, subpath: "swift-log-2"),
+    #"{"basedOn": null, "packageRef": {"identity": "mona.linkedlist", "kind": "registry", "location": "mona.LinkedList", "name": "LinkedList"}, "state": {"name": "registryDownload", "version": "1.1.0"}, "subpath": "mona/linkedlist/1.1.0"}"#,
+    #"{"basedOn": null, "packageRef": {"identity": "lib", "kind": "fileSystem", "location": "/elsewhere/Lib", "name": "Lib"}, "state": {"name": "fileSystem", "path": "/elsewhere/Lib"}, "subpath": "lib"}"#,
+    #"{"basedOn": {"basedOn": null, "packageRef": {"identity": "swift-argument-parser", "kind": "remoteSourceControl", "location": "https://github.com/apple/swift-argument-parser", "name": "swift-argument-parser"}, "state": {"checkoutState": {"revision": "\#(parserRevision)", "version": "1.8.2"}, "name": "sourceControlCheckout"}, "subpath": "swift-argument-parser"}, "packageRef": {"identity": "swift-argument-parser", "kind": "remoteSourceControl", "location": "https://github.com/apple/swift-argument-parser", "name": "swift-argument-parser"}, "state": {"name": "edited", "path": null}, "subpath": "swift-argument-parser"}"#,
+  ])
+  let root = try rootWithWorkspace(
+    state: state, checkouts: ["swift-log-2"], resolved: Data(registryPin.utf8),
+    extraDirectories: [".build/registry/downloads/mona/linkedlist/1.1.0"])
+  defer { try? FileManager.default.removeItem(at: root) }
+  let (r, calls) = await catalogLogged(root)
+  #expect(calls.contains { $0.contains("generate-sbom") }, "\(r.diagnostics)")
+}
+
+/// A registry release that is not downloaded, or downloaded at another version, would be fetched.
+@Test(arguments: [("1.1.0", false), ("1.0.0", true)])
+func registryDownloadThatDoesNotMatchRunsNoTools(stateVersion: String, downloaded: Bool) async throws {
+  let resolved = #"{"pins": [{"identity": "mona.linkedlist", "kind": "registry", "location": "", "state": {"version": "1.1.0"}}], "version": 2}"#
+  let state = workspaceState([
+    #"{"basedOn": null, "packageRef": {"identity": "mona.linkedlist", "kind": "registry", "location": "mona.LinkedList", "name": "LinkedList"}, "state": {"name": "registryDownload", "version": "\#(stateVersion)"}, "subpath": "mona/linkedlist/\#(stateVersion)"}"#
+  ])
+  let root = try rootWithWorkspace(
+    state: state, checkouts: [], resolved: Data(resolved.utf8),
+    extraDirectories: downloaded ? [".build/registry/downloads/mona/linkedlist/\(stateVersion)"] : [])
+  defer { try? FileManager.default.removeItem(at: root) }
+  let (r, calls) = await catalogLogged(root)
+  #expect(calls.isEmpty)
+  #expect(r.diagnostics.contains { $0.severity == .warning && $0.message == staleCheckoutsWarning })
+}
+
+/// A v1 Package.resolved has no identities; they come from the repository URL as SwiftPM derives them.
+@Test(arguments: [(true, false), (false, true)])
+func v1PinsAreMatchedByTheirURLIdentity(matching: Bool, expectFallback: Bool) async throws {
+  let resolved = #"""
+    {"object": {"pins": [{"package": "ArgumentParser", "repositoryURL": "https://github.com/apple/swift-argument-parser.git",
+      "state": {"branch": null, "revision": "\#(parserRevision)", "version": "1.8.2"}}]}, "version": 1}
+    """#
+  let state = workspaceState([checkout("swift-argument-parser", revision: matching ? parserRevision : "0000000")])
+  let root = try rootWithWorkspace(state: state, checkouts: ["swift-argument-parser"], resolved: Data(resolved.utf8))
+  defer { try? FileManager.default.removeItem(at: root) }
+  let (_, calls) = await catalogLogged(root)
+  #expect(calls.isEmpty == expectFallback)
+}

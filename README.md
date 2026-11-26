@@ -132,7 +132,7 @@ For npm, Martlet reads the declared license and the integrity hash from the lock
 
 ### SwiftPM needs resolved dependencies
 
-By default Martlet runs `swift package generate-sbom`. That command needs the dependencies on disk, so run `swift package resolve` first. Without it, Martlet warns and falls back to `Package.resolved`, and marks the Swift part incomplete. If `swift` is missing or older than 6.4, the same fallback applies. `--no-swift` forces it.
+By default Martlet runs `swift package generate-sbom`. That command needs the dependencies on disk at the revisions `Package.resolved` pins, so run `swift package resolve` first. If `.build` is missing, or its checkouts are missing or do not match `Package.resolved`, Martlet warns and falls back to `Package.resolved`, and marks the Swift part incomplete. If `swift` is missing or older than 6.4, the same fallback applies. `--no-swift` forces it.
 
 ### Scanning untrusted repositories
 
@@ -140,7 +140,9 @@ By default Martlet runs `swift package generate-sbom`. That command needs the de
 
 ### No network by default
 
-Martlet makes no network requests. It reads local files and, for Swift, runs the local `swift` tool. It does not look up licenses or hashes online.
+Martlet makes no network requests of its own, and does not look up licenses or hashes online. For Swift it runs the local `swift` tool with `--disable-automatic-resolution`, so SwiftPM does not re-resolve. Martlet runs it only for a package whose `.build/workspace-state.json` it can read and whose checkouts match its `Package.resolved`: every pin checked out under `.build` at its pinned revision, or downloaded at its pinned registry version. Otherwise it reads `Package.resolved` instead and warns.
+
+Two gaps remain. SwiftPM can still download binary targets or prebuilt artifacts that `.build` lacks, and Martlet does not compare a `Package.resolved` that the scan skips or cannot read. `--no-swift` rules out network access entirely.
 
 ### purl notes
 
