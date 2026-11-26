@@ -22,12 +22,19 @@ import Testing
     ("http://git.example.com:80/team/repo", nil, "pkg:swift/git.example.com/team/repo"),
     ("git://git.example.com:9418/team/repo", nil, "pkg:swift/git.example.com/team/repo"),
     ("https://git.example.com:/team/repo", nil, "pkg:swift/git.example.com/team/repo"),
+    // A URI path is percent-decoded once, so the purl encodes each character once.
+    ("https://git.example.com/my%20team/my%20repo.git", nil, "pkg:swift/git.example.com/my%20team/my%20repo"),
+    ("https://git.example.com/team/repo%2Egit", nil, "pkg:swift/git.example.com/team/repo"),
+    // An scp-style path is not a URI; its '%' is literal.
+    ("git@git.example.com:team/my%20repo.git", nil, "pkg:swift/git.example.com/team/my%2520repo"),
   ] as [(String, String?, String)])
   func swiftFromGitURL(url: String, version: String?, expected: String) {
     #expect(PackageURL.swift(gitURL: url, version: version)?.description == expected)
   }
 
-  @Test(arguments: ["", "not a url", "https://github.com/onlyowner", "https://github.com", "file:///tmp/repo", "/tmp/a/b", "C:\\a\\b", "https://h/a/../b", "https://h:port/a/b", "https://h:99999999999999999999/a/b"])
+  @Test(arguments: ["", "not a url", "https://github.com/onlyowner", "https://github.com", "file:///tmp/repo", "/tmp/a/b", "C:\\a\\b", "https://h/a/../b", "https://h:port/a/b", "https://h:99999999999999999999/a/b",
+    // Decoding must not add a segment, hide '..', or accept a broken escape.
+    "https://h/a/b%2Fc", "https://h/a/%2E%2E/b", "https://h/a/b%zz"])
   func swiftFromGitURLRejects(url: String) {
     #expect(PackageURL.swift(gitURL: url, version: nil) == nil)
   }
