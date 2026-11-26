@@ -66,6 +66,13 @@ private func scan(_ options: ScanOptions) async throws -> SBOMDocument {
   #expect(doc.inventory.components[.local(RelativePath("."))]?.name == "Acme")
 }
 
+@Test func filesystemRootWithoutNameIsNamedSBOM() {
+  // `martlet scan /` must not name the top-level component `/`; ScanCommand names the file `sbom` too.
+  #expect(ScanOptions(root: URL(fileURLWithPath: "/")).rootName == "sbom")
+  #expect(ScanOptions(root: mono).rootName == "mono")
+  #expect(ScanOptions(root: URL(fileURLWithPath: "/"), name: "Acme").rootName == "Acme")
+}
+
 @Test func rootLevelProjectIsTopLevel() async throws {
   let root = try makeTemporaryDirectory()
   defer { try? FileManager.default.removeItem(at: root) }

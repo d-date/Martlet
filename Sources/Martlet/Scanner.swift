@@ -24,6 +24,14 @@ public struct ScanOptions: Sendable {
     self.includeDev = includeDev
     self.name = name
   }
+
+  /// The top-level component's name: `name`, else the root directory's name, else `sbom` for a filesystem root.
+  public var rootName: String { name ?? Self.directoryName(root) }
+
+  static func directoryName(_ url: URL) -> String {
+    let last = url.standardizedFileURL.lastPathComponent
+    return last.isEmpty || last == "/" ? "sbom" : last
+  }
 }
 
 /// Walks a repository, catalogs every input it finds and assembles one document.
@@ -86,7 +94,7 @@ public struct Scanner {
     }
 
     let assembled = DocumentAssembler.assemble(
-      results: results, rootName: options.name ?? options.root.standardizedFileURL.lastPathComponent,
+      results: results, rootName: options.rootName,
       includeDev: options.includeDev)
     return SBOMDocument(
       root: assembled.root, inventory: assembled.inventory, diagnostics: unreadable.diagnostics + assembled.diagnostics)
@@ -140,7 +148,7 @@ public struct Scanner {
   private func unresolvedPackage(_ directory: RelativePath) -> CatalogResult {
     let manifest = directory.appending(RelativePath("Package.swift"))
     let id = ComponentID.local(directory)
-    let name = directory.string == "." ? options.root.standardizedFileURL.lastPathComponent
+    let name = directory.string == "." ? ScanOptions.directoryName(options.root)
       : String(directory.string.split(separator: "/").last!)
     return CatalogResult(
       ecosystem: .swiftpm, source: manifest, roots: [id],
