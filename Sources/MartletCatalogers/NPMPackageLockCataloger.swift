@@ -105,11 +105,16 @@ private struct Entry: Decodable {
   var optionalDependencies: [String: String] = [:]
   var peerDependencies: [String: String] = [:]
   var devDependencies: [String: String] = [:]
+  /// Workspace globs, relative to the lock file's directory; only the root entry has them.
+  var workspaces: [String] = []
 
   private enum Keys: String, CodingKey {
     case name, version, resolved, integrity, link, dev, optional, license
-    case dependencies, optionalDependencies, peerDependencies, devDependencies
+    case dependencies, optionalDependencies, peerDependencies, devDependencies, workspaces
   }
+
+  /// The `{"packages": [...]}` form of `workspaces`.
+  private struct WorkspaceObject: Decodable { var packages: [String]? }
 
   init() {}
 
@@ -131,6 +136,7 @@ private struct Entry: Decodable {
     optionalDependencies = get(.optionalDependencies, [String: String].self) ?? [:]
     peerDependencies = get(.peerDependencies, [String: String].self) ?? [:]
     devDependencies = get(.devDependencies, [String: String].self) ?? [:]
+    workspaces = get(.workspaces, [String].self) ?? get(.workspaces, WorkspaceObject.self)?.packages ?? []
   }
 }
 
@@ -203,6 +209,7 @@ private struct Graph {
   private var keyToID: [String: ComponentID] = [:]
   private var edges: [ComponentID: Set<ComponentID>] = [:]
   private var unresolved: Set<String> = []
+  private var outsideScanRoot: [String] = []
 
   init(
     entries: [String: Entry], isLegacy: Bool, legacyRoot: Entry?, source: RelativePath,
@@ -234,8 +241,9 @@ private struct Graph {
       warn("No root package entry ('') in the lock file")
       incompleteReasons.append("no root package entry")
     }
-    // Workspace members (entries outside node_modules) are project code: their dependencies are roots too.
-    for key in keys where key != "" && entries[key]?.link != true && Self.isProject(key) {
+    // Declared workspace members are project code: their dependencies are roots too. Other entries
+    // outside node_modules are `file:` link targets, ordinary local packages.
+    for key in keys where key != "" && entries[key]?.link != true && isMember(key) {
       // A member with a component reports its unresolved dependencies with its edges below.
       addRoots(
         of: entries[key]!, from: key, owner: "'\(key)'", reportMissing: keyToID[key] == nil, into: &roots)
@@ -266,6 +274,9 @@ private struct Graph {
       roots = Set(unreferenced.isEmpty ? topIDs : unreferenced)
     }
 
+    if !outsideScanRoot.isEmpty {
+      incompleteReasons.append("outside the scan root: " + outsideScanRoot.joined(separator: ", "))
+    }
     if !unresolved.isEmpty {
       incompleteReasons.append("unresolved: " + unresolved.sorted().joined(separator: ", "))
     }
@@ -290,15 +301,41 @@ private struct Graph {
     }
   }
 
-  /// The project itself or a workspace member: anything installed outside `node_modules`.
+  /// Installed outside `node_modules`: the project, a workspace member or a `file:` link target.
   private static func isProject(_ key: String) -> Bool { !key.contains("node_modules/") }
+
+  /// A workspace member: a key outside `node_modules` matching the root's `workspaces` globs.
+  private func isMember(_ key: String) -> Bool {
+    guard Self.isProject(key) else { return false }
+    let segments = RelativePath(key).string.split(separator: "/").map(String.init)
+    let patterns = (isLegacy ? legacyRoot : entries[""])?.workspaces ?? []
+    return patterns.contains { Glob.matches(pattern: RelativePath($0).string.split(separator: "/").map(String.init), segments: segments) }
+  }
 
   // MARK: Components
 
   private mutating func addComponent(key: String, entry: Entry) {
-    guard let version = entry.version, !version.isEmpty else {
+    let location = source.directory.appending(RelativePath(key))
+    // A `../` ID would depend on where the scan root is checked out, as in NativeSBOMReader.
+    if Self.isProject(key), location.string == ".." || location.string.hasPrefix("../") {
+      outsideScanRoot.append(key)
+      return warn("Skipped '\(key)': local path is outside the scan root")
+    }
+    let version: String
+    if let v = entry.version, !v.isEmpty {
+      version = v
+    } else if isMember(key) {
       // A workspace member without a version is project-side and has no component.
-      if Self.isProject(key) { return }
+      return
+    } else if Self.isProject(key) {
+      // A `file:` link target without a version is still a local package.
+      let name = entry.name ?? location.string.split(separator: "/").last.map(String.init) ?? key
+      keyToID[key] = .local(location)
+      components[.local(location)] = Component(
+        id: .local(location), name: name, scope: entry.dev ? .optional : .required,
+        license: entry.license.map { LicenseInfo(declared: $0) }, foundIn: [source])
+      return
+    } else {
       return warn("Skipped '\(key)': no version")
     }
     var name = entry.name ?? Self.name(fromKey: key)
@@ -479,7 +516,7 @@ private struct Graph {
     if let resolved = lookup(name, from: key) {
       if let id = keyToID[resolved] { return id }
       // A link to a version-less workspace member points at the project itself.
-      if Self.isProject(resolved) && entries[resolved]?.version == nil { return nil }
+      if isMember(resolved) && entries[resolved]?.version == nil { return nil }
     }
     if required {
       unresolved.insert(name)

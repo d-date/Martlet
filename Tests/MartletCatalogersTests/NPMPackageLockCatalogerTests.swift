@@ -220,6 +220,46 @@ private func version(of name: String, in r: CatalogResult) -> String? {
   #expect(r.diagnostics.count == 1)
 }
 
+/// A `file:` link target that is not a declared workspace member is an ordinary local package.
+@Test func fileLinkTargetIsALocalPackageNotProjectCode() throws {
+  let r = try run(
+    json: """
+      {"lockfileVersion": 3, "packages": {
+        "": {"workspaces": ["pkgs/*"], "dependencies": {"shared": "file:../shared"}},
+        "node_modules/shared": {"resolved": "../shared", "link": true},
+        "../shared": {"name": "shared", "dependencies": {"a": "1.0.0"}},
+        "node_modules/a": {"version": "1.0.0"}
+      }}
+      """,
+    path: "web/package-lock.json")
+  let shared = ComponentID.local(RelativePath("shared"))
+  let c = try component(r, shared)
+  #expect(c.purl == nil && c.name == "shared" && c.version == nil)
+  #expect(r.roots == [shared])
+  #expect(edges(r, from: shared) == [id("a", "1.0.0")])
+  #expect(r.completeness == .complete)
+}
+
+@Test func linkTargetOutsideTheScanRootIsSkipped() throws {
+  let r = try run(
+    json: """
+      {"lockfileVersion": 3, "packages": {
+        "": {"dependencies": {"shared": "file:../../shared"}},
+        "node_modules/shared": {"resolved": "../../shared", "link": true},
+        "../../shared": {"name": "shared", "version": "1.0.0", "dependencies": {"a": "1.0.0"}},
+        "node_modules/a": {"version": "1.0.0"}
+      }}
+      """,
+    path: "web/package-lock.json")
+  #expect(!r.components.contains { $0.id.rawValue.hasPrefix("file:..") })
+  #expect(!r.roots.contains(id("a", "1.0.0")))
+  #expect(r.diagnostics.contains { $0.message.contains("'../../shared'") && $0.message.contains("outside the scan root") })
+  guard case .incomplete = r.completeness else {
+    Issue.record("expected incomplete, got \(r.completeness)")
+    return
+  }
+}
+
 @Test func resolvesWorkspaceLinks() throws {
   let r = try run(try fixture("npm/lock-v3-workspaces.json"))
   // Workspace members are identified by location, not a registry purl.
