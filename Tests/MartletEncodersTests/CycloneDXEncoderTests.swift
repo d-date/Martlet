@@ -94,6 +94,25 @@ private func component(_ id: ComponentID, in json: [String: Any]) -> [String: An
     #expect(root["scope"] == nil)
   }
 
+  @Test func localProductsAndPathDependenciesKeepTheirScope() throws {
+    // Only projects are first-party; their products and local path dependencies are dependencies,
+    // and a missing scope would read as required.
+    let tests = app.product("AppTests")
+    let main = app.product("App")
+    let pathDep = ComponentID.local(RelativePath("vendor/Lib"))
+    let doc = document(components: [
+      Component(id: tests, name: "AppTests", scope: .optional, parent: app),
+      Component(id: main, name: "App", kind: .application, parent: app),
+      Component(id: pathDep, name: "Lib", scope: .optional),
+    ])
+    let json = try encode(doc)
+    let nested = try #require(component(app, in: json)?["components"] as? [[String: Any]])
+    #expect(nested.first { $0["bom-ref"] as? String == tests.rawValue }?["scope"] as? String == "optional")
+    #expect(nested.first { $0["bom-ref"] as? String == main.rawValue }?["scope"] as? String == "required")
+    #expect(component(pathDep, in: json)?["scope"] as? String == "optional")
+    #expect(component(app, in: json)?["scope"] == nil)
+  }
+
   @Test func vcsBecomesExternalReferenceAndRevisionProperty() throws {
     let id = ComponentID.purl(PackageURL.swift(gitURL: "https://github.com/a/b.git", version: "1.0.0")!)
     let doc = document(components: [
