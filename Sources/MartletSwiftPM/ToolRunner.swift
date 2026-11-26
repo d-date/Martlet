@@ -78,6 +78,7 @@ public struct ProcessToolRunner: ToolRunner {
     switch termination {
     case .timedOut: throw ToolRunnerError.timedOut(timeout)
     case .signaled(let signal): throw ToolRunnerError.signaled(signal)
+    case .waitFailed(let code): throw NSError(domain: NSPOSIXErrorDomain, code: Int(code))
     case .exited(let status):
       return ToolOutput(
         status: status,
@@ -160,12 +161,20 @@ public struct ProcessToolRunner: ToolRunner {
           // Notice the exit without reaping: until `markLeaderExited` runs, the pid (and so the
           // process group id) cannot be reused, which keeps the kills below on the right group.
           var info = siginfo_t()
-          while waitid(P_PID, id_t(pid), &info, WEXITED | WNOWAIT) == -1 && errno == EINTR {}
+          // Fails with ECHILD when Martlet's host ignores SIGCHLD (children are then reaped by the
+          // kernel); the exit status is lost, so the run must not pass for a successful one.
+          guard Self.retryingEINTR({ waitid(P_PID, id_t(pid), &info, WEXITED | WNOWAIT) }) else {
+            outcome.finish(.waitFailed(errno))
+            return
+          }
           // After a timeout, whatever the tool started is killed while the unreaped tool still
           // reserves the group id; a grandchild that ignored SIGTERM would otherwise survive.
           if outcome.markLeaderExited() { kill(-pid, SIGKILL) }
           var status: Int32 = 0
-          while waitpid(pid, &status, 0) == -1 && errno == EINTR {}
+          guard Self.retryingEINTR({ waitpid(pid, &status, 0) }) else {
+            outcome.finish(.waitFailed(errno))
+            return
+          }
           // Decoded by hand: the W* macros are not imported into Swift.
           let signal = status & 0x7f
           outcome.finish(signal == 0 ? .exited((status >> 8) & 0xff) : .signaled(signal))
@@ -178,6 +187,16 @@ public struct ProcessToolRunner: ToolRunner {
             outcome.ifLeaderRunning { _ = kill(-pid, SIGKILL) }
           }
         }
+      }
+    }
+  #endif
+
+  #if !os(Windows)
+    /// Repeats a wait call interrupted by a signal; returns whether it finally succeeded.
+    private static func retryingEINTR(_ call: () -> Int32) -> Bool {
+      while true {
+        if call() != -1 { return true }
+        if errno != EINTR { return false }
       }
     }
   #endif
@@ -215,6 +234,8 @@ private enum Termination: Sendable {
   case exited(Int32)
   case signaled(Int32)
   case timedOut
+  /// The exit status could not be collected (errno from the wait call).
+  case waitFailed(Int32)
 }
 
 /// The tool's exit and the deadline race. A deadline that passes first turns the outcome into a
