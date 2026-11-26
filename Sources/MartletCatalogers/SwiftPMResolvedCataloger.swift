@@ -162,7 +162,7 @@ extension SwiftPMResolvedCataloger {
     switch kind {
     case .remote:
       guard let purl = PackageURL.swift(gitURL: pin.location, version: version) else {
-        return .failure(Skip(reason: "cannot derive a package URL from '\(pin.location)'"))
+        return .failure(Skip(reason: "cannot derive a package URL from '\(removingUserinfo(pin.location))'"))
       }
       return .success(
         Component(
@@ -185,7 +185,7 @@ extension SwiftPMResolvedCataloger {
         pin.location.hasPrefix("/") || pin.location.hasPrefix("\\") || pin.location.hasPrefix("file://")
         || isDriveLetterPath(pin.location)
       guard !isAbsolute else {
-        return .failure(Skip(reason: "local package at an absolute path '\(pin.location)'"))
+        return .failure(Skip(reason: "local package at an absolute path '\(removingUserinfo(pin.location))'"))
       }
       // Locations are relative to the package directory; component IDs are relative to the scan root.
       let local = projectDirectory(of: path).appending(RelativePath(pin.location))

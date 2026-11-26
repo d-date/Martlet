@@ -164,6 +164,20 @@ private let incomplete = Completeness.incomplete(reason: "Package.resolved has n
   #expect(r.diagnostics.count == 1)
 }
 
+@Test func skippedPinDiagnosticsOmitURLCredentials() throws {
+  let r = try run(
+    json: """
+      {"pins":[
+      {"identity":"a","kind":"remoteSourceControl","location":"https://user:secret@nowhere","state":{"version":"1.0.0"}},
+      {"identity":"b","kind":"localSourceControl","location":"file://user:secret@host/abs/b","state":{"version":"1.0.0"}}
+      ],"version":2}
+      """)
+  #expect(r.diagnostics.count == 2)
+  #expect(!r.diagnostics.contains { $0.message.contains("secret") })
+  #expect(r.diagnostics.contains { $0.message.contains("'https://nowhere'") })
+  #expect(r.diagnostics.contains { $0.message.contains("'file://host/abs/b'") })
+}
+
 @Test func registryIsEnrolled() {
   #expect(CatalogerRegistry.all.contains { $0 is SwiftPMResolvedCataloger })
 }

@@ -76,7 +76,7 @@ public enum NativeSBOMReader {
       } else if let purl = registryURL(identity: identity, url: node.url, version: version) {
         component = Component(id: .purl(purl), purl: purl, name: node.name, version: version, foundIn: [manifest])
       } else {
-        diagnostics.append(Diagnostic(severity: .warning, source: manifest, message: "Skipped package '\(identity)': cannot derive a package URL from '\(node.url)'"))
+        diagnostics.append(Diagnostic(severity: .warning, source: manifest, message: "Skipped package '\(identity)': cannot derive a package URL from '\(removingUserinfo(node.url))'"))
         incomplete = true
         continue
       }

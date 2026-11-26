@@ -18,20 +18,14 @@ func describe(_ completeness: Completeness) -> String {
 }
 
 /// A VCS remote as it may be published. scp-style `[user@]host:path` becomes `ssh://[user@]host/path`
-/// (the same remote, as a URL). Userinfo can carry credentials (`https://user:token@host/...`), so it is
-/// dropped, except `git@` on an ssh remote, which is the conventional account name and no secret.
+/// (the same remote, as a URL), and userinfo is dropped as `removingUserinfo` drops it.
 func publishableVCSURL(_ url: String) -> String {
   var url = url
   if !url.contains("://"), let colon = url.firstIndex(of: ":"), !url[..<colon].contains("/"), !url[..<colon].isEmpty {
     let path = url[url.index(after: colon)...].drop { $0 == "/" }
     url = "ssh://\(url[..<colon])/\(path)"
   }
-  guard let schemeEnd = url.range(of: "://") else { return url }
-  let authorityEnd = url[schemeEnd.upperBound...].firstIndex(of: "/") ?? url.endIndex
-  guard let at = url[schemeEnd.upperBound..<authorityEnd].lastIndex(of: "@") else { return url }
-  let scheme = url[..<schemeEnd.lowerBound].lowercased()
-  if scheme == "ssh", url[schemeEnd.upperBound..<at] == "git" { return url }
-  return String(url[..<schemeEnd.upperBound] + url[url.index(after: at)...])
+  return removingUserinfo(url)
 }
 
 // MARK: - SPDX expression check

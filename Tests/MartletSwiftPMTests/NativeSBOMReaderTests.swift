@@ -164,3 +164,14 @@ func pathDependenciesAreLocalToScanRoot(scanRoot: String, separator: String) thr
   #expect(r.diagnostics.contains { $0.message.contains("ghost:Thing") })
   #expect(r.edges[root.product("App")]?.count == 2)
 }
+
+@Test func skippedPackageDiagnosticOmitsURLCredentials() throws {
+  let showDeps = String(decoding: try fixture("swiftpm/show-deps-sample.json"), as: UTF8.self)
+    .replacingOccurrences(of: "https://github.com/apple/swift-log", with: "https://user:secret@nowhere")
+  let r = try NativeSBOMReader.read(
+    cyclonedx: fixture("swiftpm/native-sample.cdx.json"), showDependencies: Data(showDeps.utf8),
+    resolved: nil, packageDirectory: RelativePath("."), scanRoot: "/FIXTURE")
+  let message = try #require(r.diagnostics.first { $0.message.contains("cannot derive") }?.message)
+  #expect(message.contains("'https://nowhere'"))
+  #expect(!message.contains("secret"))
+}

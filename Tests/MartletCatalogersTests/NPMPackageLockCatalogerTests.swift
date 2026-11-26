@@ -613,3 +613,16 @@ private func v1Manifest() throws -> String {
   #expect(
     CatalogerRegistry.catalogers(for: RelativePath("a/package-lock.json"), enabled: [.npm]).count == 1)
 }
+
+@Test func unknownSourceDiagnosticOmitsURLCredentials() throws {
+  let r = try run(
+    json: """
+      {"lockfileVersion": 3, "packages": {
+        "": {"dependencies": {"a": "1.0.0"}},
+        "node_modules/a": {"version": "1.0.0", "resolved": "ftp://user:secret@host/a-1.0.0.tgz"}
+      }}
+      """)
+  let message = try #require(r.diagnostics.first { $0.message.contains("not a known source") }?.message)
+  #expect(message.contains("'ftp://host/a-1.0.0.tgz'"))
+  #expect(!message.contains("secret"))
+}
