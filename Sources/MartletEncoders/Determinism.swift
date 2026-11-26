@@ -37,9 +37,9 @@ private func parseEpochSeconds(_ raw: String) -> Int64? {
 }
 
 /// SHA-256 hex over a canonical, order-independent rendering of everything that affects encoded
-/// output. Diagnostics are not encoded, so they are excluded. Every field is length-prefixed so
-/// no value can collide with a separator.
-public func contentDigest(_ doc: SBOMDocument, format: String) -> String {
+/// output, metadata included. Diagnostics are not encoded, so they are excluded. Every field is
+/// length-prefixed so no value can collide with a separator.
+public func contentDigest(_ doc: SBOMDocument, format: String, meta: DocumentMetadata) -> String {
   func field(_ s: String?) -> String { s.map { "\($0.utf8.count):\($0)" } ?? "-" }
   func line(_ tag: String, _ fields: [String?]) -> String {
     ([tag] + fields.map(field)).joined(separator: " ")
@@ -66,7 +66,10 @@ public func contentDigest(_ doc: SBOMDocument, format: String) -> String {
     }
   }
 
-  var lines = [line("format", [format]), componentLine("root", doc.root)]
+  var lines = [
+    line("format", [format]), line("meta", [encodedDate(meta.timestamp), meta.toolVersion]),
+    componentLine("root", doc.root),
+  ]
   for id in doc.inventory.components.keys.sorted() {
     lines.append(componentLine("component", doc.inventory.components[id]!))
   }

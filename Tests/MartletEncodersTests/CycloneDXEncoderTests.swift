@@ -52,7 +52,7 @@ private func component(_ id: ComponentID, in json: [String: Any]) -> [String: An
     #expect(json["bomFormat"] as? String == "CycloneDX")
     #expect(json["specVersion"] as? String == "1.6")
     #expect(json["version"] as? Int == 1)
-    let expected = urnUUID(uuidV5(namespace: .martlet, name: contentDigest(doc, format: "cyclonedx-1.6")))
+    let expected = urnUUID(uuidV5(namespace: .martlet, name: contentDigest(doc, format: "cyclonedx-1.6", meta: meta)))
     #expect(json["serialNumber"] as? String == expected)
 
     let metadata = try #require(json["metadata"] as? [String: Any])
