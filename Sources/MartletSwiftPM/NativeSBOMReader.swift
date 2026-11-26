@@ -142,9 +142,19 @@ public enum NativeSBOMReader {
     let tests = rootProducts.filter { $0.scope == .excluded }.map(\.id)
     guard !tests.isEmpty else { return [] }
     let used = reach(rootProducts.filter { $0.scope != .excluded }.map(\.id))
-    let testProducts = reach(tests).subtracting(used)
     let usedPackages = Set(used.compactMap { parents[$0] }).union([root])
-    return testProducts.union(tests).union(testProducts.compactMap { parents[$0] }.filter { !usedPackages.contains($0) })
+    // A package only tests reach is test-only as a whole: its other products, and what only they
+    // reach, are test-only too. Repeat until no new package turns up.
+    var testProducts = reach(tests).subtracting(used)
+    var testPackages: Set<ComponentID> = []
+    while true {
+      let packages = Set(testProducts.compactMap { parents[$0] }).subtracting(usedPackages)
+      guard packages != testPackages else { break }
+      testPackages = packages
+      let siblings = parents.filter { packages.contains($0.value) }.map(\.key)
+      testProducts.formUnion(reach(siblings).subtracting(used))
+    }
+    return testProducts.union(tests).union(testPackages)
   }
 
   /// Pinned version and revision per package identity from `Package.resolved`. v1 files have no
