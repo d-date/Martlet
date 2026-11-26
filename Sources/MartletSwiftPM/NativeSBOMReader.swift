@@ -60,8 +60,15 @@ public enum NativeSBOMReader {
       if identity == tree.identity {
         component = Component(id: .local(packageDirectory), name: node.name, kind: .application, foundIn: [manifest])
       } else if let path = localPath(node.url) {
-        component = Component(
-          id: .local(relative(path, to: scanRoot)), name: node.name, version: version, foundIn: [manifest])
+        let location = relative(path, to: scanRoot)
+        // A `../` ID would depend on where the scan root is checked out; skip it as the Package.resolved
+        // cataloger skips absolute local pins.
+        if location.string == ".." || location.string.hasPrefix("../") {
+          diagnostics.append(Diagnostic(severity: .warning, source: manifest, message: "Skipped package '\(identity)': local path '\(path)' is outside the scan root"))
+          incomplete = true
+          continue
+        }
+        component = Component(id: .local(location), name: node.name, version: version, foundIn: [manifest])
       } else if let purl = PackageURL.swift(gitURL: node.url, version: version) {
         component = Component(
           id: .purl(purl), purl: purl, name: node.name, version: version,

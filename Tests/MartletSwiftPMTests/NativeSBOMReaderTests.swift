@@ -99,7 +99,7 @@ func pathDependenciesAreLocalToScanRoot(scanRoot: String, separator: String) thr
   #expect(r.edges == [app: [lib], app.product("app"): [lib.product("Lib")]])
 }
 
-@Test func pathDependencyOutsideScanRootUsesParentSegments() throws {
+@Test func pathDependencyOutsideScanRootIsSkipped() throws {
   let show = """
     {"identity": "app", "name": "App", "url": "/w/repo/App", "version": "unspecified", "path": "/w/repo/App",
      "dependencies": [{"identity": "lib", "name": "Lib", "url": "file:///w/shared/Lib", "version": "unspecified",
@@ -108,7 +108,11 @@ func pathDependenciesAreLocalToScanRoot(scanRoot: String, separator: String) thr
   let r = try NativeSBOMReader.read(
     cyclonedx: Data(pathdepCycloneDX.utf8), showDependencies: Data(show.utf8), resolved: nil,
     packageDirectory: RelativePath("App"), scanRoot: "/w/repo")
-  #expect(r.components.contains { $0.id == .local(RelativePath("../shared/Lib")) })
+  // A `../` ID would depend on where the scan root is checked out, so the SBOM would not be reproducible.
+  #expect(!r.components.contains { $0.id.rawValue.contains("..") })
+  #expect(!r.components.contains { $0.name == "Lib" || $0.name == "lib" })
+  #expect(r.completeness != .complete)
+  #expect(r.diagnostics.contains { $0.severity == .warning && $0.message.contains("Skipped package 'lib'") })
 }
 
 @Test func malformedNativeOutputThrows() {
