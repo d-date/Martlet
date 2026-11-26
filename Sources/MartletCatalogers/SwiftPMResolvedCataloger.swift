@@ -189,6 +189,10 @@ extension SwiftPMResolvedCataloger {
       }
       // Locations are relative to the package directory; component IDs are relative to the scan root.
       let local = projectDirectory(of: path).appending(RelativePath(pin.location))
+      // A `../` ID would depend on where the scan root is checked out, as in NativeSBOMReader.
+      guard local.string != "..", !local.string.hasPrefix("../") else {
+        return .failure(Skip(reason: "local path '\(pin.location)' is outside the scan root"))
+      }
       return .success(
         Component(
           id: .local(local), name: local.string.split(separator: "/").last.map(String.init) ?? pin.identity,
