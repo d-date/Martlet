@@ -219,24 +219,29 @@ public struct ProcessToolRunner: ToolRunner {
     Double(d.components.seconds) + Double(d.components.attoseconds) / 1e18
   }
 
-  /// A name containing a path separator is used as is; a bare name is searched in `PATH`.
-  static func locate(_ executable: String) throws -> URL {
+  /// A name containing a path separator is used as is; a bare name is searched in `searchPath`, which
+  /// defaults to `PATH`.
+  static func locate(_ executable: String, searchPath: String? = nil) throws -> URL {
     if executable.contains("/") || executable.contains("\\") {
       return URL(fileURLWithPath: executable)
     }
     #if os(Windows)
       let environment = ProcessInfo.processInfo.environment
-      let path = environment["Path"] ?? environment["PATH"] ?? ""
+      let path = searchPath ?? environment["Path"] ?? environment["PATH"] ?? ""
       let separator: Character = ";"
       let names = executable.lowercased().hasSuffix(".exe") ? [executable] : [executable + ".exe"]
     #else
-      let path = ProcessInfo.processInfo.environment["PATH"] ?? ""
+      let path = searchPath ?? ProcessInfo.processInfo.environment["PATH"] ?? ""
       let separator: Character = ":"
       let names = [executable]
     #endif
     for directory in path.split(separator: separator) where !directory.isEmpty {
       for name in names {
         let candidate = URL(fileURLWithPath: String(directory), isDirectory: true).appendingPathComponent(name)
+        // A directory has the execute bit too, but cannot be run.
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: candidate.path, isDirectory: &isDirectory), !isDirectory.boolValue
+        else { continue }
         if FileManager.default.isExecutableFile(atPath: candidate.path) { return candidate }
       }
     }

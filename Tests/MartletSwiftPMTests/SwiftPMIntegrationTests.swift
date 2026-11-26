@@ -6,7 +6,7 @@ import Foundation
 #endif
 import MartletCatalogers
 import MartletModel
-import MartletSwiftPM
+@testable import MartletSwiftPM
 import Testing
 
 private let fallbackWarning = "Swift 6.4+ not found; dependency graph is incomplete"
@@ -323,6 +323,32 @@ func detectsSwiftVersion(text: String, expected: SwiftVersion) async {
 @Test func processRunnerThrowsForMissingExecutable() async {
   await #expect(throws: ToolRunnerError.notFound("martlet-no-such-tool")) {
     try await ProcessToolRunner().run("martlet-no-such-tool", [], cwd: fixturesDirectory)
+  }
+}
+
+/// A directory on PATH named like the tool is not the tool; the search goes on to the next entry.
+@Test func locateSkipsDirectoriesNamedLikeTheTool() throws {
+  let root = try makeTemporaryDirectory()
+  defer { try? FileManager.default.removeItem(at: root) }
+  #if os(Windows)
+    let name = "martlet-tool.exe"
+    let separator = ";"
+  #else
+    let name = "martlet-tool"
+    let separator = ":"
+  #endif
+  let first = root.appendingPathComponent("first", isDirectory: true)
+  let second = root.appendingPathComponent("second", isDirectory: true)
+  try FileManager.default.createDirectory(
+    at: first.appendingPathComponent(name, isDirectory: true), withIntermediateDirectories: true)
+  try FileManager.default.createDirectory(at: second, withIntermediateDirectories: true)
+  let tool = second.appendingPathComponent(name)
+  #expect(FileManager.default.createFile(atPath: tool.path, contents: Data("#!/bin/sh\n".utf8),
+    attributes: [.posixPermissions: 0o755]))
+  let found = try ProcessToolRunner.locate("martlet-tool", searchPath: first.path + separator + second.path)
+  #expect(found.standardizedFileURL.path == tool.standardizedFileURL.path)
+  #expect(throws: ToolRunnerError.notFound("martlet-tool")) {
+    try ProcessToolRunner.locate("martlet-tool", searchPath: first.path)
   }
 }
 
