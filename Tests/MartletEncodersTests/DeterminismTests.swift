@@ -93,6 +93,9 @@ private func document(order: [String], edgeOrder: [(String, String)]) -> SBOMDoc
     #expect(digest { $0.parent = ComponentID(rawValue: "p") } != base)
     #expect(digest { $0.name = "other" } != base)
     #expect(digest { $0.kind = .application } != base)
+    // CycloneDX decides known leaves from foundIn.
+    #expect(digest { $0.foundIn = [RelativePath("a.lock")] } != base)
+    #expect(digest { $0.foundIn = [RelativePath("a.lock")] } != digest { $0.foundIn = [RelativePath("b.lock")] })
   }
 
   @Test func digestCoversSections() {

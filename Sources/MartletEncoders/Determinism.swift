@@ -46,6 +46,8 @@ public func contentDigest(_ doc: SBOMDocument, format: String) -> String {
   }
   func componentLine(_ tag: String, _ c: Component) -> String {
     let hashes = c.hashes.sorted().map { "\($0.algorithm.rawValue):\($0.hex)" }
+    // CycloneDX lists known leaves by where a component was found.
+    let foundIn = c.foundIn.map(\.string).sorted()
     return line(
       tag,
       [
@@ -53,8 +55,8 @@ public func contentDigest(_ doc: SBOMDocument, format: String) -> String {
         String(c.scope.rawValue), String(hashes.count),
       ] + hashes + [
         c.license?.declared, c.license?.concluded, c.vcs?.url, c.vcs?.revision,
-        c.parent?.rawValue,
-      ])
+        c.parent?.rawValue, String(foundIn.count),
+      ] + foundIn)
   }
   func completeness(_ c: Completeness) -> [String?] {
     switch c {
