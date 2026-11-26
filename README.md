@@ -90,7 +90,7 @@ Other options:
 | `--exclude GLOB` | Skip matching paths. Repeatable. |
 | `--no-default-excludes` | Scan directories that are skipped by default, such as `node_modules` and `.build`. |
 | `--include-dev` | Include npm dev dependencies and Swift test-only dependencies (test products and the packages only they use), with scope `optional`. |
-| `--timestamp auto\|now` | `auto` uses `SOURCE_DATE_EPOCH`, then the git commit time, then 1970-01-01. `now` uses the clock and breaks reproducibility. |
+| `--timestamp auto\|now` | `auto` uses `SOURCE_DATE_EPOCH`, then the git commit time (skipped with `--no-swift`), then 1970-01-01. `now` uses the clock and breaks reproducibility. |
 | `--fail-on none\|incomplete\|warning` | Exit with code 1 when the scan is incomplete (`incomplete`), or when it is incomplete or reports a warning or an error (`warning`). `note:` lines, such as the caveat that SwiftPM's graph ignores build conditions, do not count. |
 
 List the supported inputs with `martlet ecosystems`.
@@ -134,7 +134,7 @@ By default Martlet runs `swift package generate-sbom`. That command needs the de
 
 ### Scanning untrusted repositories
 
-`swift package generate-sbom` and `show-dependencies` evaluate `Package.swift`, and a manifest is Swift code that runs on your machine. The sandbox SwiftPM applies on macOS limits what it can do, but it is still code from the repository. For a repository you do not trust, use `--no-swift`. Martlet then reads `Package.resolved` as data and runs nothing.
+`swift package generate-sbom` and `show-dependencies` evaluate `Package.swift`, and a manifest is Swift code that runs on your machine. The sandbox SwiftPM applies on macOS limits what it can do, but it is still code from the repository. For a repository you do not trust, use `--no-swift`. Martlet then reads `Package.resolved` as data and runs nothing, not even `git` for the timestamp: `--timestamp auto` uses `SOURCE_DATE_EPOCH` or else 1970-01-01.
 
 ### No network by default
 

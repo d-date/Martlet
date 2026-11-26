@@ -44,12 +44,13 @@ private struct Run {
   let stderr: String
 }
 
-private func martlet(_ args: [String]) throws -> Run {
+/// - Parameter sourceDateEpoch: `SOURCE_DATE_EPOCH` for the run; nil unsets it.
+private func martlet(_ args: [String], sourceDateEpoch: String? = "0") throws -> Run {
   let process = Process()
   process.executableURL = try martletBinary()
   process.arguments = args
   var environment = ProcessInfo.processInfo.environment
-  environment["SOURCE_DATE_EPOCH"] = "0"
+  environment["SOURCE_DATE_EPOCH"] = sourceDateEpoch
   process.environment = environment
   let out = Pipe()
   let err = Pipe()
@@ -158,4 +159,31 @@ private let mono = fixturesDirectory.appendingPathComponent("repos/mono").path
   #expect(lines[0].hasPrefix("warning: a/Package.swift: "))
   #expect(lines[1].hasPrefix("warning: b/Package.swift: "))
   #expect(try martlet(["scan", repo.path, "--no-swift", "--stdout", "--fail-on", "warning"]).status == 1)
+}
+
+@Test func noSwiftRunsNoGitForTheTimestamp() throws {
+  let root = FileManager.default.temporaryDirectory.appendingPathComponent("martlet-git-\(UUID().uuidString)")
+  try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+  defer { try? FileManager.default.removeItem(at: root) }
+  // A repository whose HEAD commit time `--timestamp auto` would otherwise use.
+  for args in [["init", "-q"], ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "x"]] {
+    let git = Process()
+    git.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+    git.arguments = ["git", "-C", root.path] + args
+    var environment = ProcessInfo.processInfo.environment
+    environment["GIT_COMMITTER_DATE"] = "@1700000000 +0000"
+    git.environment = environment
+    git.standardOutput = FileHandle.nullDevice
+    git.standardError = FileHandle.nullDevice
+    // Without git there is nothing to test.
+    guard (try? git.run()) != nil else { return }
+    git.waitUntilExit()
+    guard git.terminationStatus == 0 else { return }
+  }
+
+  let r = try martlet(["scan", root.path, "--no-swift", "--stdout"], sourceDateEpoch: nil)
+  #expect(r.status == 0)
+  let json = try #require(JSONSerialization.jsonObject(with: r.stdout) as? [String: Any])
+  let metadata = try #require(json["metadata"] as? [String: Any])
+  #expect(metadata["timestamp"] as? String == "1970-01-01T00:00:00Z")
 }
