@@ -68,6 +68,7 @@ public struct Scanner {
       results += Self.manifestsWithoutResolvedFile(walk).map(unresolvedPackage)
     }
 
+    let walked = WalkedFileSystem(base: fs, walk: walk)
     for path in walk.files where !handled.contains(path) {
       // The resolved cataloger is registered as .swiftpm but reports Xcode projects as .xcode, so it runs
       // for either, and results are filtered on their own ecosystem below.
@@ -78,7 +79,7 @@ public struct Scanner {
         // A file that fails is kept as an unknown section of its project, with the error.
         let result: CatalogResult
         do {
-          result = try cataloger.catalog(InputFile(path: path, data: data.get()), in: fs)
+          result = try cataloger.catalog(InputFile(path: path, data: data.get()), in: walked)
         } catch {
           let diagnostic = Diagnostic(severity: .error, source: path, message: "Skipped: \(plainDescription(error))")
           result = cataloger.unknownResult(for: path, diagnostic: diagnostic)
@@ -171,4 +172,30 @@ public struct Scanner {
       completeness: .incomplete(reason: Self.unresolvedReason),
       diagnostics: [Diagnostic(severity: .warning, source: manifest, message: Self.unresolvedReason)])
   }
+}
+
+/// The scan's file system as catalogers see it: a file the walk did not list, such as a symlink or an
+/// excluded file, is missing, as a skipped Package.resolved is to the Swift path.
+private struct WalkedFileSystem: ReadOnlyFileSystem {
+  let base: LocalFileSystem
+  let files: Set<RelativePath>
+  let unreadable: Set<RelativePath>
+
+  init(base: LocalFileSystem, walk: WalkResult) {
+    self.base = base
+    files = Set(walk.files)
+    unreadable = Set(walk.unreadable)
+  }
+
+  func read(_ p: RelativePath) throws -> Data {
+    // An entry the walk could not inspect may be a symlink, so it is not opened either.
+    guard files.contains(p) else { throw NotListed(path: p) }
+    return try base.read(p)
+  }
+
+  struct NotListed: Error { let path: RelativePath }
+
+  func exists(_ p: RelativePath) -> Bool { files.contains(p) || unreadable.contains(p) }
+
+  func walk(excluding rules: ExcludeRules) throws -> WalkResult { try base.walk(excluding: rules) }
 }
