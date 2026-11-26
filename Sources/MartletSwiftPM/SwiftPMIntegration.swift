@@ -21,6 +21,7 @@ public struct SwiftPMIntegration {
   private let runner: any ToolRunner
   private let root: URL
   private let fs: LocalFileSystem
+  private let toolchain = ToolchainCache()
 
   /// - Parameters:
   ///   - root: The scan root; package directories are relative to it.
@@ -49,7 +50,7 @@ public struct SwiftPMIntegration {
     guard FileManager.default.fileExists(atPath: url(workspaceState).path) else {
       return resolvedFallback(packageDirectory, reason: Self.unresolvedWarning)
     }
-    guard let version = await SwiftToolchain.detect(runner: runner), version >= Self.minimumVersion else {
+    guard let version = await toolchain.version(runner), version >= Self.minimumVersion else {
       return resolvedFallback(packageDirectory, reason: Self.toolchainWarning)
     }
     do {
@@ -62,6 +63,22 @@ public struct SwiftPMIntegration {
   }
 
   private struct Failure: Error { let message: String }
+
+  /// Runs `swift --version` once, on first use, for every package this integration catalogs.
+  private final class ToolchainCache: @unchecked Sendable {
+    private let lock = NSLock()
+    private var detection: Task<SwiftVersion?, Never>?
+
+    func version(_ runner: any ToolRunner) async -> SwiftVersion? {
+      let task = lock.withLock {
+        if let detection { return detection }
+        let started = Task { await SwiftToolchain.detect(runner: runner) }
+        detection = started
+        return started
+      }
+      return await task.value
+    }
+  }
 
   private func native(_ packageDirectory: RelativePath) async throws -> CatalogResult {
     let packagePath = Self.realPath(url(packageDirectory)).path
