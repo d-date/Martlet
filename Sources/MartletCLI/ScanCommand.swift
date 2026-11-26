@@ -74,6 +74,9 @@ public struct ScanCommand: AsyncParsableCommand {
   }
 
   private func scan() async throws {
+    #if !os(Windows)
+      ProcessToolRunner.forwardTerminationSignals()
+    #endif
     let formats = try formats()
     let root = URL(fileURLWithPath: path, isDirectory: true).standardizedFileURL
     let rules = ExcludeRules(
