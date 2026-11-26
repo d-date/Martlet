@@ -82,6 +82,10 @@ public struct ScanCommand: AsyncParsableCommand {
     let options = ScanOptions(
       root: root, excludes: rules, useSwift: !noSwift, includeDev: includeDev, name: name)
     let document = try await Scanner(options: options, runner: runner).scan()
+    // Printed before anything is written, so a write failure does not hide them.
+    for line in Self.diagnosticLines(document.diagnostics) {
+      FileHandle.standardError.write(Data((line + "\n").utf8))
+    }
 
     let time = await resolveTimestamp(
       timestamp == .now ? .now : .auto, environment: ProcessInfo.processInfo.environment,
@@ -106,9 +110,6 @@ public struct ScanCommand: AsyncParsableCommand {
       }
     }
 
-    for line in Self.diagnosticLines(document.diagnostics) {
-      FileHandle.standardError.write(Data((line + "\n").utf8))
-    }
     if Self.shouldFail(failOn, document) { throw ExitCode(1) }
   }
 
