@@ -161,7 +161,9 @@ public struct ProcessToolRunner: ToolRunner {
           // process group id) cannot be reused, which keeps the kills below on the right group.
           var info = siginfo_t()
           while waitid(P_PID, id_t(pid), &info, WEXITED | WNOWAIT) == -1 && errno == EINTR {}
-          outcome.markLeaderExited()
+          // After a timeout, whatever the tool started is killed while the unreaped tool still
+          // reserves the group id; a grandchild that ignored SIGTERM would otherwise survive.
+          if outcome.markLeaderExited() { kill(-pid, SIGKILL) }
           var status: Int32 = 0
           while waitpid(pid, &status, 0) == -1 && errno == EINTR {}
           // Decoded by hand: the W* macros are not imported into Swift.
@@ -246,8 +248,13 @@ private final class Outcome: @unchecked Sendable {
     }
   }
 
-  /// The tool has exited but is not reaped yet; signals sent from here on would be too late.
-  func markLeaderExited() { lock.withLock { leaderExited = true } }
+  /// The tool has exited but is not reaped yet. Returns whether the run had timed out.
+  func markLeaderExited() -> Bool {
+    lock.withLock {
+      leaderExited = true
+      return didTimeOut
+    }
+  }
 
   /// Records the timeout and runs `kill` while the tool is known not to have exited.
   func timeOutIfRunning(_ kill: () -> Void) -> Bool {
