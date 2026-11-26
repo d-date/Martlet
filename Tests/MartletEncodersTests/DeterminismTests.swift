@@ -100,6 +100,23 @@ private let epoch = DocumentMetadata(timestamp: Date(timeIntervalSince1970: 0), 
     #expect(digest { $0.foundIn = [RelativePath("a.lock")] } != digest { $0.foundIn = [RelativePath("b.lock")] })
   }
 
+  /// The digest covers the VCS URL as the encoders publish it, so it never depends on credentials.
+  @Test func digestCoversThePublishedVCSURL() {
+    func digest(_ url: String) -> String {
+      var inv = Inventory()
+      var c = component("a", version: "1.0")
+      c.vcs = VCSReference(url: url, revision: "r")
+      inv.insert(c)
+      return contentDigest(
+        SBOMDocument(root: component("root"), inventory: inv, diagnostics: []), format: "f", meta: epoch)
+    }
+    let published = digest("https://example.com/a.git")
+    #expect(digest("https://user:secret@example.com/a.git") == published)
+    #expect(digest("https://token@example.com/a.git") == published)
+    #expect(digest("git@example.com:a.git") == digest("ssh://git@example.com/a.git"))
+    #expect(digest("https://example.com/b.git") != published)
+  }
+
   @Test func digestCoversSections() {
     func digest(_ completeness: Completeness?) -> String {
       var inv = Inventory()
