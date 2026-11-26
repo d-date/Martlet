@@ -54,7 +54,7 @@ public func contentDigest(_ doc: SBOMDocument, format: String, meta: DocumentMet
         c.id.rawValue, c.name, c.version, c.purl?.description, c.kind.rawValue,
         String(c.scope.rawValue), String(hashes.count),
       ] + hashes + [
-        c.license?.declared, c.license?.concluded, c.vcs?.url, c.vcs?.revision,
+        c.license?.declared, c.license?.concluded, c.vcs.map { publishableVCSURL($0.url) }, c.vcs?.revision,
         c.parent?.rawValue, String(foundIn.count),
       ] + foundIn)
   }
