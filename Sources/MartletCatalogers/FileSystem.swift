@@ -221,7 +221,7 @@ public struct LocalFileSystem: ReadOnlyFileSystem {
     try FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: Self.keys, options: [])
   }
 
-  private func walkEntries(
+  func walkEntries(
     _ entries: [URL], in dir: RelativePath, rules: ExcludeRules, files: inout [RelativePath: URL],
     raw: inout [RelativePath: URL], unreadable: inout [RelativePath]
   ) {
@@ -230,7 +230,8 @@ public struct LocalFileSystem: ReadOnlyFileSystem {
       let path = dir.appending(RelativePath(entry.lastPathComponent))
       raw[path] = entry
       guard let values = try? entry.resourceValues(forKeys: Set(Self.keys)) else {
-        unreadable.append(path)
+        // Whether it is a file or a directory is unknown; either rule excluding it would have skipped it.
+        if !rules.excludesDirectory(path) && !rules.excludesFile(path) { unreadable.append(path) }
         continue
       }
       if values.isSymbolicLink == true { continue }
