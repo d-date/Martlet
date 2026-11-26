@@ -114,9 +114,17 @@ public struct SwiftPMIntegration {
     let showDependencies = try await swiftPackage(packagePath, "show-dependencies", ["--format", "json"])
     let resolvedPath = packageDirectory.appending(RelativePath("Package.resolved"))
     let resolved = listed.contains(resolvedPath) ? try? Data(contentsOf: url(resolvedPath)) : nil
-    return try NativeSBOMReader.read(
+    let r = try NativeSBOMReader.read(
       cyclonedx: cyclonedx, showDependencies: showDependencies, resolved: resolved,
       packageDirectory: packageDirectory, scanRoot: root.path)
+    // One that is there but cannot be read is reported like a malformed one; the reader marks the graph
+    // incomplete when a package needed its revision.
+    guard resolved == nil, listed.contains(resolvedPath) || unreadable.contains(resolvedPath) else { return r }
+    let warning = Diagnostic(
+      severity: .warning, source: resolvedPath, message: "Revisions unavailable: Package.resolved cannot be read")
+    return CatalogResult(
+      ecosystem: r.ecosystem, source: r.source, roots: r.roots, components: r.components, edges: r.edges,
+      completeness: r.completeness, diagnostics: r.diagnostics + [warning], project: r.project)
   }
 
   /// Runs `swift package --package-path <path> <subcommand> --disable-automatic-resolution <args>` and

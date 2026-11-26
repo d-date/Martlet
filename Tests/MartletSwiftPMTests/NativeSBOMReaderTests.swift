@@ -175,3 +175,18 @@ func pathDependenciesAreLocalToScanRoot(scanRoot: String, separator: String) thr
   #expect(message.contains("'https://nowhere'"))
   #expect(!message.contains("secret"))
 }
+
+/// A branch or revision pin without its Package.resolved entry (the file missing, skipped or malformed)
+/// has no version, so its ID is not the one `--no-swift` gives it.
+@Test(arguments: [nil, "{ not json"])
+func branchPinWithoutItsRevisionIsIncomplete(resolved: String?) throws {
+  let r = try NativeSBOMReader.read(
+    cyclonedx: fixture("swiftpm/native-sample.cdx.json"),
+    showDependencies: fixture("swiftpm/branch-pin/show-deps.json"), resolved: resolved.map { Data($0.utf8) },
+    packageDirectory: RelativePath("."), scanRoot: "/FIXTURE")
+  guard case .incomplete = r.completeness else {
+    Issue.record("expected incomplete, got \(r.completeness)")
+    return
+  }
+  #expect(r.diagnostics.contains { $0.severity == .warning && $0.message.contains("'swift-log'") })
+}

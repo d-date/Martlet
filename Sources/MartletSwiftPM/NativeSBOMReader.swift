@@ -80,6 +80,11 @@ public enum NativeSBOMReader {
         incomplete = true
         continue
       }
+      if component.purl != nil, version == nil {
+        // Without its pin's revision a branch or revision pin gets an ID that `--no-swift` does not give it.
+        diagnostics.append(Diagnostic(severity: .warning, source: manifest, message: "Package '\(identity)' has no version: its pinned revision is not in Package.resolved"))
+        incomplete = true
+      }
       idsByRef[entry.ref] = component.id
       components[component.id] = component
     }
