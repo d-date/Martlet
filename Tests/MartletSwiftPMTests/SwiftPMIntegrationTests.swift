@@ -495,6 +495,8 @@ func detectsSwiftVersion(text: String, expected: SwiftVersion) async {
 
 private let staleCheckoutsWarning =
   "checkouts are missing or do not match Package.resolved; run `swift package resolve` for a complete graph"
+private let missingArtifactsWarning =
+  "binary artifacts are missing from .build; run `swift package resolve` for a complete graph"
 private let unreadableStateWarning =
   "cannot read .build/workspace-state.json; run `swift package resolve` for a complete graph"
 private let parserRevision = "6a52f3251125d74daf04fcbd5e6f08a75d074382"
@@ -515,9 +517,9 @@ private func checkout(_ identity: String, revision: String, subpath: String? = n
     """
 }
 
-private func workspaceState(_ dependencies: [String], version: Int = 7) -> String {
-  #"{"object": {"artifacts": [], "dependencies": ["# + dependencies.joined(separator: ",")
-    + #"], "prebuilts": []}, "version": \#(version)}"#
+private func workspaceState(_ dependencies: [String], version: Int = 7, artifacts: [String] = []) -> String {
+  #"{"object": {"artifacts": ["# + artifacts.joined(separator: ",") + #"], "dependencies": ["#
+    + dependencies.joined(separator: ",") + #"], "prebuilts": []}, "version": \#(version)}"#
 }
 
 /// A scan root whose `App` holds `resolved` (default: the v3 fixture), `state` as its workspace state, and
@@ -581,6 +583,30 @@ func checkoutsThatDoNotMatchPackageResolvedRunNoTools(
   #expect(r.components.contains { $0.id == logPackage })
   #expect(r.completeness != .complete && r.completeness != .unknown)
   #expect(r.diagnostics.contains { $0.severity == .warning && $0.message == warning })
+}
+
+/// SwiftPM downloads a remote binary target whose artifact `.build` lacks, so every remote artifact the
+/// state records must be on disk. A local one is extracted again without the network.
+@Test(arguments: [("remote", true, true), ("remote", false, false), ("local", false, true)])
+func remoteBinaryArtifactsMustBeOnDisk(source: String, present: Bool, runsTools: Bool) async throws {
+  let dependencies = [
+    checkout("swift-argument-parser", revision: parserRevision), checkout("swift-log", revision: logRevision),
+  ]
+  let root = try rootWithWorkspace(
+    state: workspaceState(dependencies), checkouts: ["swift-argument-parser", "swift-log"])
+  defer { try? FileManager.default.removeItem(at: root) }
+  let artifact = root.appendingPathComponent("App/.build/artifacts/app/Bin/Bin.xcframework", isDirectory: true)
+  if present { try FileManager.default.createDirectory(at: artifact, withIntermediateDirectories: true) }
+  let path = String(decoding: try JSONEncoder().encode(artifact.path), as: UTF8.self)
+  let entry = """
+    {"kind": {"xcframework": {}}, "packageRef": {"identity": "app", "kind": "root", "location": "/App", "name": "App"},
+     "path": \(path), "source": {"type": "\(source)"}, "targetName": "Bin"}
+    """
+  try Data(workspaceState(dependencies, artifacts: [entry]).utf8)
+    .write(to: root.appendingPathComponent("App/.build/workspace-state.json"))
+  let (r, calls) = await catalogLogged(root)
+  #expect(calls.contains { $0.contains("generate-sbom") } == runsTools)
+  #expect(r.diagnostics.contains { $0.severity == .warning && $0.message == missingArtifactsWarning } == !runsTools)
 }
 
 /// A state Martlet cannot read could hide a missing checkout, so it is treated like one.

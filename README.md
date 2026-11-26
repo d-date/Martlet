@@ -142,9 +142,9 @@ By default Martlet runs `swift package generate-sbom`. That command needs the de
 
 ### No network by default
 
-Martlet makes no network requests of its own, and does not look up licenses or hashes online. For Swift it runs the local `swift` tool with `--disable-automatic-resolution`, so SwiftPM does not re-resolve. Martlet runs it only for a package whose `.build/workspace-state.json` it can read and whose checkouts match its `Package.resolved`: every pin checked out under `.build` at its pinned revision and its pinned version or branch, or downloaded at its pinned registry version. Otherwise it reads `Package.resolved` instead and warns.
+Martlet makes no network requests of its own, and does not look up licenses or hashes online. For Swift it runs the local `swift` tool with `--disable-automatic-resolution`, so SwiftPM does not re-resolve. Martlet runs it only for a package whose `.build/workspace-state.json` it can read and whose checkouts match its `Package.resolved`: every pin checked out under `.build` at its pinned revision and its pinned version or branch, or downloaded at its pinned registry version, and every remote binary artifact the workspace state records present on disk. Otherwise it reads `Package.resolved` instead and warns.
 
-Two gaps remain. SwiftPM can still download binary targets or prebuilt artifacts that `.build` lacks, and Martlet does not compare a `Package.resolved` that the scan skips or cannot read. `--no-swift` rules out network access entirely.
+Two gaps remain. SwiftPM can still download a remote binary target that the workspace state does not record yet (one added to a manifest since the last resolve, which Martlet cannot see without evaluating the manifest) and prebuilt artifacts that `.build` lacks, and Martlet does not compare a `Package.resolved` that the scan skips or cannot read. `--no-swift` rules out network access entirely.
 
 ### purl notes
 
