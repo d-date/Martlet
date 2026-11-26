@@ -293,7 +293,10 @@ private final class Outcome: @unchecked Sendable {
 
   func finish(_ termination: Termination) {
     let (c, result): (CheckedContinuation<Termination, Never>?, Termination) = lock.withLock {
-      let result = didTimeOut ? .timedOut : termination
+      // A tool that exits successfully as the deadline passes finished its work: the kill raced it.
+      var succeeded = false
+      if case .exited(0) = termination { succeeded = true }
+      let result = didTimeOut && !succeeded ? .timedOut : termination
       exited = result
       defer { continuation = nil }
       return (continuation, result)
