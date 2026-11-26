@@ -273,9 +273,10 @@ struct ResolvedFile: Decodable {
 }
 
 struct ResolvedPin: Decodable {
-  struct State: Decodable {
+  struct State: Decodable, Equatable {
     let version: String?
     let revision: String?
+    let branch: String?
   }
   let identity: String?
   let repositoryURL: String?

@@ -500,14 +500,19 @@ private let unreadableStateWarning =
 private let parserRevision = "6a52f3251125d74daf04fcbd5e6f08a75d074382"
 private let logRevision = "c7413d967b97aae67c46452bf7645bdb7b200e8e"
 
-/// A `dependencies` entry of workspace-state.json version 7.
-private func checkout(_ identity: String, revision: String, subpath: String? = nil) -> String {
-  """
-  {"basedOn": null, "packageRef": {"identity": "\(identity)", "kind": "remoteSourceControl",
-   "location": "https://github.com/apple/\(identity)", "name": "\(identity)"},
-   "state": {"checkoutState": {"revision": "\(revision)", "version": "1.0.0"}, "name": "sourceControlCheckout"},
-   "subpath": "\(subpath ?? identity)"}
-  """
+/// The versions the v3 fixture pins.
+private let pinnedVersions = ["swift-argument-parser": "1.8.2", "swift-log": "1.17.2"]
+
+/// A `dependencies` entry of workspace-state.json version 7, checked out at `revision` and, unless `kind`
+/// names another (`"branch": "main"`, or `""` for a bare revision), at the version the v3 fixture pins.
+private func checkout(_ identity: String, revision: String, subpath: String? = nil, kind: String? = nil) -> String {
+  let kind = kind ?? #""version": "\#(pinnedVersions[identity] ?? "1.0.0")""#
+  return """
+    {"basedOn": null, "packageRef": {"identity": "\(identity)", "kind": "remoteSourceControl",
+     "location": "https://github.com/apple/\(identity)", "name": "\(identity)"},
+     "state": {"checkoutState": {"revision": "\(revision)"\(kind.isEmpty ? "" : ", " + kind)}, "name": "sourceControlCheckout"},
+     "subpath": "\(subpath ?? identity)"}
+    """
 }
 
 private func workspaceState(_ dependencies: [String], version: Int = 7) -> String {
@@ -554,6 +559,16 @@ private func catalogLogged(_ root: URL) async -> (CatalogResult, [[String]]) {
   // The state lists swift-log, but its checkout directory is gone.
   ([checkout("swift-argument-parser", revision: parserRevision), checkout("swift-log", revision: logRevision)],
    ["swift-argument-parser"], staleCheckoutsWarning),
+  // swift-log is checked out at its pinned revision, but on a branch, at another version, or as a bare
+  // revision; SwiftPM compares the whole pin state and would re-check it out.
+  ([checkout("swift-argument-parser", revision: parserRevision),
+    checkout("swift-log", revision: logRevision, kind: #""branch": "main""#)],
+   ["swift-argument-parser", "swift-log"], staleCheckoutsWarning),
+  ([checkout("swift-argument-parser", revision: parserRevision),
+    checkout("swift-log", revision: logRevision, kind: #""version": "1.17.1""#)],
+   ["swift-argument-parser", "swift-log"], staleCheckoutsWarning),
+  ([checkout("swift-argument-parser", revision: parserRevision), checkout("swift-log", revision: logRevision, kind: "")],
+   ["swift-argument-parser", "swift-log"], staleCheckoutsWarning),
 ])
 func checkoutsThatDoNotMatchPackageResolvedRunNoTools(
   dependencies: [String], checkouts: [String], warning: String
@@ -599,7 +614,7 @@ func unreadableWorkspaceStateRunsNoTools(state: String) async throws {
     """#
   let state = workspaceState([
     // Checked out into a subpath that differs from the identity.
-    checkout("swift-log", revision: logRevision, subpath: "swift-log-2"),
+    checkout("swift-log", revision: logRevision, subpath: "swift-log-2", kind: #""branch": "main""#),
     #"{"basedOn": null, "packageRef": {"identity": "mona.linkedlist", "kind": "registry", "location": "mona.LinkedList", "name": "LinkedList"}, "state": {"name": "registryDownload", "version": "1.1.0"}, "subpath": "mona/linkedlist/1.1.0"}"#,
     #"{"basedOn": null, "packageRef": {"identity": "lib", "kind": "fileSystem", "location": "/elsewhere/Lib", "name": "Lib"}, "state": {"name": "fileSystem", "path": "/elsewhere/Lib"}, "subpath": "lib"}"#,
     #"{"basedOn": {"basedOn": null, "packageRef": {"identity": "swift-argument-parser", "kind": "remoteSourceControl", "location": "https://github.com/apple/swift-argument-parser", "name": "swift-argument-parser"}, "state": {"checkoutState": {"revision": "\#(parserRevision)", "version": "1.8.2"}, "name": "sourceControlCheckout"}, "subpath": "swift-argument-parser"}, "packageRef": {"identity": "swift-argument-parser", "kind": "remoteSourceControl", "location": "https://github.com/apple/swift-argument-parser", "name": "swift-argument-parser"}, "state": {"name": "edited", "path": null}, "subpath": "swift-argument-parser"}"#,
@@ -610,6 +625,20 @@ func unreadableWorkspaceStateRunsNoTools(state: String) async throws {
   defer { try? FileManager.default.removeItem(at: root) }
   let (r, calls) = await catalogLogged(root)
   #expect(calls.contains { $0.contains("generate-sbom") }, "\(r.diagnostics)")
+}
+
+/// A branch pin checked out at a tagged version of the same revision would be re-checked out.
+@Test func branchPinCheckedOutAtAVersionRunsNoTools() async throws {
+  let resolved = #"""
+    {"pins": [{"identity": "swift-log", "kind": "remoteSourceControl", "location": "https://github.com/apple/swift-log",
+      "state": {"branch": "main", "revision": "\#(logRevision)"}}], "version": 2}
+    """#
+  let state = workspaceState([checkout("swift-log", revision: logRevision)])
+  let root = try rootWithWorkspace(state: state, checkouts: ["swift-log"], resolved: Data(resolved.utf8))
+  defer { try? FileManager.default.removeItem(at: root) }
+  let (r, calls) = await catalogLogged(root)
+  #expect(calls.isEmpty)
+  #expect(r.diagnostics.contains { $0.severity == .warning && $0.message == staleCheckoutsWarning })
 }
 
 /// A registry release that is not downloaded, or downloaded at another version, would be fetched.

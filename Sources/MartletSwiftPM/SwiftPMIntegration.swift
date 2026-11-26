@@ -81,8 +81,9 @@ public struct SwiftPMIntegration {
   /// `--disable-automatic-resolution` only stops re-resolving, and SwiftPM still clones, checks out or
   /// downloads what `Package.resolved` pins and `.build` lacks. Every source-control dependency in the
   /// workspace state needs its checkout directory and every registry one its download directory, and
-  /// each pin of a listed `Package.resolved` needs a dependency at its revision (or registry version).
-  /// Local and edited packages need nothing fetched.
+  /// each pin of a listed `Package.resolved` needs a dependency in the same state: SwiftPM compares the
+  /// revision together with the version or branch, so the same commit checked out on a branch does not
+  /// satisfy a version pin. Local and edited packages need nothing fetched.
   private func checkoutProblem(_ packageDirectory: RelativePath) -> String? {
     let build = packageDirectory.appending(".build")
     guard let data = try? Data(contentsOf: url(build.appending("workspace-state.json"))),
@@ -94,14 +95,14 @@ public struct SwiftPMIntegration {
       return FileManager.default.fileExists(atPath: url(build.appending(path)).path, isDirectory: &isDirectory)
         && isDirectory.boolValue
     }
-    enum Available { case revision(String), version(String), local }
+    enum Available: Equatable { case checkout(ResolvedPin.State), version(String), local }
     var available: [String: Available] = [:]
     for dependency in state.object.dependencies {
       let s = dependency.state
-      switch (s.name, s.checkoutState?.revision, s.version, dependency.subpath) {
-      case ("sourceControlCheckout", let revision?, _, let subpath?):
+      switch (s.name, s.checkoutState, s.version, dependency.subpath) {
+      case ("sourceControlCheckout", let checkout?, _, let subpath?) where checkout.revision != nil:
         guard isDirectory("checkouts/\(subpath)") else { return Self.staleCheckoutsWarning }
-        available[dependency.packageRef.identity] = .revision(revision)
+        available[dependency.packageRef.identity] = .checkout(checkout)
       case ("registryDownload", _, let version?, let subpath?):
         guard isDirectory("registry/downloads/\(subpath)") else { return Self.staleCheckoutsWarning }
         available[dependency.packageRef.identity] = .version(version)
@@ -118,10 +119,10 @@ public struct SwiftPMIntegration {
     else { return nil }
     for pin in file.pins ?? file.object?.pins ?? [] {
       guard let identity = pin.identity ?? pin.repositoryURL.map(NativeSBOMReader.identity(fromURL:)) else { continue }
-      switch (available[identity], pin.state.revision, pin.state.version) {
-      case (.local, _, _): continue
-      case (.revision(let have), let want?, _) where have == want: continue
-      case (.version(let have), nil, let want?) where have == want: continue
+      switch available[identity] {
+      case .local: continue
+      case .checkout(let have) where have == pin.state: continue
+      case .version(let have) where pin.state == ResolvedPin.State(version: have, revision: nil, branch: nil): continue
       default: return Self.staleCheckoutsWarning
       }
     }
@@ -134,9 +135,9 @@ public struct SwiftPMIntegration {
     struct Dependency: Decodable {
       struct Ref: Decodable { let identity: String }
       struct State: Decodable {
-        struct Checkout: Decodable { let revision: String }
         let name: String
-        let checkoutState: Checkout?
+        /// Decoded as a pin state: both hold a revision and an optional version or branch.
+        let checkoutState: ResolvedPin.State?
         let version: String?
       }
       let packageRef: Ref
