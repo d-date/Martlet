@@ -267,7 +267,8 @@ private struct Graph {
       let from = keyToID[key]!
       // Dev dependencies are installed only for the project and its workspace members.
       let isRegistryInstall = key.contains("node_modules/")
-      let required = entry.dependencies.keys.sorted() + (isRegistryInstall ? [] : entry.devDependencies.keys.sorted())
+      let required = (isRegistryInstall ? entry.dependencies : entry.dependencies.merging(entry.devDependencies) { a, _ in a })
+        .keys.sorted()
       let soft = entry.optionalDependencies.keys.sorted() + entry.peerDependencies.keys.sorted()
       for (name, isRequired) in required.map({ ($0, true) }) + soft.filter({ !required.contains($0) }).map({ ($0, false) }) {
         if let to = connect(name, from: key, owner: "'\(key)'", required: isRequired), to != from {

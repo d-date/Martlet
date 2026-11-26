@@ -487,6 +487,27 @@ private func v1Manifest() throws -> String {
   #expect(r.diagnostics.contains { $0.message.contains("missing-one") })
 }
 
+@Test func dependencyListedTwiceIsReportedOnce() throws {
+  // A versioned member or `file:` target has a component, so its own dependencies are walked as edges;
+  // a name in both `dependencies` and `devDependencies` (or also optional) is one dependency.
+  let r = try run(
+    json: """
+      {"lockfileVersion": 3, "packages": {
+        "": {"workspaces": ["pkgs/*"], "dependencies": {"utils": "*", "lib": "file:lib"}},
+        "node_modules/utils": {"resolved": "pkgs/utils", "link": true},
+        "node_modules/lib": {"resolved": "lib", "link": true},
+        "pkgs/utils": {"name": "utils", "version": "1.0.0",
+          "dependencies": {"gone": "^1"}, "devDependencies": {"gone": "^1"}},
+        "lib": {"version": "1.0.0",
+          "dependencies": {"absent": "^1"}, "devDependencies": {"absent": "^1"},
+          "optionalDependencies": {"absent": "^1"}}
+      }}
+      """)
+  #expect(r.completeness == .incomplete(reason: "unresolved: absent, gone"))
+  let messages = r.diagnostics.map(\.message).sorted()
+  #expect(messages == ["Unresolved dependency 'absent' of 'lib'", "Unresolved dependency 'gone' of 'pkgs/utils'"])
+}
+
 @Test func missingOptionalAndPeerDependenciesAreNotUnresolved() throws {
   let r = try run(
     json: """
