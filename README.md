@@ -102,7 +102,7 @@ List the supported inputs with `martlet ecosystems`.
 | 0 | The scan finished and wrote its output. |
 | 1 | `--fail-on` matched. |
 | 2 | The run itself failed, for example the scan root cannot be read or the output cannot be written. |
-| 64 | Invalid command-line usage. |
+| 64 | Invalid command-line usage (160 on Windows, following swift-argument-parser). |
 
 A lockfile that is malformed, unreadable, or in an unsupported version does not stop the scan. Martlet prints an `error:` line for it, keeps its project in the SBOM with completeness `unknown`, and exits 0. Use `--fail-on incomplete` to make that fail the run.
 

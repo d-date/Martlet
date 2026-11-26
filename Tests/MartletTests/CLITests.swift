@@ -10,6 +10,13 @@ import Testing
   #expect(throws: (any Error).self) { try FormatSpec(argument: "spdx@3.0.1") }
 }
 
+/// swift-argument-parser's exit code for invalid usage: EX_USAGE on POSIX, ERROR_BAD_ARGUMENTS on Windows.
+#if os(Windows)
+  private let usageError: Int32 = 160
+#else
+  private let usageError: Int32 = 64
+#endif
+
 /// The built `martlet`: the test runner and the product share one build products directory.
 private func martletBinary() throws -> URL {
   #if os(Windows)
@@ -85,13 +92,13 @@ private let mono = fixturesDirectory.appendingPathComponent("repos/mono").path
 
 @Test func rejectsUnsupportedFormat() throws {
   let run = try martlet(["scan", mono, "--no-swift", "-f", "spdx@3.0.1"])
-  #expect(run.status == 64)
+  #expect(run.status == usageError)
   #expect(run.stderr.contains("unsupported format: spdx@3.0.1"))
 }
 
 @Test func stdoutRequiresSingleFormat() throws {
   let run = try martlet(["scan", mono, "--no-swift", "--stdout", "-f", "cyclonedx", "-f", "spdx"])
-  #expect(run.status == 64)
+  #expect(run.status == usageError)
 }
 
 @Test func failOnIncomplete() throws {
@@ -104,14 +111,15 @@ private let mono = fixturesDirectory.appendingPathComponent("repos/mono").path
 @Test func ecosystemsListsThreeRows() throws {
   let run = try martlet(["ecosystems"])
   #expect(run.status == 0)
-  let lines = String(decoding: run.stdout, as: UTF8.self).split(separator: "\n")
-  #expect(lines.count == 4)
+  let lines = String(decoding: run.stdout, as: UTF8.self).split(whereSeparator: \.isNewline)
+  try #require(lines.count == 4)
   #expect(lines.dropFirst().map { $0.split(separator: " ").first! } == ["swiftpm", "xcode", "npm"])
   #expect(lines[3].contains("npm-shrinkwrap.json") && lines[3].contains("lockfileVersion 1-3"))
 }
 
 @Test func versionIsReported() throws {
-  #expect(String(decoding: try martlet(["--version"]).stdout, as: UTF8.self) == "0.1.0\n")
+  let version = String(decoding: try martlet(["--version"]).stdout, as: UTF8.self)
+  #expect(version.trimmingCharacters(in: .newlines) == "0.1.0")
 }
 
 @Test func outputPathThatIsAFileExitsTwo() throws {
@@ -143,7 +151,7 @@ private let mono = fixturesDirectory.appendingPathComponent("repos/mono").path
 
 @Test func rejectsPathLikeNames() throws {
   for bad in ["", "a/b", "a\\b", ".", ".."] {
-    #expect(try martlet(["scan", mono, "--no-swift", "--stdout", "--name", bad]).status == 64, "\(bad)")
+    #expect(try martlet(["scan", mono, "--no-swift", "--stdout", "--name", bad]).status == usageError, "\(bad)")
   }
 }
 
@@ -153,7 +161,7 @@ private let mono = fixturesDirectory.appendingPathComponent("repos/mono").path
   for dir in ["b", "a"] { try write(Data("// swift\n".utf8), to: "\(dir)/Package.swift", in: repo) }
   let run = try martlet(["scan", repo.path, "--no-swift", "--stdout"])
   #expect(run.status == 0)
-  let lines = run.stderr.split(separator: "\n").map(String.init)
+  let lines = run.stderr.split(whereSeparator: \.isNewline).map(String.init)
   #expect(lines.count == 2, "\(run.stderr)")
   #expect(lines.allSatisfy { $0.hasPrefix("warning: ") })
   #expect(lines[0].hasPrefix("warning: a/Package.swift: "))
