@@ -366,3 +366,39 @@ private func catalogMono() throws -> [CatalogResult] {
   #expect(doc.inventory.edges[.local(RelativePath("."))] == [app, lib])
   #expect(doc.inventory.edges[lib] == [swiftLog])
 }
+
+#if !os(Windows)
+  /// A Package.resolved the walk does not list (a symlink, or an excluded file) is missing in both modes,
+  /// rather than read from disk by the Swift path alone.
+  @Test(arguments: [true, false])
+  func resolvedFileTheWalkSkipsIsMissing(useSwift: Bool) async throws {
+    let root = try makeTemporaryDirectory()
+    let outside = try makeTemporaryDirectory()
+    defer {
+      try? FileManager.default.removeItem(at: root)
+      try? FileManager.default.removeItem(at: outside)
+    }
+    let manifest = try Data(contentsOf: mono.appendingPathComponent("server/Package.swift"))
+    let resolved = try Data(contentsOf: mono.appendingPathComponent("server/Package.resolved"))
+    try write(resolved, to: "Package.resolved", in: outside)
+    try write(manifest, to: "Linked/Package.swift", in: root)
+    try FileManager.default.createSymbolicLink(
+      at: root.appendingPathComponent("Linked/Package.resolved"),
+      withDestinationURL: outside.appendingPathComponent("Package.resolved"))
+    try write(manifest, to: "Skipped/Package.swift", in: root)
+    try write(resolved, to: "Skipped/Package.resolved", in: root)
+
+    let excludes = ExcludeRules(
+      directoryNames: ExcludeRules.defaults.directoryNames, globs: ["Skipped/Package.resolved"])
+    let doc = try await scan(
+      ScanOptions(root: root, excludes: excludes, ecosystems: [.swiftpm], useSwift: useSwift))
+    for name in ["Linked", "Skipped"] {
+      let project = ComponentID.local(RelativePath(name))
+      #expect(doc.inventory.edges[project] == nil)
+      let sections = doc.inventory.sections.filter { $0.project == RelativePath(name) }
+      #expect(sections.map(\.source) == [RelativePath("\(name)/Package.swift")])
+      #expect(sections.allSatisfy { if case .incomplete = $0.completeness { true } else { false } })
+    }
+    #expect(doc.inventory.components[argumentParser] == nil)
+  }
+#endif
