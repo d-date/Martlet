@@ -59,6 +59,31 @@ private func versionOnly(_ version: String) -> @Sendable (String, [String]) thro
   #expect(log.all == [["--version"]])
 }
 
+/// swiftly picks the toolchain from `.swift-version` in the working directory, so the version check
+/// must run where `swift package` runs.
+@Test func detectsTheToolchainInTheDirectorySwiftPackageRunsIn() async throws {
+  struct CWDRunner: ToolRunner {
+    let log: CWDLog
+    func run(_ executable: String, _ args: [String], cwd: URL) async throws -> ToolOutput {
+      log.append(args.first ?? "", cwd.standardizedFileURL.path)
+      return args == ["--version"] ? output(stdout: swift642) : output(1)
+    }
+  }
+  final class CWDLog: @unchecked Sendable {
+    private let lock = NSLock()
+    private var entries: [(String, String)] = []
+    func append(_ command: String, _ cwd: String) { lock.withLock { entries.append((command, cwd)) } }
+    var all: [(String, String)] { lock.withLock { entries } }
+  }
+  let root = try rootWithResolved()
+  defer { try? FileManager.default.removeItem(at: root) }
+  let log = CWDLog()
+  _ = await SwiftPMIntegration(runner: CWDRunner(log: log), root: root).catalog(packageDirectory: RelativePath("App"))
+  let version = try #require(log.all.first { $0.0 == "--version" })
+  let package = try #require(log.all.first { $0.0 == "package" })
+  #expect(version.1 == package.1)
+}
+
 @Test(arguments: [
   "",  // `swift` missing: every call throws
   "Apple Swift version 6.3.1 (swiftlang-6.3.1.1.2 clang-1700.3.1.1)\nTarget: arm64-apple-macosx15.0\n",

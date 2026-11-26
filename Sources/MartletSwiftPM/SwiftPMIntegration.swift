@@ -51,7 +51,7 @@ public struct SwiftPMIntegration {
     guard FileManager.default.fileExists(atPath: url(workspaceState).path) else {
       return resolvedFallback(packageDirectory, reason: Self.unresolvedWarning)
     }
-    guard let version = await toolchain.version(runner), version >= Self.minimumVersion else {
+    guard let version = await toolchain.version(runner, cwd: root), version >= Self.minimumVersion else {
       return resolvedFallback(packageDirectory, reason: Self.toolchainWarning)
     }
     // A failing tool (for example a stale checkout that --disable-automatic-resolution rejects) still
@@ -69,15 +69,16 @@ public struct SwiftPMIntegration {
 
   private struct Failure: Error { let message: String }
 
-  /// Runs `swift --version` once, on first use, for every package this integration catalogs.
+  /// Runs `swift --version` once, on first use, for every package this integration catalogs. Every
+  /// `swift package` call runs in the scan root, so one detection there serves them all.
   private final class ToolchainCache: @unchecked Sendable {
     private let lock = NSLock()
     private var detection: Task<SwiftVersion?, Never>?
 
-    func version(_ runner: any ToolRunner) async -> SwiftVersion? {
+    func version(_ runner: any ToolRunner, cwd: URL) async -> SwiftVersion? {
       let task = lock.withLock {
         if let detection { return detection }
-        let started = Task { await SwiftToolchain.detect(runner: runner) }
+        let started = Task { await SwiftToolchain.detect(runner: runner, cwd: cwd) }
         detection = started
         return started
       }
