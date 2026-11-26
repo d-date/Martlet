@@ -39,18 +39,10 @@ public struct Scanner {
   public func scan() async throws -> SBOMDocument {
     let fs = LocalFileSystem(root: options.root)
     let walk = try fs.walk(excluding: options.excludes)
-    let diagnostics = walk.unreadable.map {
-      Diagnostic(severity: .warning, source: $0, message: "Skipped: cannot be read")
-    }
-    // What an unreadable directory holds is unknown for every ecosystem scanned.
-    var results: [CatalogResult] = walk.unreadable.filter { isDirectory($0, in: fs) }.flatMap { directory in
-      options.ecosystems.sorted().map {
-        CatalogResult(
-          ecosystem: $0, source: directory, roots: [], components: [], edges: [:], completeness: .unknown,
-          project: directory)
-      }
-    }
-    let selectable = options.ecosystems.union(options.ecosystems.contains(.xcode) ? [.swiftpm] : [])
+    let unreadable = Self.unreadableResults(
+      walk.unreadable, ecosystems: options.ecosystems, isDirectory: { isDirectory($0, in: fs) })
+    var results = unreadable.results
+    let selectable = Self.selectable(options.ecosystems)
 
     let packages =
       options.useSwift && options.ecosystems.contains(.swiftpm)
@@ -97,7 +89,41 @@ public struct Scanner {
       results: results, rootName: options.name ?? options.root.standardizedFileURL.lastPathComponent,
       includeDev: options.includeDev)
     return SBOMDocument(
-      root: assembled.root, inventory: assembled.inventory, diagnostics: diagnostics + assembled.diagnostics)
+      root: assembled.root, inventory: assembled.inventory, diagnostics: unreadable.diagnostics + assembled.diagnostics)
+  }
+
+  /// Ecosystems whose catalogers run; see the file loop in `scan`.
+  private static func selectable(_ ecosystems: Set<Ecosystem>) -> Set<Ecosystem> {
+    ecosystems.union(ecosystems.contains(.xcode) ? [.swiftpm] : [])
+  }
+
+  /// Sections for entries the walk could not read. What an unreadable directory holds is unknown for
+  /// every ecosystem scanned; an unreadable entry named like an input file is that file's unknown
+  /// section and carries an error. Any other entry only gets a warning.
+  static func unreadableResults(
+    _ unreadable: [RelativePath], ecosystems: Set<Ecosystem>, isDirectory: (RelativePath) -> Bool
+  ) -> (results: [CatalogResult], diagnostics: [Diagnostic]) {
+    var results: [CatalogResult] = []
+    var diagnostics: [Diagnostic] = []
+    for path in unreadable {
+      let warning = Diagnostic(severity: .warning, source: path, message: "Skipped: cannot be read")
+      if isDirectory(path) {
+        diagnostics.append(warning)
+        results += ecosystems.sorted().map {
+          CatalogResult(
+            ecosystem: $0, source: path, roots: [], components: [], edges: [:], completeness: .unknown,
+            project: path)
+        }
+        continue
+      }
+      // Reported like a lockfile that cannot be read (README "Exit codes").
+      let error = Diagnostic(severity: .error, source: path, message: warning.message)
+      let unknown = CatalogerRegistry.catalogers(for: path, enabled: selectable(ecosystems))
+        .map { $0.unknownResult(for: path, diagnostic: error) }.filter { ecosystems.contains($0.ecosystem) }
+      if unknown.isEmpty { diagnostics.append(warning) }
+      results += unknown
+    }
+    return (results, diagnostics)
   }
 
   /// Root is excluded: an unreadable root fails the walk instead.

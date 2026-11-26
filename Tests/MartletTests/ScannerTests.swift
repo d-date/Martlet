@@ -1,5 +1,10 @@
 import Foundation
-import Martlet
+#if canImport(Glibc)
+  import Glibc
+#elseif canImport(Musl)
+  import Musl
+#endif
+@testable import Martlet
 import MartletCatalogers
 import MartletModel
 import MartletSwiftPM
@@ -154,6 +159,39 @@ private func scan(_ options: ScanOptions) async throws -> SBOMDocument {
     #expect(doc.inventory.sections.map(\.completeness) == [.unknown])
     #expect(doc.diagnostics.map(\.severity) == [.warning])
     #expect(doc.diagnostics.first?.source == RelativePath("secret"))
+  }
+#endif
+
+@Test func unreadableLockfileEntryIsAnUnknownSection() {
+  // On Linux a directory with read but no execute permission lists its entries, but they cannot be
+  // inspected, so the walk reports the lockfile itself as unreadable rather than its directory.
+  let (results, diagnostics) = Scanner.unreadableResults(
+    [RelativePath("web/package-lock.json"), RelativePath("web/README.md")], ecosystems: [.npm],
+    isDirectory: { _ in false })
+  #expect(results.map(\.source) == [RelativePath("web/package-lock.json")])
+  #expect(results.map(\.completeness) == [.unknown])
+  #expect(results.flatMap(\.diagnostics).map(\.source) == [RelativePath("web/package-lock.json")])
+  #expect(diagnostics.map(\.source) == [RelativePath("web/README.md")])
+}
+
+#if !os(Windows)
+  @Test func unsearchableDirectoryKeepsItsLockfileProject() async throws {
+    // Running as root ignores permissions; there is nothing to test then.
+    guard geteuid() != 0 else { return }
+    let root = try makeTemporaryDirectory()
+    let web = root.appendingPathComponent("web")
+    defer {
+      try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: web.path)
+      try? FileManager.default.removeItem(at: root)
+    }
+    try write(Data(contentsOf: mono.appendingPathComponent("web/package-lock.json")), to: "web/package-lock.json", in: root)
+    // Readable but not searchable. Darwin's Foundation fails the listing (the directory is unknown);
+    // swift-corelibs-foundation lists it and fails on the lockfile entry.
+    try FileManager.default.setAttributes([.posixPermissions: 0o444], ofItemAtPath: web.path)
+
+    let doc = try await scan(options(root, ecosystems: [.npm]))
+    #expect(doc.inventory.sections.map(\.project) == [RelativePath("web")])
+    #expect(doc.inventory.sections.map(\.completeness) == [.unknown])
   }
 #endif
 
