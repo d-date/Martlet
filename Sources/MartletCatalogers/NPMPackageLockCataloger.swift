@@ -338,7 +338,9 @@ private struct Graph {
     } else {
       return warn("Skipped '\(key)': no version")
     }
-    var name = entry.name ?? Self.name(fromKey: key)
+    // npm omits `name` when it equals the folder name; outside node_modules that folder is the location.
+    var name = entry.name
+      ?? (Self.isProject(key) ? location.string.split(separator: "/").last.map(String.init) : Self.name(fromKey: key))
     var actualVersion = version
     // `npm:real@1.2.3` is how npm records an alias; v1 puts it in `version`.
     if version.hasPrefix("npm:") {
