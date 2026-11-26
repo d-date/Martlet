@@ -357,7 +357,8 @@ private struct Graph {
     // URL specs in `version` instead, and then the version itself is unknown.
     let isSpec = actualVersion.contains(":") || actualVersion.contains("/")
     guard let packageSource = Self.source(of: isSpec ? actualVersion : entry.resolved) else {
-      return warn("Skipped '\(key)': '\(isSpec ? actualVersion : entry.resolved ?? "")' is not a known source")
+      let spec = removingUserinfo(isSpec ? actualVersion : entry.resolved ?? "")
+      return warn("Skipped '\(key)': '\(spec)' is not a known source")
     }
     let componentVersion = isSpec ? nil : actualVersion
 
