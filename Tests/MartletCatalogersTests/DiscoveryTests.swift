@@ -170,9 +170,10 @@ func unreadableSubdirectoryIsListedNotFatal() throws {
   var raw: [RelativePath: URL] = [:]
   var unreadable: [RelativePath] = []
   var collisions: [RelativePath: [String]] = [:]
+  var rejected: [RelativePath: String] = [:]
   LocalFileSystem(root: root).walkEntries(
     gone, in: RelativePath("web"), rules: rules, files: &files, raw: &raw, unreadable: &unreadable,
-    collisions: &collisions)
+    collisions: &collisions, rejected: &rejected)
   #expect(unreadable.map(\.string) == ["web/package-lock.json", "web/Carthage"])
   #expect(files.isEmpty)
 }
@@ -210,6 +211,33 @@ func unreadableSubdirectoryIsListedNotFatal() throws {
         RelativePath("app/ios"): ["app\\ios", "ios"],
         RelativePath("web/package-lock.json"): ["package-lock.json", "web\\package-lock.json"],
       ])
+  }
+
+  /// A name whose `\` would make it read as `..`, `.` or an empty segment would land outside its directory
+  /// (`..\evil`), on the directory itself (`\`) or on a sibling (`.\x`). It is unreadable under its name with
+  /// `\` spelled `%5C`, and nothing below it is listed.
+  @Test func namesThatDoNotReadAsAPathBelowTheirDirectoryAreUnreadable() throws {
+    let root = try makeTempTree([
+      "web/..\\evil/package-lock.json": "{}", "app/\\": "", "app/package-lock.json": "{}",
+      "lib/.\\x": "", "lib/x": "", "lib/a\\\\b": "", "lib/a\\..\\b": "",
+      // Still a plain nested path, as before.
+      "we\\ird/package-lock.json": "{}",
+    ])
+    defer { try? FileManager.default.removeItem(at: root) }
+    let fs = LocalFileSystem(root: root)
+    let result = try fs.walk(excluding: .defaults)
+    #expect(
+      result.files.map(\.string) == ["app/package-lock.json", "lib/x", "we/ird/package-lock.json"])
+    let rejected = ["app/%5C", "lib/.%5Cx", "lib/a%5C%5Cb", "lib/a%5C..%5Cb", "web/..%5Cevil"]
+    #expect(result.unreadable.map(\.string) == rejected)
+    #expect(result.collisions.isEmpty)
+    #expect(
+      result.rejectedNames == [
+        RelativePath("app/%5C"): "\\", RelativePath("lib/.%5Cx"): ".\\x", RelativePath("lib/a%5C%5Cb"): "a\\\\b",
+        RelativePath("lib/a%5C..%5Cb"): "a\\..\\b", RelativePath("web/..%5Cevil"): "..\\evil",
+      ])
+    // The unreadable path leads back to the raw entry.
+    #expect(try fs.url(RelativePath("web/..%5Cevil")).lastPathComponent == "..\\evil")
   }
 #endif
 

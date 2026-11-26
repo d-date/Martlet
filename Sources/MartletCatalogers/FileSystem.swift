@@ -15,11 +15,19 @@ public struct WalkResult: Sendable, Equatable {
   /// Paths that more than one entry reads as, with those entries' sorted raw names. Each is also in
   /// `unreadable`; neither entry, nor anything below one, is listed.
   public let collisions: [RelativePath: [String]]
+  /// Entries whose raw name would not read as a path below their directory once `\` is read as `/`
+  /// (`..\evil`, `\`, `.\x`), with that raw name. Each is listed under its name with `\` spelled `%5C`
+  /// and is also in `unreadable`; nothing below one is listed.
+  public let rejectedNames: [RelativePath: String]
 
-  public init(files: [RelativePath], unreadable: [RelativePath], collisions: [RelativePath: [String]] = [:]) {
+  public init(
+    files: [RelativePath], unreadable: [RelativePath], collisions: [RelativePath: [String]] = [:],
+    rejectedNames: [RelativePath: String] = [:]
+  ) {
     self.files = files
     self.unreadable = unreadable
     self.collisions = collisions
+    self.rejectedNames = rejectedNames
   }
 }
 
@@ -212,15 +220,16 @@ public struct LocalFileSystem: ReadOnlyFileSystem {
     var raw: [RelativePath: URL] = [:]
     var unreadable: [RelativePath] = []
     var collisions: [RelativePath: [String]] = [:]
+    var rejected: [RelativePath: String] = [:]
     // Only an unreadable root is fatal.
     let rootEntries = try entries(of: root)
     walkEntries(
       rootEntries, in: RelativePath("."), rules: rules, files: &files, raw: &raw, unreadable: &unreadable,
-      collisions: &collisions)
+      collisions: &collisions, rejected: &rejected)
     walked.set(raw)
     return WalkResult(
-      files: files.keys.sorted(), unreadable: Set(unreadable).union(collisions.keys).sorted(),
-      collisions: collisions.mapValues { $0.sorted() })
+      files: files.keys.sorted(), unreadable: Set(unreadable).union(collisions.keys).union(rejected.keys).sorted(),
+      collisions: collisions.mapValues { $0.sorted() }, rejectedNames: rejected)
   }
 
   private static let keys: [URLResourceKey] = [.isSymbolicLinkKey, .isDirectoryKey, .isRegularFileKey]
@@ -231,11 +240,17 @@ public struct LocalFileSystem: ReadOnlyFileSystem {
 
   func walkEntries(
     _ entries: [URL], in dir: RelativePath, rules: ExcludeRules, files: inout [RelativePath: URL],
-    raw: inout [RelativePath: URL], unreadable: inout [RelativePath], collisions: inout [RelativePath: [String]]
+    raw: inout [RelativePath: URL], unreadable: inout [RelativePath], collisions: inout [RelativePath: [String]],
+    rejected: inout [RelativePath: String]
   ) {
     for entry in entries {
+      let name = entry.lastPathComponent
+      // A `\` that makes a `..`, `.` or empty segment would put the entry outside `dir`, on `dir` itself or
+      // on a sibling. Windows names never hold `\`, so this only applies where it is an ordinary character.
+      let isRejected = name.split(separator: "\\", omittingEmptySubsequences: false)
+        .contains { $0.isEmpty || $0 == "." || $0 == ".." }
       // Normalized only for output and rule matching; `entry` keeps the raw on-disk name.
-      let path = dir.appending(RelativePath(entry.lastPathComponent))
+      let path = dir.appending(RelativePath(isRejected ? name.replacing("\\", with: "%5C") : name))
       if let first = raw[path] {
         // Another entry already reads as `path` (`a\b` beside `a/b`, or NFD beside NFC on byte-exact file
         // systems). Which one a reader would get is arbitrary, so neither is listed, nor anything below one.
@@ -249,6 +264,10 @@ public struct LocalFileSystem: ReadOnlyFileSystem {
         continue
       }
       raw[path] = entry
+      if isRejected {
+        if !rules.excludesDirectory(path) && !rules.excludesFile(path) { rejected[path] = name }
+        continue
+      }
       guard let values = try? entry.resourceValues(forKeys: Set(Self.keys)) else {
         // Whether it is a file or a directory is unknown; either rule excluding it would have skipped it.
         if !rules.excludesDirectory(path) && !rules.excludesFile(path) { unreadable.append(path) }
@@ -263,7 +282,7 @@ public struct LocalFileSystem: ReadOnlyFileSystem {
         }
         walkEntries(
           children, in: path, rules: rules, files: &files, raw: &raw, unreadable: &unreadable,
-          collisions: &collisions)
+          collisions: &collisions, rejected: &rejected)
       } else if values.isRegularFile == true, !rules.excludesFile(path) {
         files[path] = entry
       }
