@@ -126,7 +126,8 @@ public struct PackageURL: Hashable, Comparable, Sendable, CustomStringConvertibl
   /// Accepts `https://`, `http://`, `git://`, `ssh://` and scp-style `git@host:owner/repo`.
   /// The host is lowercased; owner and repo keep their case. A non-default port stays with the host
   /// (`host:8443`, ':' unencoded per ECMA-427), since it names another server. Returns nil when the URL
-  /// has no host, a non-numeric port or fewer than two path segments.
+  /// has no host, a non-numeric port, fewer than two path segments, or a URI path segment that does not
+  /// percent-decode to a plain segment.
   public static func swift(gitURL: String, version: String?) -> PackageURL? {
     guard !gitURL.contains("\\") else { return nil }
     var authority: Substring
@@ -162,7 +163,14 @@ public struct PackageURL: Hashable, Comparable, Sendable, CustomStringConvertibl
     let host = authority.lowercased() + (port.map { $0 == defaultPorts[scheme] ? "" : ":\($0)" } ?? "")
 
     if let cut = path.firstIndex(where: { $0 == "?" || $0 == "#" }) { path = path[..<cut] }
+    // A URI path is percent-encoded and is decoded once here, since the purl encodes it again; an
+    // scp-style path is not a URI, so its '%' is literal.
     var segments = path.split(separator: "/").map(String.init)
+    if !scheme.isEmpty {
+      guard let decoded = try? segments.map({ segment throws(PurlError) in try PurlCoding.decodeSegment(Substring(segment)) })
+      else { return nil }
+      segments = decoded
+    }
     if let last = segments.last, last.hasSuffix(".git") {
       segments[segments.count - 1] = String(last.dropLast(4))
     }
