@@ -494,3 +494,35 @@ private func catalogMono() throws -> [CatalogResult] {
     #expect(messages == ["package.json beside the v1 lock file cannot be read: direct dependencies are guessed"])
   }
 #endif
+
+#if !os(Windows)
+  /// A package.json the walk does not list (a symlink, or an excluded file) is missing to a v1 lock, as a
+  /// skipped Package.resolved is to the Swift path.
+  @Test func packageJSONTheWalkSkipsIsMissingBesideAV1Lock() async throws {
+    let root = try makeTemporaryDirectory()
+    let outside = try makeTemporaryDirectory()
+    defer {
+      try? FileManager.default.removeItem(at: root)
+      try? FileManager.default.removeItem(at: outside)
+    }
+    let lock = try Data(contentsOf: fixturesDirectory.appendingPathComponent("npm/lock-v1.json"))
+    let manifest = try Data(contentsOf: fixturesDirectory.appendingPathComponent("npm/lock-v1.package.json"))
+    try write(manifest, to: "package.json", in: outside)
+    try write(lock, to: "linked/package-lock.json", in: root)
+    try FileManager.default.createSymbolicLink(
+      at: root.appendingPathComponent("linked/package.json"),
+      withDestinationURL: outside.appendingPathComponent("package.json"))
+    try write(lock, to: "skipped/package-lock.json", in: root)
+    try write(manifest, to: "skipped/package.json", in: root)
+    try write(lock, to: "read/package-lock.json", in: root)
+    try write(manifest, to: "read/package.json", in: root)
+
+    let excludes = ExcludeRules(directoryNames: ExcludeRules.defaults.directoryNames, globs: ["skipped/package.json"])
+    let doc = try await scan(ScanOptions(root: root, excludes: excludes, ecosystems: [.npm], useSwift: false))
+    for name in ["linked", "skipped"] {
+      let messages = doc.diagnostics.filter { $0.source == RelativePath("\(name)/package-lock.json") }.map(\.message)
+      #expect(messages == ["No package.json beside the v1 lock file: direct dependencies are guessed"])
+    }
+    #expect(doc.inventory.sections.first { $0.project == RelativePath("read") }?.completeness == .complete)
+  }
+#endif
