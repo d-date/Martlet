@@ -312,17 +312,31 @@ private struct Graph {
       actualVersion = String(spec[spec.index(after: at)...])
     }
     guard let name, !name.isEmpty else { return warn("Skipped '\(key)': no package name") }
-    // git, file and URL specs in `version` (v1) are not versions.
-    guard !actualVersion.contains(":"), !actualVersion.contains("/") else {
-      return warn("Skipped '\(key)': version '\(actualVersion)' is not a registry version")
+    // v2/v3 keep the package.json version and record the source in `resolved`; v1 puts git, file and
+    // URL specs in `version` instead, and then the version itself is unknown.
+    let isSpec = actualVersion.contains(":") || actualVersion.contains("/")
+    guard let packageSource = Self.source(of: isSpec ? actualVersion : entry.resolved) else {
+      return warn("Skipped '\(key)': '\(isSpec ? actualVersion : entry.resolved ?? "")' is not a known source")
     }
-    // v2/v3 keep the package.json version for those specs and record the source in `resolved`.
-    if let resolved = entry.resolved, !resolved.isEmpty, !Self.isRegistryTarball(resolved) {
-      return warn("Skipped '\(key)': resolved '\(resolved)' is not a registry source")
-    }
+    let componentVersion = isSpec ? nil : actualVersion
 
-    let purl = PackageURL.npm(name: name, version: actualVersion)
-    let id = ComponentID.purl(purl)
+    // git and file sources are not the registry package of the same name, so a registry purl would
+    // invite false vulnerability matches. They are identified by their install location instead.
+    let purl: PackageURL?
+    let id: ComponentID
+    var vcs: VCSReference?
+    switch packageSource {
+    case .registry:
+      purl = PackageURL.npm(name: name, version: componentVersion)
+      id = .purl(purl!)
+    case .git(let reference):
+      purl = nil
+      id = .local(source.directory.appending(RelativePath(key)))
+      vcs = reference
+    case .local:
+      purl = nil
+      id = .local(source.directory.appending(RelativePath(key)))
+    }
     keyToID[key] = id
 
     var hashes: Set<Hash> = []
@@ -332,11 +346,11 @@ private struct Graph {
       if malformed { warn("Ignored malformed integrity of '\(key)'") }
     }
     let incoming = Component(
-      id: id, purl: purl, name: name, version: actualVersion,
+      id: id, purl: purl, name: name, version: componentVersion,
       // `devOptional` packages are also optional dependencies of production code, so
       // `npm install --omit=dev` installs them; only `dev` is dev-only.
       scope: entry.dev ? .optional : .required, hashes: hashes,
-      license: entry.license.map { LicenseInfo(declared: $0) }, foundIn: [source])
+      license: entry.license.map { LicenseInfo(declared: $0) }, vcs: vcs, foundIn: [source])
 
     if var existing = components[id] {
       existing.scope = max(existing.scope, incoming.scope)
@@ -348,13 +362,42 @@ private struct Graph {
     }
   }
 
-  /// npm registries, public or private, serve tarballs at `<registry>/<name>/-/<file>.tgz`.
-  /// git, `file:` and plain tarball URLs do not have that shape.
-  private static func isRegistryTarball(_ resolved: String) -> Bool {
-    guard let url = URL(string: resolved), let scheme = url.scheme?.lowercased(),
-      scheme == "https" || scheme == "http"
-    else { return false }
-    return url.path.contains("/-/")
+  private enum Source {
+    case registry, git(VCSReference), local
+  }
+
+  /// Classifies a `resolved` URL or v1 version spec. A missing one, or any http(s) URL other than a
+  /// GitHub tarball, is a registry install; registries differ in URL shape (GitHub Packages has no `/-/`).
+  /// `nil` means an unknown spec.
+  private static func source(of spec: String?) -> Source? {
+    guard let spec, !spec.isEmpty else { return .registry }
+    let lower = spec.lowercased()
+    if lower.hasPrefix("file:") { return .local }
+    if lower.hasPrefix("github:") {
+      let (path, revision) = splitFragment(String(spec.dropFirst("github:".count)))
+      return .git(VCSReference(url: "https://github.com/\(path).git", revision: revision))
+    }
+    if lower.hasPrefix("git+") || lower.hasPrefix("git:") {
+      let (url, revision) = splitFragment(lower.hasPrefix("git+") ? String(spec.dropFirst(4)) : spec)
+      return .git(VCSReference(url: url, revision: revision))
+    }
+    guard let url = URL(string: spec), let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http"
+    else { return nil }
+    // https://codeload.github.com/<owner>/<repo>/tar.gz/<revision>
+    if url.host?.lowercased() == "codeload.github.com" {
+      let parts = url.path.split(separator: "/")
+      guard parts.count >= 2 else { return nil }
+      return .git(
+        VCSReference(url: "https://github.com/\(parts[0])/\(parts[1])", revision: parts.count >= 4 ? String(parts[3]) : nil))
+    }
+    return .registry
+  }
+
+  /// `url#fragment` into the URL and the fragment (a commit for git specs).
+  private static func splitFragment(_ spec: String) -> (String, String?) {
+    guard let hash = spec.firstIndex(of: "#") else { return (spec, nil) }
+    let fragment = String(spec[spec.index(after: hash)...])
+    return (String(spec[..<hash]), fragment.isEmpty ? nil : fragment)
   }
 
   /// The package name for a `…/node_modules/<name>` key.
