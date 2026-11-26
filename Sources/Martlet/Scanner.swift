@@ -86,8 +86,7 @@ public struct Scanner {
         do {
           result = try cataloger.catalog(InputFile(path: path, data: data.get()), in: walked)
         } catch {
-          let diagnostic = Diagnostic(severity: .error, source: path, message: "Skipped: \(plainDescription(error))")
-          result = cataloger.unknownResult(for: path, diagnostic: diagnostic)
+          result = cataloger.unknownResult(for: path, diagnostic: .skipped(error, source: path))
         }
         if options.ecosystems.contains(result.ecosystem) { results.append(result) }
       }
@@ -128,14 +127,10 @@ public struct Scanner {
     var results: [CatalogResult] = []
     var diagnostics: [Diagnostic] = []
     for path in unreadable where !handled.contains(path) {
-      let warning = Diagnostic(severity: .warning, source: path, message: "Skipped: cannot be read")
+      let warning = Diagnostic.skipped(Diagnostic.cannotBeRead, severity: .warning, source: path)
       if isDirectory(path) {
         diagnostics.append(warning)
-        results += ecosystems.sorted().map {
-          CatalogResult(
-            ecosystem: $0, source: path, roots: [], components: [], edges: [:], completeness: .unknown,
-            project: path)
-        }
+        results += ecosystems.sorted().map { .unknown(ecosystem: $0, source: path, project: path) }
         continue
       }
       if let note = shrinkwrapPrecedenceNote(
@@ -145,7 +140,7 @@ public struct Scanner {
         continue
       }
       // Reported like a lockfile that cannot be read (README "Exit codes").
-      let error = Diagnostic(severity: .error, source: path, message: warning.message)
+      let error = Diagnostic.skipped(Diagnostic.cannotBeRead, source: path)
       var unknown = CatalogerRegistry.catalogers(for: path, enabled: selectable(ecosystems))
         .map { $0.unknownResult(for: path, diagnostic: error) }.filter { ecosystems.contains($0.ecosystem) }
       // A package is a project even when its manifest cannot be read. A Package.resolved beside it,
@@ -154,10 +149,7 @@ public struct Scanner {
       if path.lastComponent == "Package.swift", ecosystems.contains(.swiftpm),
         !files.contains(resolved), !unreadable.contains(resolved)
       {
-        unknown.append(
-          CatalogResult(
-            ecosystem: .swiftpm, source: path, roots: [], components: [], edges: [:], completeness: .unknown,
-            diagnostics: [error]))
+        unknown.append(.unknown(ecosystem: .swiftpm, source: path, diagnostics: [error]))
       }
       if unknown.isEmpty { diagnostics.append(warning) }
       results += unknown

@@ -22,9 +22,7 @@ public protocol Cataloger: Sendable {
 
 extension Cataloger {
   public func unknownResult(for path: RelativePath, diagnostic: Diagnostic) -> CatalogResult {
-    CatalogResult(
-      ecosystem: ecosystem, source: path, roots: [], components: [], edges: [:], completeness: .unknown,
-      diagnostics: [diagnostic])
+    .unknown(ecosystem: ecosystem, source: path, diagnostics: [diagnostic])
   }
 }
 
