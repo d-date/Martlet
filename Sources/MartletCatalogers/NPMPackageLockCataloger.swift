@@ -41,6 +41,7 @@ public struct NPMPackageLockCataloger: Cataloger {
       warn("Skipped '\(key)': not an object")
       skipped.insert(key)
     }
+    if let key = lock.malformedKey { throw CatalogerError.malformed("\(fileName): \(key) is not an object") }
     let isLegacy: Bool
     if let packages = lock.packages {
       isLegacy = false
@@ -98,6 +99,8 @@ private struct Lock: Decodable {
   let lockfileVersion: Int?
   let packages: [String: Lenient<Entry>]?
   let dependencies: [String: Lenient<LegacyEntry>]?
+  /// `packages`, or without it `dependencies`, when it is present but not an object of entries.
+  let malformedKey: String?
 
   private enum Keys: String, CodingKey { case lockfileVersion, packages, dependencies }
 
@@ -106,6 +109,9 @@ private struct Lock: Decodable {
     lockfileVersion = try? c.decodeIfPresent(Int.self, forKey: .lockfileVersion)
     packages = try? c.decodeIfPresent([String: Lenient<Entry>].self, forKey: .packages)
     dependencies = try? c.decodeIfPresent([String: Lenient<LegacyEntry>].self, forKey: .dependencies)
+    func isMalformed(_ key: Keys) -> Bool { c.contains(key) && (try? c.decodeNil(forKey: key)) == false }
+    malformedKey = packages == nil && isMalformed(.packages) ? "packages"
+      : packages == nil && dependencies == nil && isMalformed(.dependencies) ? "dependencies" : nil
   }
 }
 
