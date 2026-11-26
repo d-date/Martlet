@@ -229,6 +229,9 @@ private struct Graph {
   private var keyToID: [String: ComponentID] = [:]
   private var edges: [ComponentID: Set<ComponentID>] = [:]
   private var unresolved: Set<String> = []
+  /// "<owner>\u{0}<name>" pairs already warned about: a member's dependencies are seen both as
+  /// project roots and as its own edges.
+  private var warnedUnresolved: Set<String> = []
   private var outsideScanRoot: [String] = []
 
   init(
@@ -570,7 +573,9 @@ private struct Graph {
     }
     if required {
       unresolved.insert(name)
-      warn("Unresolved dependency '\(name)' of \(owner)")
+      if warnedUnresolved.insert("\(owner)\u{0}\(name)").inserted {
+        warn("Unresolved dependency '\(name)' of \(owner)")
+      }
     }
     return nil
   }
