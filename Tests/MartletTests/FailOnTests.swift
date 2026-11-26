@@ -1,6 +1,7 @@
 import Foundation
 import Martlet
 @testable import MartletCLI
+import MartletCatalogers
 import MartletModel
 import MartletSwiftPM
 import Testing
@@ -29,5 +30,19 @@ private func nativeDocument() throws -> SBOMDocument {
   let doc = SBOMDocument(
     root: native.root, inventory: native.inventory,
     diagnostics: native.diagnostics + [Diagnostic(severity: .warning, source: nil, message: "w")])
+  #expect(ScanCommand.shouldFail(.warning, doc))
+}
+
+@Test func incompleteSectionWithoutWarningsTripsFailOnWarning() throws {
+  // A Package.resolved section is incomplete (pins only) and emits no warning. `warning` is the
+  // strictest level, so it fails whatever `incomplete` fails.
+  let pins = try SwiftPMResolvedCataloger().catalog(
+    InputFile(
+      path: RelativePath("Package.resolved"),
+      data: Data(contentsOf: fixturesDirectory.appendingPathComponent("swiftpm/resolved-v3.json"))),
+    in: InMemoryFileSystem([:]))
+  let doc = DocumentAssembler.assemble(results: [pins], rootName: "sample", includeDev: false)
+  #expect(doc.diagnostics.isEmpty)
+  #expect(ScanCommand.shouldFail(.incomplete, doc))
   #expect(ScanCommand.shouldFail(.warning, doc))
 }

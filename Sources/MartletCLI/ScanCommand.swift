@@ -126,11 +126,13 @@ public struct ScanCommand: AsyncParsableCommand {
     .map(\.2)
   }
 
+  /// Each level fails on everything the level before it fails on.
   static func shouldFail(_ failOn: FailOn, _ document: SBOMDocument) -> Bool {
+    let incomplete = document.inventory.sections.contains { $0.completeness != .complete }
     switch failOn {
-    case .none: false
-    case .warning: document.diagnostics.contains { $0.severity != .note }
-    case .incomplete: document.inventory.sections.contains { $0.completeness != .complete }
+    case .none: return false
+    case .incomplete: return incomplete
+    case .warning: return incomplete || document.diagnostics.contains { $0.severity != .note }
     }
   }
 
