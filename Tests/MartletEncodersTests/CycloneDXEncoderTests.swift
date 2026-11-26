@@ -303,4 +303,33 @@ private func component(_ id: ComponentID, in json: [String: Any]) -> [String: An
     #expect(byRef[pin.rawValue] == nil)
     #expect(byRef[web.rawValue] == [leaf.rawValue])
   }
+
+  /// SwiftPM records a package's dependencies on its products, not on the package itself, so a
+  /// package with nested products is not known to be a leaf.
+  @Test func packagesWithNestedProductsAreNotKnownLeaves() throws {
+    let manifest = RelativePath("Package.swift")
+    let core = ComponentID.purl(PackageURL.swift(gitURL: "https://github.com/example/core", version: "1.0.0")!)
+    let coreProduct = core.product("Core")
+    let log = ComponentID.purl(PackageURL.swift(gitURL: "https://github.com/apple/swift-log", version: "1.17.2")!)
+
+    var inventory = Inventory()
+    let root = Component(id: top, name: "repo", kind: .application)
+    inventory.insert(root)
+    inventory.merge(
+      CatalogResult(
+        ecosystem: .swiftpm, source: manifest, roots: [coreProduct],
+        components: [
+          Component(id: core, name: "core", foundIn: [manifest]),
+          Component(id: coreProduct, name: "Core", kind: .framework, parent: core, foundIn: [manifest]),
+          Component(id: log, name: "swift-log", foundIn: [manifest]),
+        ],
+        edges: [top: [coreProduct], coreProduct: [log]], completeness: .complete))
+
+    let json = try encode(SBOMDocument(root: root, inventory: inventory, diagnostics: []))
+    let dependencies = try #require(json["dependencies"] as? [[String: Any]])
+    let byRef = Dictionary(uniqueKeysWithValues: dependencies.map { ($0["ref"] as! String, $0["dependsOn"] as! [String]) })
+    #expect(byRef[core.rawValue] == nil)
+    #expect(byRef[coreProduct.rawValue] == [log.rawValue])
+    #expect(byRef[log.rawValue] == [])
+  }
 }
