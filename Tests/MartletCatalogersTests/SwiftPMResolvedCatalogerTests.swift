@@ -196,3 +196,18 @@ private let incomplete = Completeness.incomplete(reason: "Package.resolved has n
       """)
   #expect(r.components.map(\.id) == [ComponentID.local(RelativePath("apps/Shared"))])
 }
+
+@Test func v1ScpStyleLocationWithoutUserIsRemote() throws {
+  // `host:path` with a dotted host is an scp-style remote, as PackageURL.swift(gitURL:) reads it.
+  let r = try run(
+    json: """
+      {"version": 1, "object": {"pins": [
+        {"package": "swift-log", "repositoryURL": "github.com:apple/swift-log.git",
+         "state": {"branch": null, "revision": "abc", "version": "1.17.2"}},
+        {"package": "Local", "repositoryURL": "../Local",
+         "state": {"branch": null, "revision": "def", "version": "1.0.0"}}
+      ]}}
+      """)
+  #expect(purls(r) == ["pkg:swift/github.com/apple/swift-log@1.17.2"])
+  #expect(r.components.map(\.id).contains(.local(RelativePath("../Local"))))
+}
