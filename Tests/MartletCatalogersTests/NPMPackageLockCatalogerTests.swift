@@ -124,12 +124,27 @@ private func version(of name: String, in r: CatalogResult) -> String? {
         "": {"dependencies": {"a": "1.0.0"}, "devDependencies": {"b": "1.0.0", "c": "1.0.0"}},
         "node_modules/a": {"version": "1.0.0"},
         "node_modules/b": {"version": "1.0.0", "dev": true},
-        "node_modules/c": {"version": "1.0.0", "devOptional": true}
+        "node_modules/c": {"version": "1.0.0", "dev": true, "optional": true}
       }}
       """)
   #expect(try component(mixed, id("a", "1.0.0")).scope == .required)
   #expect(try component(mixed, id("b", "1.0.0")).scope == .optional)
+  // An optional dependency of a dev dependency is still dev-only.
   #expect(try component(mixed, id("c", "1.0.0")).scope == .optional)
+}
+
+@Test func devOptionalIsInstalledWithoutDevAndStaysRequired() throws {
+  // npm sets devOptional when a package is a dev dependency and also an optional dependency of a
+  // non-dev package; `npm install --omit=dev` still installs it.
+  let r = try run(
+    json: """
+      {"lockfileVersion": 3, "packages": {
+        "": {"dependencies": {"a": "1.0.0"}, "devDependencies": {"c": "1.0.0"}},
+        "node_modules/a": {"version": "1.0.0", "optionalDependencies": {"c": "1.0.0"}},
+        "node_modules/c": {"version": "1.0.0", "devOptional": true}
+      }}
+      """)
+  #expect(try component(r, id("c", "1.0.0")).scope == .required)
 }
 
 @Test func optionalAloneStaysRequired() throws {
