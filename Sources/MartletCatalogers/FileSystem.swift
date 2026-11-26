@@ -9,25 +9,25 @@ public protocol ReadOnlyFileSystem: Sendable {
 }
 
 public struct WalkResult: Sendable, Equatable {
-  public let files: [RelativePath]
-  /// Sorted directories or entries that could not be read, or vanished during the walk, and were skipped.
-  public let unreadable: [RelativePath]
-  /// Paths that more than one entry reads as, with those entries' sorted raw names. Each is also in
-  /// `unreadable`; neither entry, nor anything below one, is listed.
-  public let collisions: [RelativePath: [String]]
-  /// Entries whose raw name would not read as a path below their directory once `\` is read as `/`
-  /// (`..\evil`, `\`, `.\x`), with that raw name. Each is listed under its name with `\` spelled `%5C`
-  /// and is also in `unreadable`; nothing below one is listed.
-  public let rejectedNames: [RelativePath: String]
+  /// Why the walk skipped an entry it could not read.
+  public enum SkipReason: Sendable, Equatable {
+    /// It could not be read, or vanished during the walk.
+    case unreadable
+    /// More than one entry reads as this path; their sorted raw names. Neither entry, nor anything below
+    /// one, is listed.
+    case collision([String])
+    /// The raw name would not read as a path below its directory once `\` is read as `/` (`..\evil`,
+    /// `\`, `.\x`). It is skipped under its name with `\` spelled `%5C`; nothing below it is listed.
+    case rejectedName(String)
+  }
 
-  public init(
-    files: [RelativePath], unreadable: [RelativePath], collisions: [RelativePath: [String]] = [:],
-    rejectedNames: [RelativePath: String] = [:]
-  ) {
+  public let files: [RelativePath]
+  /// Directories or entries that could not be read, and why.
+  public let unreadable: [RelativePath: SkipReason]
+
+  public init(files: [RelativePath], unreadable: [RelativePath: SkipReason] = [:]) {
     self.files = files
     self.unreadable = unreadable
-    self.collisions = collisions
-    self.rejectedNames = rejectedNames
   }
 }
 
@@ -62,6 +62,9 @@ public struct ExcludeRules: Sendable {
     }
     return matchesGlob(segments, isDirectory: true)
   }
+
+  /// Whether an entry of unknown kind at `path` is excluded: either rule would skip it.
+  func excludes(_ path: RelativePath) -> Bool { excludesDirectory(path) || excludesFile(path) }
 
   /// Whether the file at `path` is excluded by a glob. Directory rules are applied by the walker.
   func excludesFile(_ path: RelativePath) -> Bool {
@@ -156,7 +159,7 @@ public struct InMemoryFileSystem: ReadOnlyFileSystem {
   public func exists(_ p: RelativePath) -> Bool { files[p] != nil }
 
   public func walk(excluding rules: ExcludeRules) throws -> WalkResult {
-    WalkResult(files: files.keys.filter { !rules.excludes(file: $0) }.sorted(), unreadable: [])
+    WalkResult(files: files.keys.filter { !rules.excludes(file: $0) }.sorted())
   }
 }
 
@@ -216,20 +219,27 @@ public struct LocalFileSystem: ReadOnlyFileSystem {
   }
 
   public func walk(excluding rules: ExcludeRules) throws -> WalkResult {
-    var files: [RelativePath: URL] = [:]
-    var raw: [RelativePath: URL] = [:]
-    var unreadable: [RelativePath] = []
-    var collisions: [RelativePath: [String]] = [:]
-    var rejected: [RelativePath: String] = [:]
+    var state = WalkState()
     // Only an unreadable root is fatal.
     let rootEntries = try entries(of: root)
-    walkEntries(
-      rootEntries, in: RelativePath("."), rules: rules, files: &files, raw: &raw, unreadable: &unreadable,
-      collisions: &collisions, rejected: &rejected)
-    walked.set(raw)
-    return WalkResult(
-      files: files.keys.sorted(), unreadable: Set(unreadable).union(collisions.keys).union(rejected.keys).sorted(),
-      collisions: collisions.mapValues { $0.sorted() }, rejectedNames: rejected)
+    walkEntries(rootEntries, in: RelativePath("."), rules: rules, state: &state)
+    walked.set(state.raw)
+    return WalkResult(files: state.files.keys.sorted(), unreadable: state.skipped)
+  }
+
+  /// What a walk has found so far.
+  struct WalkState {
+    var files: [RelativePath: URL] = [:]
+    /// Every entry seen, by the path it reads as.
+    var raw: [RelativePath: URL] = [:]
+    var skipped: [RelativePath: WalkResult.SkipReason] = [:]
+
+    /// Forgets `path` as a file and everything recorded below it.
+    mutating func prune(below path: RelativePath) {
+      let below = path.string + "/"
+      files = files.filter { $0.key != path && !$0.key.string.hasPrefix(below) }
+      skipped = skipped.filter { !$0.key.string.hasPrefix(below) }
+    }
   }
 
   private static let keys: [URLResourceKey] = [.isSymbolicLinkKey, .isDirectoryKey, .isRegularFileKey]
@@ -238,11 +248,7 @@ public struct LocalFileSystem: ReadOnlyFileSystem {
     try FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: Self.keys, options: [])
   }
 
-  func walkEntries(
-    _ entries: [URL], in dir: RelativePath, rules: ExcludeRules, files: inout [RelativePath: URL],
-    raw: inout [RelativePath: URL], unreadable: inout [RelativePath], collisions: inout [RelativePath: [String]],
-    rejected: inout [RelativePath: String]
-  ) {
+  func walkEntries(_ entries: [URL], in dir: RelativePath, rules: ExcludeRules, state: inout WalkState) {
     for entry in entries {
       let name = entry.lastPathComponent
       // A `\` that makes a `..`, `.` or empty segment would put the entry outside `dir`, on `dir` itself or
@@ -251,42 +257,38 @@ public struct LocalFileSystem: ReadOnlyFileSystem {
         .contains { $0.isEmpty || $0 == "." || $0 == ".." }
       // Normalized only for output and rule matching; `entry` keeps the raw on-disk name.
       let path = dir.appending(RelativePath(isRejected ? name.replacing("\\", with: "%5C") : name))
-      if let first = raw[path] {
+      if let first = state.raw[path] {
         // Another entry already reads as `path` (`a\b` beside `a/b`, or NFD beside NFC on byte-exact file
         // systems). Which one a reader would get is arbitrary, so neither is listed, nor anything below one.
         // Whether it is a file or a directory is unknown; either rule excluding it would have skipped it.
-        if !rules.excludesDirectory(path) && !rules.excludesFile(path) {
-          collisions[path, default: [first.lastPathComponent]].append(entry.lastPathComponent)
+        state.prune(below: path)
+        if !rules.excludes(path) {
+          var names = [first.lastPathComponent]
+          if case .collision(let seen) = state.skipped[path] { names = seen }
+          state.skipped[path] = .collision((names + [entry.lastPathComponent]).sorted())
         }
-        let below = path.string + "/"
-        files = files.filter { $0.key != path && !$0.key.string.hasPrefix(below) }
-        unreadable.removeAll { $0.string.hasPrefix(below) }
-        collisions = collisions.filter { !$0.key.string.hasPrefix(below) }
-        rejected = rejected.filter { !$0.key.string.hasPrefix(below) }
         continue
       }
-      raw[path] = entry
+      state.raw[path] = entry
       if isRejected {
-        if !rules.excludesDirectory(path) && !rules.excludesFile(path) { rejected[path] = name }
+        if !rules.excludes(path) { state.skipped[path] = .rejectedName(name) }
         continue
       }
       guard let values = try? entry.resourceValues(forKeys: Set(Self.keys)) else {
         // Whether it is a file or a directory is unknown; either rule excluding it would have skipped it.
-        if !rules.excludesDirectory(path) && !rules.excludesFile(path) { unreadable.append(path) }
+        if !rules.excludes(path) { state.skipped[path] = .unreadable }
         continue
       }
       if values.isSymbolicLink == true { continue }
       if values.isDirectory == true {
         if rules.excludesDirectory(path) { continue }
         guard let children = try? self.entries(of: entry) else {
-          unreadable.append(path)
+          state.skipped[path] = .unreadable
           continue
         }
-        walkEntries(
-          children, in: path, rules: rules, files: &files, raw: &raw, unreadable: &unreadable,
-          collisions: &collisions, rejected: &rejected)
+        walkEntries(children, in: path, rules: rules, state: &state)
       } else if values.isRegularFile == true, !rules.excludesFile(path) {
-        files[path] = entry
+        state.files[path] = entry
       }
     }
   }

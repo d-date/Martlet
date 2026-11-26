@@ -70,5 +70,5 @@ func markResolved(_ package: URL, pins resolved: Data? = nil) throws {
 func walked(files: [RelativePath] = [], unreadable: [RelativePath]) -> WalkedFileSystem {
   WalkedFileSystem(
     base: LocalFileSystem(root: URL(fileURLWithPath: "/nonexistent", isDirectory: true)),
-    walk: WalkResult(files: files, unreadable: unreadable))
+    walk: WalkResult(files: files, unreadable: Dictionary(uniqueKeysWithValues: unreadable.map { ($0, .unreadable) })))
 }

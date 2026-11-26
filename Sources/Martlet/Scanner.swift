@@ -96,7 +96,7 @@ public struct Scanner {
       results: results, rootName: options.rootName,
       includeDev: options.includeDev)
     return SBOMDocument(
-      root: assembled.root, inventory: assembled.inventory, diagnostics: Self.collisionWarnings(walk) + Self.rejectedNameWarnings(walk) + unreadable.diagnostics + notes + assembled.diagnostics)
+      root: assembled.root, inventory: assembled.inventory, diagnostics: Self.skipWarnings(walk) + unreadable.diagnostics + notes + assembled.diagnostics)
   }
 
   /// Ecosystems whose catalogers run; see the file loop in `scan`.
@@ -126,7 +126,7 @@ public struct Scanner {
   ) -> (results: [CatalogResult], diagnostics: [Diagnostic]) {
     var results: [CatalogResult] = []
     var diagnostics: [Diagnostic] = []
-    for path in walked.walk.unreadable where !handled.contains(path) {
+    for path in walked.walk.unreadable.keys.sorted() where !handled.contains(path) {
       let warning = Diagnostic.skipped(Diagnostic.cannotBeRead, severity: .warning, source: path)
       if isDirectory(path) {
         diagnostics.append(warning)
@@ -153,22 +153,19 @@ public struct Scanner {
     return (results, diagnostics)
   }
 
-  /// Why each colliding path is also reported as one that cannot be read.
-  static func collisionWarnings(_ walk: WalkResult) -> [Diagnostic] {
-    walk.collisions.keys.sorted().map { path in
-      let names = walk.collisions[path]!.map { "'\($0)'" }.joined(separator: " and ")
-      return Diagnostic(
-        severity: .warning, source: path,
-        message: "Skipped: \(names) have the same path once `\\` is read as `/` and names are NFC-normalized")
-    }
-  }
-
-  /// Why each rejected name is also reported as one that cannot be read.
-  static func rejectedNameWarnings(_ walk: WalkResult) -> [Diagnostic] {
-    walk.rejectedNames.keys.sorted().map { path in
-      Diagnostic(
-        severity: .warning, source: path,
-        message: "Skipped: '\(walk.rejectedNames[path]!)' does not read as a path below its directory once `\\` is read as `/`")
+  /// Why each colliding path or rejected name is also reported as one that cannot be read.
+  static func skipWarnings(_ walk: WalkResult) -> [Diagnostic] {
+    walk.unreadable.keys.sorted().compactMap { path in
+      let reason: String
+      switch walk.unreadable[path]! {
+      case .unreadable: return nil
+      case .collision(let names):
+        reason = names.map { "'\($0)'" }.joined(separator: " and ")
+          + " have the same path once `\\` is read as `/` and names are NFC-normalized"
+      case .rejectedName(let name):
+        reason = "'\(name)' does not read as a path below its directory once `\\` is read as `/`"
+      }
+      return .skipped(reason, severity: .warning, source: path)
     }
   }
 

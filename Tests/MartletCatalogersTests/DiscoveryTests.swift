@@ -156,7 +156,7 @@ func unreadableSubdirectoryIsListedNotFatal() throws {
   }
   let result = try LocalFileSystem(root: root).walk(excluding: .defaults)
   #expect(result.files.map(\.string) == ["ok/a.json", "z.json"])
-  #expect(result.unreadable.map(\.string) == ["locked"])
+  #expect(result.unreadable == [RelativePath("locked"): .unreadable])
 }
 #endif
 
@@ -166,16 +166,10 @@ func unreadableSubdirectoryIsListedNotFatal() throws {
   defer { try? FileManager.default.removeItem(at: root) }
   let gone = ["package-lock.json", "node_modules", "notes.tmp", "Carthage"].map { root.appendingPathComponent($0) }
   let rules = ExcludeRules(directoryNames: ExcludeRules.defaults.directoryNames, globs: ["*.tmp"])
-  var files: [RelativePath: URL] = [:]
-  var raw: [RelativePath: URL] = [:]
-  var unreadable: [RelativePath] = []
-  var collisions: [RelativePath: [String]] = [:]
-  var rejected: [RelativePath: String] = [:]
-  LocalFileSystem(root: root).walkEntries(
-    gone, in: RelativePath("web"), rules: rules, files: &files, raw: &raw, unreadable: &unreadable,
-    collisions: &collisions, rejected: &rejected)
-  #expect(unreadable.map(\.string) == ["web/package-lock.json", "web/Carthage"])
-  #expect(files.isEmpty)
+  var state = LocalFileSystem.WalkState()
+  LocalFileSystem(root: root).walkEntries(gone, in: RelativePath("web"), rules: rules, state: &state)
+  #expect(state.skipped == [RelativePath("web/package-lock.json"): .unreadable, RelativePath("web/Carthage"): .unreadable])
+  #expect(state.files.isEmpty)
 }
 
 @Test func decomposedNameIsListedNormalizedAndReadable() throws {
@@ -205,11 +199,10 @@ func unreadableSubdirectoryIsListedNotFatal() throws {
     defer { try? FileManager.default.removeItem(at: root) }
     let result = try LocalFileSystem(root: root).walk(excluding: .defaults)
     #expect(result.files.map(\.string) == ["app/other.json", "web/package.json"])
-    #expect(result.unreadable.map(\.string) == ["app/ios", "web/package-lock.json"])
     #expect(
-      result.collisions == [
-        RelativePath("app/ios"): ["app\\ios", "ios"],
-        RelativePath("web/package-lock.json"): ["package-lock.json", "web\\package-lock.json"],
+      result.unreadable == [
+        RelativePath("app/ios"): .collision(["app\\ios", "ios"]),
+        RelativePath("web/package-lock.json"): .collision(["package-lock.json", "web\\package-lock.json"]),
       ])
   }
 
@@ -225,9 +218,7 @@ func unreadableSubdirectoryIsListedNotFatal() throws {
     defer { try? FileManager.default.removeItem(at: root) }
     let result = try LocalFileSystem(root: root).walk(excluding: .defaults)
     #expect(result.files.isEmpty)
-    #expect(result.unreadable.map(\.string) == ["x/a"])
-    #expect(result.collisions == [RelativePath("x/a"): ["a", "x\\a"]])
-    #expect(result.rejectedNames.isEmpty)
+    #expect(result.unreadable == [RelativePath("x/a"): .collision(["a", "x\\a"])])
   }
 
   /// A name whose `\` would make it read as `..`, `.` or an empty segment would land outside its directory
@@ -245,13 +236,11 @@ func unreadableSubdirectoryIsListedNotFatal() throws {
     let result = try fs.walk(excluding: .defaults)
     #expect(
       result.files.map(\.string) == ["app/package-lock.json", "lib/x", "we/ird/package-lock.json"])
-    let rejected = ["app/%5C", "lib/.%5Cx", "lib/a%5C%5Cb", "lib/a%5C..%5Cb", "web/..%5Cevil"]
-    #expect(result.unreadable.map(\.string) == rejected)
-    #expect(result.collisions.isEmpty)
     #expect(
-      result.rejectedNames == [
-        RelativePath("app/%5C"): "\\", RelativePath("lib/.%5Cx"): ".\\x", RelativePath("lib/a%5C%5Cb"): "a\\\\b",
-        RelativePath("lib/a%5C..%5Cb"): "a\\..\\b", RelativePath("web/..%5Cevil"): "..\\evil",
+      result.unreadable == [
+        RelativePath("app/%5C"): .rejectedName("\\"), RelativePath("lib/.%5Cx"): .rejectedName(".\\x"),
+        RelativePath("lib/a%5C%5Cb"): .rejectedName("a\\\\b"), RelativePath("lib/a%5C..%5Cb"): .rejectedName("a\\..\\b"),
+        RelativePath("web/..%5Cevil"): .rejectedName("..\\evil"),
       ])
     // The unreadable path leads back to the raw entry.
     #expect(try fs.url(RelativePath("web/..%5Cevil")).lastPathComponent == "..\\evil")
