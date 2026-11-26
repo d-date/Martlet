@@ -17,6 +17,7 @@ public struct SwiftPMIntegration {
   static let toolchainWarning = "Swift 6.4+ not found; dependency graph is incomplete"
   static let unresolvedWarning =
     "dependencies are not resolved locally; run `swift package resolve` for a complete graph"
+  static let nativeFailureReason = "SwiftPM native SBOM failed; dependency graph is incomplete"
 
   private let runner: any ToolRunner
   private let root: URL
@@ -53,13 +54,17 @@ public struct SwiftPMIntegration {
     guard let version = await toolchain.version(runner), version >= Self.minimumVersion else {
       return resolvedFallback(packageDirectory, reason: Self.toolchainWarning)
     }
+    // A failing tool (for example a stale checkout that --disable-automatic-resolution rejects) still
+    // leaves the pins in Package.resolved.
+    let message: String
     do {
       return try await native(packageDirectory)
     } catch let failure as Failure {
-      return rootOnly(packageDirectory, message: failure.message)
+      message = failure.message
     } catch {
-      return rootOnly(packageDirectory, message: "SwiftPM native SBOM failed: \(plainDescription(error))")
+      message = "SwiftPM native SBOM failed: \(plainDescription(error))"
     }
+    return resolvedFallback(packageDirectory, reason: Self.nativeFailureReason, warning: message)
   }
 
   private struct Failure: Error { let message: String }
@@ -118,9 +123,12 @@ public struct SwiftPMIntegration {
     return output.stdout
   }
 
-  private func resolvedFallback(_ packageDirectory: RelativePath, reason: String) -> CatalogResult {
+  /// - Parameter message: The warning to report; defaults to `reason`.
+  private func resolvedFallback(
+    _ packageDirectory: RelativePath, reason: String, warning message: String? = nil
+  ) -> CatalogResult {
     let path = packageDirectory.appending(RelativePath("Package.resolved"))
-    let warning = Diagnostic(severity: .warning, source: path, message: reason)
+    let warning = Diagnostic(severity: .warning, source: path, message: message ?? reason)
     let file: InputFile
     do {
       file = InputFile(path: path, data: try Data(contentsOf: url(path)))
@@ -137,13 +145,6 @@ public struct SwiftPMIntegration {
       return rootOnly(
         packageDirectory, completeness: .incomplete(reason: reason), diagnostics: [warning, unreadable])
     }
-  }
-
-  private func rootOnly(_ packageDirectory: RelativePath, message: String) -> CatalogResult {
-    let manifest = packageDirectory.appending(RelativePath("Package.swift"))
-    return rootOnly(
-      packageDirectory, completeness: .unknown,
-      diagnostics: [Diagnostic(severity: .warning, source: manifest, message: message)])
   }
 
   /// Only the root package, for when its dependencies cannot be read.
