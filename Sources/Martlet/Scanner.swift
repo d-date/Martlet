@@ -58,7 +58,7 @@ public struct Scanner {
     let unreadable = Self.unreadableResults(
       walk.unreadable, ecosystems: options.ecosystems, handled: handled, isDirectory: { isDirectory($0, in: fs) })
     var results = unreadable.results
-    let integration = SwiftPMIntegration(runner: runner, root: options.root, fileSystem: fs)
+    let integration = SwiftPMIntegration(runner: runner, root: options.root, fileSystem: fs, walk: walk)
     for package in packages {
       results.append(await integration.catalog(packageDirectory: package))
     }

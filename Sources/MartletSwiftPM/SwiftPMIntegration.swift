@@ -22,16 +22,26 @@ public struct SwiftPMIntegration {
   private let runner: any ToolRunner
   private let root: URL
   private let fs: LocalFileSystem
+  /// Files and uninspectable entries of the scan's walk.
+  private let listed: Set<RelativePath>
+  private let unreadable: Set<RelativePath>
   private let toolchain = ToolchainCache()
 
   /// - Parameters:
   ///   - root: The scan root; package directories are relative to it.
   ///   - fileSystem: The scan's file system over `root`. After a walk it maps paths to their raw
   ///     on-disk names, which RelativePath does not preserve.
-  public init(runner: some ToolRunner, root: URL, fileSystem: LocalFileSystem? = nil) {
+  ///   - walk: The scan's walk of `root`. A `Package.resolved` is read only where it lists the file, so a
+  ///     symlinked or excluded one is missing here as it is to `--no-swift`. Defaults to walking `root`
+  ///     with the default excludes.
+  public init(runner: some ToolRunner, root: URL, fileSystem: LocalFileSystem? = nil, walk: WalkResult? = nil) {
     self.runner = runner
     self.root = Self.realPath(root)
-    self.fs = fileSystem ?? LocalFileSystem(root: root)
+    let fs = fileSystem ?? LocalFileSystem(root: root)
+    self.fs = fs
+    let walk = walk ?? (try? fs.walk(excluding: .defaults)) ?? WalkResult(files: [], unreadable: [])
+    self.listed = Set(walk.files)
+    self.unreadable = Set(walk.unreadable)
   }
 
   /// SwiftPM reports real paths (e.g. `/private/var/...` for `/var/...` on macOS), so the scan root must be
@@ -102,7 +112,8 @@ public struct SwiftPMIntegration {
     }
     let cyclonedx = try Data(contentsOf: outputDirectory.appendingPathComponent(files[0]))
     let showDependencies = try await swiftPackage(packagePath, "show-dependencies", ["--format", "json"])
-    let resolved = try? Data(contentsOf: url(packageDirectory.appending(RelativePath("Package.resolved"))))
+    let resolvedPath = packageDirectory.appending(RelativePath("Package.resolved"))
+    let resolved = listed.contains(resolvedPath) ? try? Data(contentsOf: url(resolvedPath)) : nil
     return try NativeSBOMReader.read(
       cyclonedx: cyclonedx, showDependencies: showDependencies, resolved: resolved,
       packageDirectory: packageDirectory, scanRoot: root.path)
@@ -131,12 +142,22 @@ public struct SwiftPMIntegration {
     let path = packageDirectory.appending(RelativePath("Package.resolved"))
     var warning = Diagnostic(severity: .warning, source: path, message: message ?? reason)
     // Without Package.resolved the warning belongs to the manifest, the only file that exists.
-    guard FileManager.default.fileExists(atPath: url(path).path) else {
+    guard listed.contains(path) || unreadable.contains(path) else {
       warning = Diagnostic(
         severity: .warning, source: packageDirectory.appending(RelativePath("Package.swift")),
         message: warning.message)
       return rootOnly(packageDirectory, completeness: .incomplete(reason: reason), diagnostics: [warning])
     }
+    // A file that cannot be read or parsed is reported like the file loop reports it, as with `--no-swift`.
+    func unknown(_ message: String) -> CatalogResult {
+      let error = Diagnostic(severity: .error, source: path, message: message)
+      let r = SwiftPMResolvedCataloger().unknownResult(for: path, diagnostic: error)
+      return CatalogResult(
+        ecosystem: r.ecosystem, source: r.source, roots: r.roots, components: r.components, edges: r.edges,
+        completeness: r.completeness, diagnostics: [warning] + r.diagnostics, project: r.project)
+    }
+    // An entry the walk could not inspect may be a symlink, so it is not opened.
+    guard listed.contains(path) else { return unknown("Skipped: cannot be read") }
     do {
       let file = InputFile(path: path, data: try Data(contentsOf: url(path)))
       let r = try SwiftPMResolvedCataloger().catalog(file, in: fs)
@@ -144,12 +165,7 @@ public struct SwiftPMIntegration {
         ecosystem: r.ecosystem, source: r.source, roots: r.roots, components: r.components, edges: r.edges,
         completeness: r.completeness, diagnostics: [warning] + r.diagnostics, project: r.project)
     } catch {
-      // A file that cannot be read or parsed is reported like the file loop reports it, as with `--no-swift`.
-      let error = Diagnostic(severity: .error, source: path, message: "Skipped: \(plainDescription(error))")
-      let r = SwiftPMResolvedCataloger().unknownResult(for: path, diagnostic: error)
-      return CatalogResult(
-        ecosystem: r.ecosystem, source: r.source, roots: r.roots, components: r.components, edges: r.edges,
-        completeness: r.completeness, diagnostics: [warning] + r.diagnostics, project: r.project)
+      return unknown("Skipped: \(plainDescription(error))")
     }
   }
 

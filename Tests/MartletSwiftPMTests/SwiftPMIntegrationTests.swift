@@ -4,6 +4,7 @@ import Foundation
 #elseif canImport(Musl)
   import Musl
 #endif
+import MartletCatalogers
 import MartletModel
 import MartletSwiftPM
 import Testing
@@ -237,8 +238,10 @@ func fallsBackWhenSwiftMissing(version: String) async throws {
 }
 
 /// Exercises the glue between commands without a toolchain: the fake writes the native fixture into
-/// the `--sbom-output-dir` it is given and answers `show-dependencies` with the fixture.
-@Test func combinesFakeToolOutputs() async throws {
+/// the `--sbom-output-dir` it is given and answers `show-dependencies` with the fixture. Pins come from
+/// Package.resolved only where the walk lists it.
+@Test(arguments: [true, false])
+func combinesFakeToolOutputs(resolvedListed: Bool) async throws {
   let root = try rootWithResolved()
   defer { try? FileManager.default.removeItem(at: root) }
   let native = try fixture("swiftpm/native-sample.cdx.json")
@@ -256,10 +259,12 @@ func fallsBackWhenSwiftMissing(version: String) async throws {
     if args.contains("show-dependencies") { return output(stdout: showDeps) }
     throw ToolMissing()
   }
-  let r = await SwiftPMIntegration(runner: runner, root: root).catalog(packageDirectory: RelativePath("App"))
+  let walk = WalkResult(files: resolvedListed ? [RelativePath("App/Package.resolved")] : [], unreadable: [])
+  let r = await SwiftPMIntegration(runner: runner, root: root, walk: walk).catalog(packageDirectory: RelativePath("App"))
   #expect(r.completeness == .complete)
   #expect(r.roots == [.local(RelativePath("App"))])
-  #expect(r.components.contains { $0.id == logPackage && $0.vcs?.revision == "c7413d967b97aae67c46452bf7645bdb7b200e8e" })
+  let revision = resolvedListed ? "c7413d967b97aae67c46452bf7645bdb7b200e8e" : nil
+  #expect(r.components.contains { $0.id == logPackage && $0.vcs?.revision == revision })
   #expect(r.edges[ComponentID.local(RelativePath("App")).product("App")]?.contains(logPackage.product("Logging")) == true)
 }
 
@@ -388,3 +393,28 @@ func detectsSwiftVersion(text: String, expected: SwiftVersion) async {
     }
   }
 #endif
+
+@Test func readsResolvedFileOnlyWhereTheWalkListsIt() async throws {
+  let root = try rootWithResolved(resolvedLocally: false)
+  defer { try? FileManager.default.removeItem(at: root) }
+  let resolved = RelativePath("App/Package.resolved")
+  func catalog(_ walk: WalkResult) async -> CatalogResult {
+    await SwiftPMIntegration(runner: FakeRunner { _, _ in throw ToolMissing() }, root: root, walk: walk)
+      .catalog(packageDirectory: RelativePath("App"))
+  }
+
+  // Not listed (a symlink or an excluded file): missing, though it is on disk.
+  let skipped = await catalog(WalkResult(files: [], unreadable: []))
+  #expect(skipped.components.map(\.id) == [.local(RelativePath("App"))])
+  #expect(skipped.diagnostics.map(\.source) == [RelativePath("App/Package.swift")])
+
+  // Uninspectable: an error, without opening what may be a symlink.
+  let unreadable = await catalog(WalkResult(files: [], unreadable: [resolved]))
+  #expect(unreadable.completeness == .unknown)
+  #expect(unreadable.components.isEmpty)
+  #expect(unreadable.diagnostics.map(\.severity) == [.warning, .error])
+  #expect(unreadable.diagnostics.last?.message == "Skipped: cannot be read")
+
+  let listed = await catalog(WalkResult(files: [resolved], unreadable: []))
+  #expect(listed.components.contains { $0.id == logPackage })
+}
