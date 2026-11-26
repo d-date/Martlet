@@ -83,6 +83,9 @@ public struct NPMPackageLockCataloger: Cataloger {
   }
 }
 
+/// The install directory segment of a lock key, with its separator.
+private let nodeModules = "node_modules/"
+
 // MARK: - Lock file schema
 
 /// Decodes `T` or yields `nil`, so one malformed entry cannot fail the whole file.
@@ -192,7 +195,7 @@ extension NPMPackageLockCataloger {
   ) {
     for name in tree.keys.sorted() {
       let node = tree[name]!
-      let key = prefix + "node_modules/" + name
+      let key = prefix + nodeModules + name
       guard let legacy = node.value else {
         skip(key)
         continue
@@ -215,10 +218,13 @@ extension NPMPackageLockCataloger {
 private struct Graph {
   let entries: [String: Entry]
   let isLegacy: Bool
-  /// The project's own manifest for v1 locks; `nil` when package.json is missing, unreadable or malformed.
-  let legacyRoot: Entry?
-  /// Why `legacyRoot` is `nil`.
+  /// The project's own entry: the `""` entry, or package.json for v1 locks; `nil` when it is missing (for
+  /// v1, when package.json is missing, unreadable or malformed).
+  let root: Entry?
+  /// Why a v1 lock's `root` is `nil`.
   let legacyRootProblem: String
+  /// The root's `workspaces` globs, as path segments.
+  private let workspacePatterns: [[String]]
   let source: RelativePath
   var diagnostics: [Diagnostic]
   /// Keys of installs that have no component: not an object, or skipped with a warning when cataloged.
@@ -241,8 +247,10 @@ private struct Graph {
     self.entries = entries
     self.skipped = skipped
     self.isLegacy = isLegacy
-    self.legacyRoot = legacyRoot
+    let root = isLegacy ? legacyRoot : entries[""]
+    self.root = root
     self.legacyRootProblem = legacyRootProblem
+    workspacePatterns = (root?.workspaces ?? []).map { RelativePath($0).string.split(separator: "/").map(String.init) }
     self.source = source
     self.diagnostics = diagnostics
   }
@@ -264,7 +272,6 @@ private struct Graph {
 
     var roots: Set<ComponentID> = []
     var incompleteReasons: [String] = []
-    let root = isLegacy ? legacyRoot : entries[""]
     if let root {
       addRoots(of: root, from: "", owner: "the project", reportMissing: true, into: &roots)
     } else if !isLegacy {
@@ -280,26 +287,21 @@ private struct Graph {
     }
 
     for key in keys where entries[key]?.link != true && keyToID[key] != nil {
-      let entry = entries[key]!
       let from = keyToID[key]!
       // Dev dependencies are installed only for the project and its workspace members.
-      let isRegistryInstall = !Self.isProject(key)
-      let required = (isRegistryInstall ? entry.dependencies : entry.dependencies.merging(entry.devDependencies) { a, _ in a })
-        .keys.sorted()
-      let soft = entry.optionalDependencies.keys.sorted() + entry.peerDependencies.keys.sorted()
-      for (name, isRequired) in required.map({ ($0, true) }) + soft.filter({ !required.contains($0) }).map({ ($0, false) }) {
+      for (name, isRequired) in Self.declared(entries[key]!, includeDev: Self.isProject(key)) {
         if let to = connect(name, from: key, owner: "'\(key)'", required: isRequired), to != from {
           edges[from, default: []].insert(to)
         }
       }
     }
 
-    if isLegacy && legacyRoot == nil {
+    if isLegacy && root == nil {
       // Without package.json, a top-level install that nothing else requires is the best stand-in.
       warn("\(legacyRootProblem): direct dependencies are guessed")
       incompleteReasons.append("v1 lockfile without a usable package.json: direct dependencies guessed")
       let required = Set(edges.values.flatMap { $0 })
-      let topLevel = keys.filter { $0.hasPrefix("node_modules/") && Self.isProject(String($0.dropFirst(13))) }
+      let topLevel = keys.filter { $0.hasPrefix(nodeModules) && Self.isProject(String($0.dropFirst(nodeModules.count))) }
       let topIDs = topLevel.compactMap { keyToID[$0] }
       let unreferenced = topIDs.filter { !required.contains($0) }
       roots = Set(unreferenced.isEmpty ? topIDs : unreferenced)
@@ -321,29 +323,31 @@ private struct Graph {
   private mutating func addRoots(
     of root: Entry, from key: String, owner: String, reportMissing: Bool, into roots: inout Set<ComponentID>
   ) {
-    let direct = root.dependencies.merging(root.devDependencies) { a, _ in a }
-    for name in direct.keys.sorted() {
-      if let id = connect(name, from: key, owner: owner, required: reportMissing) { roots.insert(id) }
+    for (name, isRequired) in Self.declared(root, includeDev: true) {
+      if let id = connect(name, from: key, owner: owner, required: isRequired && reportMissing) { roots.insert(id) }
     }
-    // npm leaves out optional dependencies it could not install, so a missing one is not unresolved.
-    let soft = root.optionalDependencies.merging(root.peerDependencies) { a, _ in a }
-    for name in soft.keys.sorted() where direct[name] == nil {
-      if let id = connect(name, from: key, owner: owner, required: false) { roots.insert(id) }
-    }
+  }
+
+  /// The dependencies `entry` declares, sorted, required ones first. npm leaves out optional and peer
+  /// dependencies it could not install, so a missing one is not unresolved; one also declared as required
+  /// is required.
+  private static func declared(_ entry: Entry, includeDev: Bool) -> [(name: String, required: Bool)] {
+    let direct = includeDev ? entry.dependencies.merging(entry.devDependencies) { a, _ in a } : entry.dependencies
+    let soft = entry.optionalDependencies.merging(entry.peerDependencies) { a, _ in a }.keys.filter { direct[$0] == nil }
+    return direct.keys.sorted().map { ($0, true) } + soft.sorted().map { ($0, false) }
   }
 
   /// Installed outside `node_modules`: the project, a workspace member or a `file:` link target.
   /// Only a whole `node_modules` path segment counts: `x_node_modules/` is an ordinary folder.
   private static func isProject(_ key: String) -> Bool {
-    !key.hasPrefix("node_modules/") && !key.contains("/node_modules/")
+    !key.hasPrefix(nodeModules) && !key.contains("/" + nodeModules)
   }
 
   /// A workspace member: a key outside `node_modules` matching the root's `workspaces` globs.
   private func isMember(_ key: String) -> Bool {
     guard Self.isProject(key) else { return false }
     let segments = RelativePath(key).string.split(separator: "/").map(String.init)
-    let patterns = (isLegacy ? legacyRoot : entries[""])?.workspaces ?? []
-    return patterns.contains { Glob.matches(pattern: RelativePath($0).string.split(separator: "/").map(String.init), segments: segments) }
+    return workspacePatterns.contains { Glob.matches(pattern: $0, segments: segments) }
   }
 
   // MARK: Components
@@ -399,24 +403,14 @@ private struct Graph {
     // git and file sources, workspace members and v1 tarball specs are not (or not provably) the registry
     // package of the same name, so a registry purl would invite false vulnerability matches. They are
     // identified by their location instead.
-    let purl: PackageURL?
-    let id: ComponentID
+    var purl: PackageURL?
     var vcs: VCSReference?
     switch packageSource {
-    case .registry where Self.isProject(key) || isSpec:
-      purl = nil
-      id = .local(source.directory.appending(key))
-    case .registry:
-      purl = PackageURL.npm(name: name, version: componentVersion)
-      id = .purl(purl!)
-    case .git(let reference):
-      purl = nil
-      id = .local(source.directory.appending(key))
-      vcs = reference
-    case .local:
-      purl = nil
-      id = .local(source.directory.appending(key))
+    case .registry where Self.isProject(key) || isSpec, .local: break
+    case .registry: purl = PackageURL.npm(name: name, version: componentVersion)
+    case .git(let reference): vcs = reference
     }
+    let id = purl.map(ComponentID.purl) ?? .local(location)
     keyToID[key] = id
 
     var hashes: Set<Hash> = []
@@ -485,8 +479,8 @@ private struct Graph {
     let start: String.Index
     if let range = key.range(of: "/node_modules/", options: .backwards) {
       start = range.upperBound
-    } else if key.hasPrefix("node_modules/") {
-      start = key.index(key.startIndex, offsetBy: "node_modules/".count)
+    } else if key.hasPrefix(nodeModules) {
+      start = key.index(key.startIndex, offsetBy: nodeModules.count)
     } else {
       return nil
     }
@@ -531,14 +525,14 @@ private struct Graph {
   private func lookup(_ name: String, from key: String) -> String? {
     var base = key
     while true {
-      let candidate = (base.isEmpty ? "" : base + "/") + "node_modules/" + name
+      let candidate = (base.isEmpty ? "" : base + "/") + nodeModules + name
       if entries[candidate] != nil { return target(of: candidate) }
       if skipped.contains(candidate) { return candidate }
       if let range = base.range(of: "/node_modules/", options: .backwards) {
         base = String(base[..<range.lowerBound])
       } else if base.isEmpty || base == ".." || base.hasSuffix("/..") {
         return nil
-      } else if base.hasPrefix("node_modules/") {
+      } else if base.hasPrefix(nodeModules) {
         // A top-level install: only the root `node_modules` is left.
         base = ""
       } else {
