@@ -316,6 +316,10 @@ private struct Graph {
     guard !actualVersion.contains(":"), !actualVersion.contains("/") else {
       return warn("Skipped '\(key)': version '\(actualVersion)' is not a registry version")
     }
+    // v2/v3 keep the package.json version for those specs and record the source in `resolved`.
+    if let resolved = entry.resolved, !resolved.isEmpty, !Self.isRegistryTarball(resolved) {
+      return warn("Skipped '\(key)': resolved '\(resolved)' is not a registry source")
+    }
 
     let purl = PackageURL.npm(name: name, version: actualVersion)
     let id = ComponentID.purl(purl)
@@ -342,6 +346,15 @@ private struct Graph {
     } else {
       components[id] = incoming
     }
+  }
+
+  /// npm registries, public or private, serve tarballs at `<registry>/<name>/-/<file>.tgz`.
+  /// git, `file:` and plain tarball URLs do not have that shape.
+  private static func isRegistryTarball(_ resolved: String) -> Bool {
+    guard let url = URL(string: resolved), let scheme = url.scheme?.lowercased(),
+      scheme == "https" || scheme == "http"
+    else { return false }
+    return url.path.contains("/-/")
   }
 
   /// The package name for a `…/node_modules/<name>` key.
