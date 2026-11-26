@@ -160,6 +160,21 @@ func unreadableSubdirectoryIsListedNotFatal() throws {
 }
 #endif
 
+@Test func entriesThatVanishBeforeInspectionAreUnreadableUnlessExcluded() throws {
+  // An entry listed but gone (or not inspectable, as with some Windows ACLs) by the time its type is read.
+  let root = try makeTempTree([:])
+  defer { try? FileManager.default.removeItem(at: root) }
+  let gone = ["package-lock.json", "node_modules", "notes.tmp", "Carthage"].map { root.appendingPathComponent($0) }
+  let rules = ExcludeRules(directoryNames: ExcludeRules.defaults.directoryNames, globs: ["*.tmp"])
+  var files: [RelativePath: URL] = [:]
+  var raw: [RelativePath: URL] = [:]
+  var unreadable: [RelativePath] = []
+  LocalFileSystem(root: root).walkEntries(
+    gone, in: RelativePath("web"), rules: rules, files: &files, raw: &raw, unreadable: &unreadable)
+  #expect(unreadable.map(\.string) == ["web/package-lock.json", "web/Carthage"])
+  #expect(files.isEmpty)
+}
+
 @Test func decomposedNameIsListedNormalizedAndReadable() throws {
   let root = FileManager.default.temporaryDirectory.appendingPathComponent("martlet-\(UUID().uuidString)")
   try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
