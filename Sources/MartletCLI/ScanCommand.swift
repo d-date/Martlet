@@ -32,7 +32,7 @@ public struct ScanCommand: AsyncParsableCommand {
   @Flag(help: "Read Package.resolved instead of asking the Swift toolchain.") var noSwift = false
   @Option(help: "Name of the top-level component and of the output files.") var name: String?
   @Flag(help: "Include development dependencies.") var includeDev = false
-  @Option(help: "Timestamp source: auto (SOURCE_DATE_EPOCH, git commit, epoch) or now.")
+  @Option(help: "Timestamp source: auto (SOURCE_DATE_EPOCH, git commit unless --no-swift, epoch) or now.")
   var timestamp: TimestampOption = .auto
   @Option(help: "Exit with 1 when the scan is incomplete or has warnings or errors: none, incomplete, warning.")
   var failOn: FailOn = .none
@@ -85,7 +85,8 @@ public struct ScanCommand: AsyncParsableCommand {
 
     let time = await resolveTimestamp(
       timestamp == .now ? .now : .auto, environment: ProcessInfo.processInfo.environment,
-      gitCommitTime: { await Self.gitCommitTime(root) })
+      // --no-swift promises that nothing from the repository runs, so git is not asked either.
+      gitCommitTime: { noSwift ? nil : await Self.gitCommitTime(root) })
     let meta = DocumentMetadata(timestamp: time, toolVersion: martletVersion)
 
     let last = root.lastPathComponent
