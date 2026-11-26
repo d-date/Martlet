@@ -632,6 +632,28 @@ private func npmLock(_ name: String) -> Data {
       ])
   }
 
+  /// A package-lock.json the walk cannot read is ignored like a readable one when npm-shrinkwrap.json,
+  /// readable or not, sits beside it: npm installs from the shrinkwrap either way.
+  @Test(arguments: [false, true])
+  func unreadablePackageLockBesideShrinkwrapIsIgnored(shrinkwrapCollides: Bool) async throws {
+    let root = try makeTemporaryDirectory()
+    defer { try? FileManager.default.removeItem(at: root) }
+    try write(npmLock("from-shrinkwrap"), to: "web/npm-shrinkwrap.json", in: root)
+    try write(npmLock("from-lock"), to: "web/package-lock.json", in: root)
+    // Collisions make both unreadable.
+    try write(npmLock("from-backslash"), to: "web\\package-lock.json", in: root)
+    if shrinkwrapCollides { try write(npmLock("other"), to: "web\\npm-shrinkwrap.json", in: root) }
+
+    let doc = try await scan(options(root, ecosystems: [.npm]))
+    #expect(doc.inventory.sections.map(\.source.string) == ["web/npm-shrinkwrap.json"])
+    #expect(doc.inventory.sections.map(\.completeness) == [shrinkwrapCollides ? .unknown : .complete])
+    let lock = RelativePath("web/package-lock.json")
+    #expect(
+      doc.diagnostics.filter { $0.source == lock && $0.severity != .warning } == [
+        Diagnostic(severity: .note, source: lock, message: "Ignored: npm-shrinkwrap.json takes precedence")
+      ])
+  }
+
   /// `..\evil` would read as a path outside `web`, and `\` as `app` itself. Neither is read: the directory is
   /// an unknown project under its own name, and `app` keeps its lockfile.
   @Test func namesThatDoNotReadAsAPathBelowTheirDirectoryAreSkipped() async throws {
