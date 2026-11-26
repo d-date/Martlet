@@ -30,7 +30,7 @@ public struct ExcludeRules: Sendable {
 
   public static let defaults = ExcludeRules(
     directoryNames: [
-      ".git", ".build", "DerivedData", "node_modules", "Pods", "Carthage/Checkouts", "Carthage/Build",
+      ".git", ".build", ".swiftpm", "DerivedData", "node_modules", "Pods", "Carthage/Checkouts", "Carthage/Build",
       "vendor", "target", "bin", ".venv", ".dart_tool",
     ], globs: [])
 
