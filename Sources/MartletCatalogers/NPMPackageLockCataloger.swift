@@ -58,12 +58,22 @@ public struct NPMPackageLockCataloger: Cataloger {
 
     // v1 does not record the project's own dependencies; they come from the sibling package.json.
     var legacyRoot: Entry?
-    if isLegacy {
-      let manifest = file.path.directory.appending(RelativePath("package.json"))
-      legacyRoot = (try? fs.read(manifest)).flatMap { try? JSONDecoder().decode(Entry.self, from: $0) }
+    var legacyRootProblem = "No package.json beside the v1 lock file"
+    let manifest = file.path.directory.appending(RelativePath("package.json"))
+    if isLegacy, fs.exists(manifest) {
+      if let data = try? fs.read(manifest) {
+        do {
+          legacyRoot = try JSONDecoder().decode(Entry.self, from: data)
+        } catch {
+          legacyRootProblem = "package.json beside the v1 lock file is malformed: \(plainDescription(error))"
+        }
+      } else {
+        legacyRootProblem = "package.json beside the v1 lock file cannot be read"
+      }
     }
     var graph = Graph(
-      entries: entries, isLegacy: isLegacy, legacyRoot: legacyRoot, source: file.path, diagnostics: diagnostics)
+      entries: entries, isLegacy: isLegacy, legacyRoot: legacyRoot, legacyRootProblem: legacyRootProblem,
+      source: file.path, diagnostics: diagnostics)
     return graph.result()
   }
 }
@@ -200,8 +210,10 @@ extension NPMPackageLockCataloger {
 private struct Graph {
   let entries: [String: Entry]
   let isLegacy: Bool
-  /// The project's own manifest for v1 locks; `nil` when package.json is missing or malformed.
+  /// The project's own manifest for v1 locks; `nil` when package.json is missing, unreadable or malformed.
   let legacyRoot: Entry?
+  /// Why `legacyRoot` is `nil`.
+  let legacyRootProblem: String
   let source: RelativePath
   var diagnostics: [Diagnostic]
 
@@ -212,12 +224,13 @@ private struct Graph {
   private var outsideScanRoot: [String] = []
 
   init(
-    entries: [String: Entry], isLegacy: Bool, legacyRoot: Entry?, source: RelativePath,
+    entries: [String: Entry], isLegacy: Bool, legacyRoot: Entry?, legacyRootProblem: String, source: RelativePath,
     diagnostics: [Diagnostic]
   ) {
     self.entries = entries
     self.isLegacy = isLegacy
     self.legacyRoot = legacyRoot
+    self.legacyRootProblem = legacyRootProblem
     self.source = source
     self.diagnostics = diagnostics
   }
@@ -265,8 +278,8 @@ private struct Graph {
 
     if isLegacy && legacyRoot == nil {
       // Without package.json, a top-level install that nothing else requires is the best stand-in.
-      warn("No package.json beside the v1 lock file: direct dependencies are guessed")
-      incompleteReasons.append("v1 lockfile without package.json: direct dependencies guessed")
+      warn("\(legacyRootProblem): direct dependencies are guessed")
+      incompleteReasons.append("v1 lockfile without a usable package.json: direct dependencies guessed")
       let required = Set(edges.values.flatMap { $0 })
       let topLevel = keys.filter { $0.hasPrefix("node_modules/") && !$0.dropFirst(13).contains("node_modules/") }
       let topIDs = topLevel.compactMap { keyToID[$0] }

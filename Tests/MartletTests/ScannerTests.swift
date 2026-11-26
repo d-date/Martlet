@@ -474,3 +474,23 @@ private func catalogMono() throws -> [CatalogResult] {
     #expect(doc.inventory.sections.map(\.completeness) == [.unknown])
   }
 #endif
+
+#if !os(Windows)
+  @Test func unreadablePackageJSONBesideAV1LockIsNotCalledMissing() async throws {
+    // Running as root ignores permissions; there is nothing to test then.
+    guard geteuid() != 0 else { return }
+    let root = try makeTemporaryDirectory()
+    let manifest = root.appendingPathComponent("web/package.json")
+    defer {
+      try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: manifest.path)
+      try? FileManager.default.removeItem(at: root)
+    }
+    try write(Data(contentsOf: fixturesDirectory.appendingPathComponent("npm/lock-v1.json")), to: "web/package-lock.json", in: root)
+    try write(Data(contentsOf: fixturesDirectory.appendingPathComponent("npm/lock-v1.package.json")), to: "web/package.json", in: root)
+    try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: manifest.path)
+
+    let doc = try await scan(options(root, ecosystems: [.npm]))
+    let messages = doc.diagnostics.filter { $0.source == RelativePath("web/package-lock.json") }.map(\.message)
+    #expect(messages == ["package.json beside the v1 lock file cannot be read: direct dependencies are guessed"])
+  }
+#endif

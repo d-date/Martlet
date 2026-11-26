@@ -433,11 +433,20 @@ private func v1Manifest() throws -> String {
 
 @Test func v1WithoutManifestGuessesRootsAndIsIncomplete() throws {
   let expected = Completeness.incomplete(
-    reason: "v1 lockfile without package.json: direct dependencies guessed")
+    reason: "v1 lockfile without a usable package.json: direct dependencies guessed")
   for files in [[String: String](), ["package.json": "{ not json"]] {
     let r = try run(try fixture("npm/lock-v1.json"), files: files)
     #expect(r.completeness == expected)
     #expect(r.diagnostics.count == 1 && r.diagnostics[0].severity == .warning)
+    // A malformed package.json is told apart from a missing one, with the decode error.
+    let message = r.diagnostics.first?.message ?? ""
+    if files.isEmpty {
+      #expect(message == "No package.json beside the v1 lock file: direct dependencies are guessed")
+    } else {
+      #expect(message.hasPrefix("package.json beside the v1 lock file is malformed: "))
+      #expect(message.hasSuffix(": direct dependencies are guessed"))
+      #expect(message.count > "package.json beside the v1 lock file is malformed: : direct dependencies are guessed".count)
+    }
     // The heuristic falls back to top-level installs nothing else resolves to.
     #expect(r.roots.contains(id("eventemitter3", "4.0.0")))
     #expect(!r.roots.isEmpty)
