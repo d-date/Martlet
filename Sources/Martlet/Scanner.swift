@@ -186,6 +186,8 @@ public struct Scanner {
     return FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) && isDirectory.boolValue
   }
 
+  /// The package may have no dependencies, and then it never gets a Package.resolved; Martlet cannot tell
+  /// without evaluating the manifest, so it stays incomplete either way.
   static let unresolvedReason =
-    "Package.swift without Package.resolved; run with Swift 6.4 or resolve dependencies"
+    "Package.swift without Package.resolved: its dependencies are unknown. A package with no dependencies has none to resolve; otherwise resolve them or run with Swift 6.4"
 }

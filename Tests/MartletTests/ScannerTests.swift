@@ -678,3 +678,18 @@ private func npmLock(_ name: String) -> Data {
       ])
   }
 #endif
+
+/// Without Package.resolved the dependencies are unknown, so the package stays incomplete; the warning
+/// says so rather than only telling the user to resolve, since a package without dependencies has
+/// nothing to resolve and never gets one.
+@Test func packageWithoutResolvedFileWarnsThatDependenciesAreUnknown() async throws {
+  let root = try makeTemporaryDirectory()
+  defer { try? FileManager.default.removeItem(at: root) }
+  try write(Data("// swift-tools-version: 6.0\n".utf8), to: "App/Package.swift", in: root)
+  let doc = try await scan(options(root))
+  #expect(doc.inventory.sections.map(\.completeness) == [.incomplete(reason: Scanner.unresolvedReason)])
+  let warning = try #require(doc.diagnostics.first { $0.source == RelativePath("App/Package.swift") })
+  #expect(warning.severity == .warning)
+  #expect(warning.message.contains("dependencies are unknown"))
+  #expect(warning.message.contains("no dependencies"))
+}
