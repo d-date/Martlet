@@ -147,7 +147,8 @@ public struct LocalFileSystem: ReadOnlyFileSystem {
 
   public init(root: URL) { self.root = root }
 
-  /// Maps normalized paths to the raw on-disk URLs seen during `walk`; names are never re-encoded for I/O.
+  /// Maps normalized paths of the files and directories seen during `walk` to their raw on-disk URLs;
+  /// names are never re-encoded for I/O.
   private final class WalkedPaths: @unchecked Sendable {
     private let lock = NSLock()
     private var urls: [RelativePath: URL] = [:]
@@ -165,14 +166,27 @@ public struct LocalFileSystem: ReadOnlyFileSystem {
     }
   }
 
-  private func url(_ p: RelativePath) throws -> URL {
+  /// The on-disk URL of `p`. A path the walk saw keeps its raw name (RelativePath folds `\` to `/` and
+  /// NFD to NFC, which byte-exact filesystems do not match); a path below a walked directory, such as
+  /// one inside an excluded `.build`, keeps that directory's raw name.
+  public func url(_ p: RelativePath) throws -> URL {
+    if p.string == "." { return root }
     if let raw = walked[p] { return raw }
     let segments = p.string.split(separator: "/")
     // `:` is rejected so a segment such as `C:` cannot escape the root on Windows.
     if segments.contains(where: { $0 == ".." || $0.contains(":") }) {
       throw FileSystemError(message: "Unsafe path: \(p.string)")
     }
-    return p.string == "." ? root : root.appendingPathComponent(p.string)
+    var base = root
+    var consumed = 0
+    for count in stride(from: segments.count - 1, to: 0, by: -1) {
+      if let raw = walked[RelativePath(segments.prefix(count).joined(separator: "/"))] {
+        base = raw
+        consumed = count
+        break
+      }
+    }
+    return segments.dropFirst(consumed).reduce(base) { $0.appendingPathComponent(String($1)) }
   }
 
   public func read(_ p: RelativePath) throws -> Data { try Data(contentsOf: url(p)) }
@@ -184,11 +198,13 @@ public struct LocalFileSystem: ReadOnlyFileSystem {
 
   public func walk(excluding rules: ExcludeRules) throws -> WalkResult {
     var files: [RelativePath: URL] = [:]
+    var raw: [RelativePath: URL] = [:]
     var unreadable: [RelativePath] = []
     // Only an unreadable root is fatal.
     let rootEntries = try entries(of: root)
-    walkEntries(rootEntries, in: RelativePath("."), rules: rules, files: &files, unreadable: &unreadable)
-    walked.set(files)
+    walkEntries(
+      rootEntries, in: RelativePath("."), rules: rules, files: &files, raw: &raw, unreadable: &unreadable)
+    walked.set(raw)
     return WalkResult(files: files.keys.sorted(), unreadable: unreadable.sorted())
   }
 
@@ -200,11 +216,12 @@ public struct LocalFileSystem: ReadOnlyFileSystem {
 
   private func walkEntries(
     _ entries: [URL], in dir: RelativePath, rules: ExcludeRules, files: inout [RelativePath: URL],
-    unreadable: inout [RelativePath]
+    raw: inout [RelativePath: URL], unreadable: inout [RelativePath]
   ) {
     for entry in entries {
       // Normalized only for output and rule matching; `entry` keeps the raw on-disk name.
       let path = dir.appending(RelativePath(entry.lastPathComponent))
+      raw[path] = entry
       guard let values = try? entry.resourceValues(forKeys: Set(Self.keys)) else {
         unreadable.append(path)
         continue
@@ -216,7 +233,7 @@ public struct LocalFileSystem: ReadOnlyFileSystem {
           unreadable.append(path)
           continue
         }
-        walkEntries(children, in: path, rules: rules, files: &files, unreadable: &unreadable)
+        walkEntries(children, in: path, rules: rules, files: &files, raw: &raw, unreadable: &unreadable)
       } else if values.isRegularFile == true, !rules.excludesFile(path) {
         files[path] = entry
       }

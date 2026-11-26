@@ -20,11 +20,16 @@ public struct SwiftPMIntegration {
 
   private let runner: any ToolRunner
   private let root: URL
+  private let fs: LocalFileSystem
 
-  /// - Parameter root: The scan root; package directories are relative to it.
-  public init(runner: some ToolRunner, root: URL) {
+  /// - Parameters:
+  ///   - root: The scan root; package directories are relative to it.
+  ///   - fileSystem: The scan's file system over `root`. After a walk it maps paths to their raw
+  ///     on-disk names, which RelativePath does not preserve.
+  public init(runner: some ToolRunner, root: URL, fileSystem: LocalFileSystem? = nil) {
     self.runner = runner
     self.root = Self.realPath(root)
+    self.fs = fileSystem ?? LocalFileSystem(root: root)
   }
 
   /// SwiftPM reports real paths (e.g. `/private/var/...` for `/var/...` on macOS), so the scan root must be
@@ -59,7 +64,7 @@ public struct SwiftPMIntegration {
   private struct Failure: Error { let message: String }
 
   private func native(_ packageDirectory: RelativePath) async throws -> CatalogResult {
-    let packagePath = url(packageDirectory).path
+    let packagePath = Self.realPath(url(packageDirectory)).path
     let outputDirectory = FileManager.default.temporaryDirectory
       .appendingPathComponent("martlet-sbom-\(UUID().uuidString)", isDirectory: true)
     try FileManager.default.createDirectory(at: outputDirectory, withIntermediateDirectories: true)
@@ -106,7 +111,7 @@ public struct SwiftPMIntegration {
       return rootOnly(packageDirectory, completeness: .incomplete(reason: reason), diagnostics: [warning])
     }
     do {
-      let r = try SwiftPMResolvedCataloger().catalog(file, in: LocalFileSystem(root: root))
+      let r = try SwiftPMResolvedCataloger().catalog(file, in: fs)
       return CatalogResult(
         ecosystem: r.ecosystem, source: r.source, roots: r.roots, components: r.components, edges: r.edges,
         completeness: r.completeness, diagnostics: [warning] + r.diagnostics, project: r.project)
@@ -137,7 +142,8 @@ public struct SwiftPMIntegration {
       diagnostics: diagnostics)
   }
 
+  /// The raw on-disk URL of `path`, which may not be a real path; see `realPath`.
   private func url(_ path: RelativePath) -> URL {
-    path.string == "." ? root : root.appendingPathComponent(path.string)
+    (try? fs.url(path)) ?? root.appendingPathComponent(path.string)
   }
 }
