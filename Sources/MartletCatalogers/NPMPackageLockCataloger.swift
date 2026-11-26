@@ -280,7 +280,7 @@ private struct Graph {
       let entry = entries[key]!
       let from = keyToID[key]!
       // Dev dependencies are installed only for the project and its workspace members.
-      let isRegistryInstall = key.contains("node_modules/")
+      let isRegistryInstall = !Self.isProject(key)
       let required = (isRegistryInstall ? entry.dependencies : entry.dependencies.merging(entry.devDependencies) { a, _ in a })
         .keys.sorted()
       let soft = entry.optionalDependencies.keys.sorted() + entry.peerDependencies.keys.sorted()
@@ -296,7 +296,7 @@ private struct Graph {
       warn("\(legacyRootProblem): direct dependencies are guessed")
       incompleteReasons.append("v1 lockfile without a usable package.json: direct dependencies guessed")
       let required = Set(edges.values.flatMap { $0 })
-      let topLevel = keys.filter { $0.hasPrefix("node_modules/") && !$0.dropFirst(13).contains("node_modules/") }
+      let topLevel = keys.filter { $0.hasPrefix("node_modules/") && Self.isProject(String($0.dropFirst(13))) }
       let topIDs = topLevel.compactMap { keyToID[$0] }
       let unreferenced = topIDs.filter { !required.contains($0) }
       roots = Set(unreferenced.isEmpty ? topIDs : unreferenced)
@@ -330,7 +330,10 @@ private struct Graph {
   }
 
   /// Installed outside `node_modules`: the project, a workspace member or a `file:` link target.
-  private static func isProject(_ key: String) -> Bool { !key.contains("node_modules/") }
+  /// Only a whole `node_modules` path segment counts: `x_node_modules/` is an ordinary folder.
+  private static func isProject(_ key: String) -> Bool {
+    !key.hasPrefix("node_modules/") && !key.contains("/node_modules/")
+  }
 
   /// A workspace member: a key outside `node_modules` matching the root's `workspaces` globs.
   private func isMember(_ key: String) -> Bool {
@@ -476,10 +479,15 @@ private struct Graph {
 
   /// The package name for a `…/node_modules/<name>` key.
   private static func name(fromKey key: String) -> String? {
-    guard let range = key.range(of: "node_modules/", options: .backwards),
-      range.lowerBound == key.startIndex || key[key.index(before: range.lowerBound)] == "/"
-    else { return nil }
-    let name = String(key[range.upperBound...])
+    let start: String.Index
+    if let range = key.range(of: "/node_modules/", options: .backwards) {
+      start = range.upperBound
+    } else if key.hasPrefix("node_modules/") {
+      start = key.index(key.startIndex, offsetBy: "node_modules/".count)
+    } else {
+      return nil
+    }
+    let name = String(key[start...])
     return name.isEmpty ? nil : name
   }
 
