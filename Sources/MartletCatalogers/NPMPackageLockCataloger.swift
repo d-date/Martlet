@@ -514,8 +514,9 @@ private struct Graph {
 
   // MARK: Resolution
 
-  /// Resolves `name` as Node does for the package at `key`: `<key>/node_modules/<name>`, then each
-  /// enclosing `node_modules`, ending at the top-level `node_modules/<name>`. Links resolve to their target.
+  /// Resolves `name` as Node does for the package at `key`: `<key>/node_modules/<name>`, then the
+  /// `node_modules` of each real ancestor directory. Links resolve to their target. The lock directory's
+  /// `node_modules` is an ancestor of every key except a `../` link target, which walks up to `..` only.
   private func lookup(_ name: String, from key: String) -> String? {
     var base = key
     while true {
@@ -524,11 +525,14 @@ private struct Graph {
       if skipped.contains(candidate) { return candidate }
       if let range = base.range(of: "/node_modules/", options: .backwards) {
         base = String(base[..<range.lowerBound])
-      } else if base.isEmpty {
+      } else if base.isEmpty || base == ".." || base.hasSuffix("/..") {
         return nil
-      } else {
-        // A top-level install or a workspace directory: only the root `node_modules` is left.
+      } else if base.hasPrefix("node_modules/") {
+        // A top-level install: only the root `node_modules` is left.
         base = ""
+      } else {
+        // A project directory: continue in its parent.
+        base = base.lastIndex(of: "/").map { String(base[..<$0]) } ?? ""
       }
     }
   }
