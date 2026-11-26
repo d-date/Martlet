@@ -56,10 +56,11 @@ public struct ExcludeRules: Sendable {
     matchesGlob(path.string.split(separator: "/").map(String.init), isDirectory: false)
   }
 
-  /// A file is excluded when it matches a glob or any ancestor directory is excluded.
+  /// A file is excluded when it matches a glob or any ancestor directory is excluded. Ancestors stop at
+  /// the root, or at a leading `..` for a path above it (the directory of `..` is `../..`).
   func excludes(file path: RelativePath) -> Bool {
     var dir = path.directory
-    while dir.string != "." {
+    while dir.string != ".", dir.string.split(separator: "/").last != ".." {
       if excludesDirectory(dir) { return true }
       dir = dir.directory
     }

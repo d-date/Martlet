@@ -87,6 +87,16 @@ private let defaultFixture: [String: String] = [
   #expect(try fs.walk(excluding: .defaults).files.map(\.string) == ["Carthage/Other/b", "Checkouts/a"])
 }
 
+@Test func excludeRulesTerminateOnPathsAboveTheRoot() {
+  // The directory of ".." is "../..", so walking up must stop there as it stops at ".".
+  let rules = ExcludeRules(directoryNames: ExcludeRules.defaults.directoryNames, globs: ["*.tmp"])
+  #expect(!rules.excludes(file: RelativePath("../a.json")))
+  #expect(!rules.excludes(file: RelativePath("../../shared/a.json")))
+  #expect(rules.excludes(file: RelativePath("../node_modules/a.json")))
+  #expect(rules.excludes(file: RelativePath("../a.tmp")))
+  #expect(!rules.excludes(file: RelativePath("..")))
+}
+
 @Test func inMemoryReadAndExists() throws {
   let fs = InMemoryFileSystem(["a/b.txt": "hi"])
   #expect(try fs.read(RelativePath("a/b.txt")) == Data("hi".utf8))
