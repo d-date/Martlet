@@ -213,6 +213,23 @@ func unreadableSubdirectoryIsListedNotFatal() throws {
       ])
   }
 
+  /// A collision or rejected name found inside a directory that later collides is not reported: nothing
+  /// below a colliding directory is. Both directories hold both, so the result does not depend on which
+  /// one is listed first.
+  @Test func directoryCollisionDropsWhatWasRecordedBelowIt() throws {
+    var tree: [String: String] = [:]
+    for dir in ["x\\a", "x/a"] {
+      for name in ["b\\c", "b/c", "..\\d"] { tree["\(dir)/\(name)"] = "" }
+    }
+    let root = try makeTempTree(tree)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let result = try LocalFileSystem(root: root).walk(excluding: .defaults)
+    #expect(result.files.isEmpty)
+    #expect(result.unreadable.map(\.string) == ["x/a"])
+    #expect(result.collisions == [RelativePath("x/a"): ["a", "x\\a"]])
+    #expect(result.rejectedNames.isEmpty)
+  }
+
   /// A name whose `\` would make it read as `..`, `.` or an empty segment would land outside its directory
   /// (`..\evil`), on the directory itself (`\`) or on a sibling (`.\x`). It is unreadable under its name with
   /// `\` spelled `%5C`, and nothing below it is listed.

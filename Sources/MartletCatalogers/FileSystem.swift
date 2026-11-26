@@ -261,6 +261,8 @@ public struct LocalFileSystem: ReadOnlyFileSystem {
         let below = path.string + "/"
         files = files.filter { $0.key != path && !$0.key.string.hasPrefix(below) }
         unreadable.removeAll { $0.string.hasPrefix(below) }
+        collisions = collisions.filter { !$0.key.string.hasPrefix(below) }
+        rejected = rejected.filter { !$0.key.string.hasPrefix(below) }
         continue
       }
       raw[path] = entry
