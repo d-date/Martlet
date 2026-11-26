@@ -363,36 +363,62 @@ private func v1Manifest() throws -> String {
   #expect(r.roots == [id("real-pkg", "1.2.3")])
 }
 
-@Test func skipsNonRegistrySourcesInEveryLockfileVersion() throws {
-  // v2/v3 keep the package.json version and record git, file and tarball sources in `resolved`;
-  // v1 records them in `version`. Neither is a registry package, so both skip them.
+@Test func classifiesSourcesInEveryLockfileVersion() throws {
+  // v2/v3 keep the package.json version and record the source in `resolved`; v1 records git, file and
+  // tarball specs in `version`. Any http(s) URL is a registry install (including GitHub Packages, whose
+  // tarballs have no `/-/`); git and file sources are components without a registry purl.
   let v3 = try run(
     json: """
       {"lockfileVersion": 3, "packages": {
-        "": {"dependencies": {"reg": "1.0.0", "priv": "1.0.0", "g": "x", "f": "x", "t": "x"}},
+        "": {"dependencies": {"reg": "1.0.0", "gh": "1.0.0", "g": "x", "c": "x", "f": "x", "t": "x"}},
         "node_modules/reg": {"version": "1.0.0", "resolved": "https://registry.npmjs.org/reg/-/reg-1.0.0.tgz"},
-        "node_modules/priv": {"version": "1.0.0", "resolved": "https://npm.example.com/@s/priv/-/priv-1.0.0.tgz"},
+        "node_modules/gh": {"name": "@acme/lib", "version": "1.0.0",
+          "resolved": "https://npm.pkg.github.com/download/@acme/lib/1.0.0/0123abcd"},
         "node_modules/g": {"version": "1.0.0", "resolved": "git+ssh://git@github.com/o/g.git#abc123"},
+        "node_modules/c": {"version": "2.0.0", "resolved": "https://codeload.github.com/o/c/tar.gz/def456"},
         "node_modules/f": {"version": "1.0.0", "resolved": "file:vendor/f-1.0.0.tgz"},
         "node_modules/t": {"version": "1.0.0", "resolved": "https://example.com/t.tgz"}
       }}
       """)
+  #expect(
+    v3.components.map(\.id) == [
+      .local(RelativePath("node_modules/c")), .local(RelativePath("node_modules/f")),
+      .local(RelativePath("node_modules/g")), id("@acme/lib", "1.0.0"), id("reg", "1.0.0"), id("t", "1.0.0"),
+    ])
   let v1 = try run(
     json: """
       {"lockfileVersion": 1, "dependencies": {
         "reg": {"version": "1.0.0", "resolved": "https://registry.npmjs.org/reg/-/reg-1.0.0.tgz"},
-        "priv": {"version": "1.0.0", "resolved": "https://npm.example.com/@s/priv/-/priv-1.0.0.tgz"},
         "g": {"version": "git+ssh://git@github.com/o/g.git#abc123"},
+        "h": {"version": "github:o/h#fed789"},
         "f": {"version": "file:vendor/f-1.0.0.tgz"},
         "t": {"version": "https://example.com/t.tgz"}
       }}
       """,
-    files: ["package.json": #"{"dependencies": {"reg": "1.0.0", "priv": "1.0.0", "g": "x", "f": "x", "t": "x"}}"#])
+    files: ["package.json": #"{"dependencies": {"reg": "1.0.0", "g": "x", "h": "x", "f": "x", "t": "x"}}"#])
+  // v1 has no version for these specs; a tarball URL still names a registry package.
+  #expect(
+    v1.components.map(\.id) == [
+      .local(RelativePath("node_modules/f")), .local(RelativePath("node_modules/g")),
+      .local(RelativePath("node_modules/h")), id("reg", "1.0.0"), .purl(PackageURL.npm(name: "t", version: nil)),
+    ])
   for r in [v3, v1] {
-    #expect(r.components.map(\.id) == [id("priv", "1.0.0"), id("reg", "1.0.0")])
-    #expect(r.diagnostics.filter { $0.message.hasPrefix("Skipped") }.count == 3)
-    #expect(r.completeness == .incomplete(reason: "unresolved: f, g, t"))
+    #expect(r.completeness == .complete)
+    #expect(r.diagnostics.isEmpty)
+    #expect(Set(r.roots) == Set(r.components.map(\.id)))
+    let g = try component(r, .local(RelativePath("node_modules/g")))
+    #expect(g.purl == nil)
+    #expect(g.vcs == VCSReference(url: "ssh://git@github.com/o/g.git", revision: "abc123"))
+    #expect(try component(r, .local(RelativePath("node_modules/f"))).vcs == nil)
   }
+  #expect(try component(v3, .local(RelativePath("node_modules/g"))).version == "1.0.0")
+  #expect(try component(v1, .local(RelativePath("node_modules/g"))).version == nil)
+  #expect(
+    try component(v3, .local(RelativePath("node_modules/c"))).vcs
+      == VCSReference(url: "https://github.com/o/c", revision: "def456"))
+  #expect(
+    try component(v1, .local(RelativePath("node_modules/h"))).vcs
+      == VCSReference(url: "https://github.com/o/h.git", revision: "fed789"))
 }
 
 @Test func rejectsUnknownAndMalformedLockfiles() {
