@@ -17,6 +17,18 @@ public struct Diagnostic: Sendable, Equatable {
     self.source = source
     self.message = message
   }
+
+  /// Why an input was skipped: `Skipped: <reason>`.
+  public static func skipped(_ reason: String, severity: Severity = .error, source: RelativePath) -> Diagnostic {
+    Diagnostic(severity: severity, source: source, message: "Skipped: \(reason)")
+  }
+
+  public static func skipped(_ error: any Error, source: RelativePath) -> Diagnostic {
+    skipped(plainDescription(error), source: source)
+  }
+
+  /// The reason given for an entry the walk could not read.
+  public static let cannotBeRead = "cannot be read"
 }
 
 /// What one cataloger found in one input file.
@@ -44,6 +56,30 @@ public struct CatalogResult: Sendable {
     self.edges = edges
     self.completeness = completeness
     self.diagnostics = diagnostics
+  }
+
+  /// No components and `.unknown` completeness: the section an input would have filled, kept so the gap
+  /// stays visible.
+  public static func unknown(
+    ecosystem: Ecosystem, source: RelativePath, diagnostics: [Diagnostic] = [], project: RelativePath? = nil
+  ) -> CatalogResult {
+    CatalogResult(
+      ecosystem: ecosystem, source: source, roots: [], components: [], edges: [:], completeness: .unknown,
+      diagnostics: diagnostics, project: project)
+  }
+
+  public func adding(diagnostics more: [Diagnostic]) -> CatalogResult {
+    replacing(diagnostics: diagnostics + more)
+  }
+
+  public func prepending(diagnostics more: [Diagnostic]) -> CatalogResult {
+    replacing(diagnostics: more + diagnostics)
+  }
+
+  private func replacing(diagnostics: [Diagnostic]) -> CatalogResult {
+    CatalogResult(
+      ecosystem: ecosystem, source: source, roots: roots, components: components, edges: edges,
+      completeness: completeness, diagnostics: diagnostics, project: project)
   }
 }
 

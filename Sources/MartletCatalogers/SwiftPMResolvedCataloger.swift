@@ -52,9 +52,9 @@ public struct SwiftPMResolvedCataloger: Cataloger {
 
   public func unknownResult(for path: RelativePath, diagnostic: Diagnostic) -> CatalogResult {
     let isXcode = Self.isXcode(path)
-    return CatalogResult(
-      ecosystem: isXcode ? .xcode : .swiftpm, source: path, roots: [], components: [], edges: [:],
-      completeness: .unknown, diagnostics: [diagnostic], project: isXcode ? Self.projectDirectory(of: path) : nil)
+    return .unknown(
+      ecosystem: isXcode ? .xcode : .swiftpm, source: path, diagnostics: [diagnostic],
+      project: isXcode ? Self.projectDirectory(of: path) : nil)
   }
 
   private static func isXcode(_ path: RelativePath) -> Bool {

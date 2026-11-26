@@ -198,11 +198,10 @@ public struct SwiftPMIntegration {
     // One that is there but cannot be read is reported like a malformed one; the reader marks the graph
     // incomplete when a package needed its revision.
     guard resolved == nil, listed.contains(resolvedPath) || unreadable.contains(resolvedPath) else { return r }
-    let warning = Diagnostic(
-      severity: .warning, source: resolvedPath, message: "Revisions unavailable: Package.resolved cannot be read")
-    return CatalogResult(
-      ecosystem: r.ecosystem, source: r.source, roots: r.roots, components: r.components, edges: r.edges,
-      completeness: r.completeness, diagnostics: r.diagnostics + [warning], project: r.project)
+    return r.adding(diagnostics: [
+      Diagnostic(
+        severity: .warning, source: resolvedPath, message: "Revisions unavailable: Package.resolved cannot be read")
+    ])
   }
 
   /// Runs `swift package --package-path <path> <subcommand> --disable-automatic-resolution <args>` and
@@ -237,23 +236,16 @@ public struct SwiftPMIntegration {
       return rootOnly(packageDirectory, completeness: .incomplete(reason: reason), diagnostics: [warning])
     }
     // A file that cannot be read or parsed is reported like the file loop reports it, as with `--no-swift`.
-    func unknown(_ message: String) -> CatalogResult {
-      let error = Diagnostic(severity: .error, source: path, message: message)
-      let r = SwiftPMResolvedCataloger().unknownResult(for: path, diagnostic: error)
-      return CatalogResult(
-        ecosystem: r.ecosystem, source: r.source, roots: r.roots, components: r.components, edges: r.edges,
-        completeness: r.completeness, diagnostics: [warning] + r.diagnostics, project: r.project)
+    func unknown(_ error: Diagnostic) -> CatalogResult {
+      SwiftPMResolvedCataloger().unknownResult(for: path, diagnostic: error).prepending(diagnostics: [warning])
     }
     // An entry the walk could not inspect may be a symlink, so it is not opened.
-    guard listed.contains(path) else { return unknown("Skipped: cannot be read") }
+    guard listed.contains(path) else { return unknown(.skipped(Diagnostic.cannotBeRead, source: path)) }
     do {
       let file = InputFile(path: path, data: try Data(contentsOf: url(path)))
-      let r = try SwiftPMResolvedCataloger().catalog(file, in: fs)
-      return CatalogResult(
-        ecosystem: r.ecosystem, source: r.source, roots: r.roots, components: r.components, edges: r.edges,
-        completeness: r.completeness, diagnostics: [warning] + r.diagnostics, project: r.project)
+      return try SwiftPMResolvedCataloger().catalog(file, in: fs).prepending(diagnostics: [warning])
     } catch {
-      return unknown("Skipped: \(plainDescription(error))")
+      return unknown(.skipped(error, source: path))
     }
   }
 
