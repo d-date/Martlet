@@ -48,12 +48,12 @@ public struct ExcludeRules: Sendable {
         return true
       }
     }
-    return matchesGlob(segments)
+    return matchesGlob(segments, isDirectory: true)
   }
 
   /// Whether the file at `path` is excluded by a glob. Directory rules are applied by the walker.
   func excludesFile(_ path: RelativePath) -> Bool {
-    matchesGlob(path.string.split(separator: "/").map(String.init))
+    matchesGlob(path.string.split(separator: "/").map(String.init), isDirectory: false)
   }
 
   /// A file is excluded when it matches a glob or any ancestor directory is excluded.
@@ -66,9 +66,11 @@ public struct ExcludeRules: Sendable {
     return excludesFile(path)
   }
 
-  /// Like .gitignore, a glob without `/` matches at any depth; one with `/` (leading or inner) is anchored at the root.
-  private func matchesGlob(_ segments: [String]) -> Bool {
+  /// Like .gitignore, a glob without `/` matches at any depth; one with `/` (leading or inner) is anchored at
+  /// the root. A trailing `/` does not anchor; it limits the glob to directories.
+  private func matchesGlob(_ segments: [String], isDirectory: Bool) -> Bool {
     globs.contains { glob in
+      if !isDirectory, glob.hasSuffix("/") || glob.hasSuffix("\\") { return false }
       // Checked before normalization, which drops the leading separator.
       let anchored = glob.hasPrefix("/") || glob.hasPrefix("\\")
       var pattern = RelativePath(glob).string.split(separator: "/").map(String.init)
