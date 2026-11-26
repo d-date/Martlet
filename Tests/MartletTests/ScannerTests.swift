@@ -172,7 +172,7 @@ private func scan(_ options: ScanOptions) async throws -> SBOMDocument {
 @Test func unreadableLockfileEntryIsAnUnknownSection() {
   // On Linux a directory with read but no execute permission lists its entries, but they cannot be
   // inspected, so the walk reports the lockfile itself as unreadable rather than its directory.
-  let (results, diagnostics) = Scanner.unreadableResults(
+  let (results, diagnostics) = Scanner.catalogInputs(
     walked(unreadable: [RelativePath("web/package-lock.json"), RelativePath("web/README.md")]), ecosystems: [.npm], handled: [],
     isDirectory: { _ in false })
   #expect(results.map(\.source) == [RelativePath("web/package-lock.json")])
@@ -184,7 +184,7 @@ private func scan(_ options: ScanOptions) async throws -> SBOMDocument {
 @Test func unreadableResolvedFileOfASwiftPackageIsLeftToTheSwiftPath() {
   // Where a single entry's attributes cannot be read (for example a Windows ACL), Package.swift can be
   // walked while Package.resolved is not; SwiftPMIntegration already reports that file for the package.
-  let (results, diagnostics) = Scanner.unreadableResults(
+  let (results, diagnostics) = Scanner.catalogInputs(
     walked(unreadable: [RelativePath("App/Package.resolved"), RelativePath("Other/Package.resolved")]),
     ecosystems: [.swiftpm],
     handled: [RelativePath("App/Package.resolved")], isDirectory: { _ in false })
@@ -405,7 +405,7 @@ private func catalogMono() throws -> [CatalogResult] {
 #endif
 
 @Test func unreadableResolvedFileIsNotAlsoAPackageWithoutOne() {
-  // --no-swift: the unreadable file is reported as an unknown section by `unreadableResults`.
+  // --no-swift: the unreadable file is reported as an unknown section by `catalogInputs`.
   let walk = walked(
     files: [RelativePath("App/Package.swift"), RelativePath("Lib/Package.swift")],
     unreadable: [RelativePath("App/Package.resolved")])
@@ -416,7 +416,7 @@ private func catalogMono() throws -> [CatalogResult] {
 /// readable or not, already reports that package. Both modes take the same path.
 @Test func unreadableManifestIsAnUnknownSwiftPMProject() {
   let manifest = RelativePath("App/Package.swift")
-  let (results, diagnostics) = Scanner.unreadableResults(
+  let (results, diagnostics) = Scanner.catalogInputs(
     walked(unreadable: [manifest]), ecosystems: [.swiftpm, .npm], handled: [], isDirectory: { _ in false })
   #expect(results.map(\.ecosystem) == [.swiftpm])
   #expect(results.map(\.source) == [manifest])
@@ -433,20 +433,20 @@ private func catalogMono() throws -> [CatalogResult] {
   let manifest = RelativePath("App/Package.swift")
   let resolved = RelativePath("App/Package.resolved")
   // Readable: the file loop catalogs it.
-  let listed = Scanner.unreadableResults(
+  let listed = Scanner.catalogInputs(
     walked(files: [resolved], unreadable: [manifest]), ecosystems: [.swiftpm], handled: [], isDirectory: { _ in false })
-  #expect(listed.results.isEmpty)
+  #expect(listed.results.filter { $0.source == manifest }.isEmpty)
   #expect(listed.diagnostics.map(\.source) == [manifest])
   #expect(listed.diagnostics.map(\.severity) == [.warning])
   // Unreadable too: the Package.resolved section is the package's one unknown section.
-  let both = Scanner.unreadableResults(
+  let both = Scanner.catalogInputs(
     walked(unreadable: [resolved, manifest]), ecosystems: [.swiftpm], handled: [], isDirectory: { _ in false })
   #expect(both.results.map(\.source) == [resolved])
   #expect(both.diagnostics.map(\.source) == [manifest])
 }
 
 @Test func unreadableManifestIsOnlyAWarningWithoutSwiftPM() {
-  let (results, diagnostics) = Scanner.unreadableResults(
+  let (results, diagnostics) = Scanner.catalogInputs(
     walked(unreadable: [RelativePath("App/Package.swift")]), ecosystems: [.npm, .xcode], handled: [],
     isDirectory: { _ in false })
   #expect(results.isEmpty)
