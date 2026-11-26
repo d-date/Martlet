@@ -526,3 +526,85 @@ private func catalogMono() throws -> [CatalogResult] {
     #expect(doc.inventory.sections.first { $0.project == RelativePath("read") }?.completeness == .complete)
   }
 #endif
+
+private func npmLock(_ name: String) -> Data {
+  Data(
+    """
+    {"lockfileVersion": 3, "packages": {
+      "": {"dependencies": {"\(name)": "1.0.0"}},
+      "node_modules/\(name)": {"version": "1.0.0"}
+    }}
+    """.utf8)
+}
+
+/// npm installs from npm-shrinkwrap.json and ignores a package-lock.json beside it.
+@Test func shrinkwrapTakesPrecedenceOverPackageLock() async throws {
+  let root = try makeTemporaryDirectory()
+  defer { try? FileManager.default.removeItem(at: root) }
+  try write(npmLock("from-shrinkwrap"), to: "web/npm-shrinkwrap.json", in: root)
+  try write(npmLock("from-lock"), to: "web/package-lock.json", in: root)
+  // Only a shrinkwrap in the same directory counts.
+  try write(npmLock("nested-lock"), to: "web/sub/package-lock.json", in: root)
+
+  let doc = try await scan(options(root, ecosystems: [.npm]))
+  #expect(doc.inventory.sections.map(\.source.string) == ["web/npm-shrinkwrap.json", "web/sub/package-lock.json"])
+  #expect(doc.inventory.components[npmID("from-shrinkwrap", "1.0.0")] != nil)
+  #expect(doc.inventory.components[npmID("from-lock", "1.0.0")] == nil)
+  #expect(doc.inventory.components[npmID("nested-lock", "1.0.0")] != nil)
+  #expect(
+    doc.diagnostics == [
+      Diagnostic(
+        severity: .note, source: RelativePath("web/package-lock.json"),
+        message: "Ignored: npm-shrinkwrap.json takes precedence")
+    ])
+}
+
+/// A shrinkwrap the walk does not list (excluded, or a symlink) is not read, so the lock beside it is.
+@Test func shrinkwrapTheWalkSkipsDoesNotHideThePackageLock() async throws {
+  let root = try makeTemporaryDirectory()
+  defer { try? FileManager.default.removeItem(at: root) }
+  try write(npmLock("excluded-shrinkwrap"), to: "excluded/npm-shrinkwrap.json", in: root)
+  try write(npmLock("excluded-lock"), to: "excluded/package-lock.json", in: root)
+  #if !os(Windows)
+    try write(npmLock("linked-shrinkwrap"), to: "target/npm-shrinkwrap.json", in: root)
+    try write(npmLock("linked-lock"), to: "linked/package-lock.json", in: root)
+    try FileManager.default.createSymbolicLink(
+      at: root.appendingPathComponent("linked/npm-shrinkwrap.json"),
+      withDestinationURL: root.appendingPathComponent("target/npm-shrinkwrap.json"))
+  #endif
+
+  let excludes = ExcludeRules(
+    directoryNames: ExcludeRules.defaults.directoryNames, globs: ["excluded/npm-shrinkwrap.json", "target/"])
+  let doc = try await scan(ScanOptions(root: root, excludes: excludes, ecosystems: [.npm], useSwift: false))
+  #expect(doc.inventory.components[npmID("excluded-lock", "1.0.0")] != nil)
+  #expect(doc.inventory.components[npmID("excluded-shrinkwrap", "1.0.0")] == nil)
+  #if !os(Windows)
+    #expect(doc.inventory.components[npmID("linked-lock", "1.0.0")] != nil)
+    #expect(doc.inventory.components[npmID("linked-shrinkwrap", "1.0.0")] == nil)
+  #endif
+  #expect(doc.diagnostics.isEmpty)
+}
+
+#if !os(Windows)
+  /// npm would still install from a shrinkwrap Martlet cannot read, so the project is unknown rather than
+  /// described by the package-lock.json npm ignores.
+  @Test func unreadableShrinkwrapStillTakesPrecedence() async throws {
+    // Running as root ignores permissions; there is nothing to test then.
+    guard geteuid() != 0 else { return }
+    let root = try makeTemporaryDirectory()
+    let shrinkwrap = root.appendingPathComponent("web/npm-shrinkwrap.json")
+    defer {
+      try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: shrinkwrap.path)
+      try? FileManager.default.removeItem(at: root)
+    }
+    try write(npmLock("from-shrinkwrap"), to: "web/npm-shrinkwrap.json", in: root)
+    try write(npmLock("from-lock"), to: "web/package-lock.json", in: root)
+    try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: shrinkwrap.path)
+
+    let doc = try await scan(options(root, ecosystems: [.npm]))
+    #expect(doc.inventory.sections.map(\.source.string) == ["web/npm-shrinkwrap.json"])
+    #expect(doc.inventory.sections.map(\.completeness) == [.unknown])
+    #expect(doc.inventory.components[npmID("from-lock", "1.0.0")] == nil)
+    #expect(doc.diagnostics.contains { $0.severity == .note && $0.source == RelativePath("web/package-lock.json") })
+  }
+#endif

@@ -126,7 +126,7 @@ The CI workflow runs this comparison on the `mono` test fixture.
 | Swift in Xcode | `Package.resolved` in `*.xcodeproj` and `*.xcworkspace` | `swift` | Incomplete. Pinned packages only, no edges. |
 | npm | `package-lock.json` and `npm-shrinkwrap.json` (lockfileVersion 1, 2, and 3) | `npm` | Complete. A lockfileVersion 1 file is complete only next to its `package.json`. |
 
-For npm, Martlet reads the declared license and the integrity hash from the lockfile.
+For npm, Martlet reads the declared license and the integrity hash from the lockfile. When a directory has both files, Martlet reads only `npm-shrinkwrap.json`, as npm does, and notes that it ignored `package-lock.json`.
 
 ### SwiftPM needs resolved dependencies
 
