@@ -147,8 +147,11 @@ public enum NativeSBOMReader {
       return seen
     }
     let tests = rootProducts.filter { $0.scope == .excluded }.map(\.id)
-    guard !tests.isEmpty else { return [] }
-    let used = reach(rootProducts.filter { $0.scope != .excluded }.map(\.id))
+    let nonTests = rootProducts.filter { $0.scope != .excluded }.map(\.id)
+    // Plain targets that no product exposes leave no trace in the native SBOM, so what the package's own
+    // code uses is unknown; nothing is marked rather than risk dropping a dependency it uses.
+    guard !tests.isEmpty, !nonTests.isEmpty else { return [] }
+    let used = reach(nonTests)
     let usedPackages = Set(used.compactMap { parents[$0] }).union([root])
     // A package only tests reach is test-only as a whole: its other products, and what only they
     // reach, are test-only too. Repeat until no new package turns up.
