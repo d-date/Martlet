@@ -109,6 +109,20 @@ func fallsBackWhenSwiftMissing(version: String) async throws {
   #expect(r.diagnostics.contains { $0.message == fallbackWarning })
 }
 
+/// Matches `--no-swift`: a Package.resolved that cannot be parsed is an error and an unknown section.
+@Test func malformedResolvedFileIsAnErrorWithUnknownCompleteness() async throws {
+  let root = try makeTemporaryDirectory()
+  defer { try? FileManager.default.removeItem(at: root) }
+  let app = root.appendingPathComponent("App", isDirectory: true)
+  try FileManager.default.createDirectory(at: app, withIntermediateDirectories: true)
+  try Data("{ not json".utf8).write(to: app.appendingPathComponent("Package.resolved"))
+  let r = await SwiftPMIntegration(runner: FakeRunner { _, _ in throw ToolMissing() }, root: root)
+    .catalog(packageDirectory: RelativePath("App"))
+  #expect(r.completeness == .unknown)
+  #expect(r.source == RelativePath("App/Package.resolved"))
+  #expect(r.diagnostics.contains { $0.severity == .error && $0.source == RelativePath("App/Package.resolved") })
+}
+
 @Test func nativeFailureWithoutResolvedFileYieldsIncompleteRootOnly() async throws {
   let root = try makeTemporaryDirectory()
   defer { try? FileManager.default.removeItem(at: root) }
