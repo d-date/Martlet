@@ -284,6 +284,23 @@ private func version(of name: String, in r: CatalogResult) -> String? {
   #expect(r.diagnostics.isEmpty)
 }
 
+/// An empty `version` is version-less, both for the component and for links that point at it.
+@Test func workspaceMemberWithEmptyVersionIsProjectSide() throws {
+  let r = try run(
+    json: """
+      {"lockfileVersion": 3, "packages": {
+        "": {"workspaces": ["pkgs/*"], "dependencies": {"m": "*"}},
+        "node_modules/m": {"resolved": "pkgs/m", "link": true},
+        "pkgs/m": {"name": "m", "version": "", "dependencies": {"a": "1.0.0"}},
+        "node_modules/a": {"version": "1.0.0"}
+      }}
+      """)
+  #expect(r.components.map(\.id) == [id("a", "1.0.0")])
+  #expect(r.roots == [id("a", "1.0.0")])
+  #expect(r.completeness == .complete)
+  #expect(r.diagnostics.isEmpty)
+}
+
 @Test func resolvesWorkspaceLinks() throws {
   let r = try run(try fixture("npm/lock-v3-workspaces.json"))
   // Workspace members are identified by location, not a registry purl.

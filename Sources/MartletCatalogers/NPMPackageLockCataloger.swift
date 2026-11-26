@@ -518,7 +518,7 @@ private struct Graph {
     if let resolved = lookup(name, from: key) {
       if let id = keyToID[resolved] { return id }
       // A link to a version-less workspace member points at the project itself.
-      if isMember(resolved) && entries[resolved]?.version == nil { return nil }
+      if isMember(resolved) && (entries[resolved]?.version ?? "").isEmpty { return nil }
     }
     if required {
       unresolved.insert(name)
