@@ -1,4 +1,9 @@
 import Foundation
+#if canImport(Glibc)
+  import Glibc
+#elseif canImport(Musl)
+  import Musl
+#endif
 import MartletModel
 import MartletSwiftPM
 import Testing
@@ -122,6 +127,28 @@ func fallsBackWhenSwiftMissing(version: String) async throws {
   #expect(r.source == RelativePath("App/Package.resolved"))
   #expect(r.diagnostics.contains { $0.severity == .error && $0.source == RelativePath("App/Package.resolved") })
 }
+
+#if !os(Windows)
+  /// Matches `--no-swift`: a Package.resolved that exists but cannot be read is an error and an unknown section.
+  @Test func unreadableResolvedFileIsAnErrorWithUnknownCompleteness() async throws {
+    // Running as root ignores permissions; there is nothing to test then.
+    guard geteuid() != 0 else { return }
+    let root = try rootWithResolved()
+    let resolved = root.appendingPathComponent("App/Package.resolved")
+    defer {
+      try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: resolved.path)
+      try? FileManager.default.removeItem(at: root)
+    }
+    try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: resolved.path)
+    let r = await SwiftPMIntegration(runner: FakeRunner { _, _ in throw ToolMissing() }, root: root)
+      .catalog(packageDirectory: RelativePath("App"))
+    #expect(r.completeness == .unknown)
+    #expect(r.source == RelativePath("App/Package.resolved"))
+    #expect(r.components.isEmpty)
+    #expect(r.diagnostics.contains { $0.severity == .error && $0.source == RelativePath("App/Package.resolved") })
+    #expect(r.diagnostics.contains { $0.severity == .warning && $0.message == fallbackWarning })
+  }
+#endif
 
 @Test func missingResolvedFileWarnsOnTheManifest() async throws {
   let root = try makeTemporaryDirectory()
