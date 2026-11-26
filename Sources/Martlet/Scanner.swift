@@ -48,7 +48,6 @@ public struct Scanner {
     let fs = LocalFileSystem(root: options.root)
     let walk = try fs.walk(excluding: options.excludes)
     let walked = WalkedFileSystem(base: fs, walk: walk)
-    let selectable = Self.selectable(options.ecosystems)
 
     let packages =
       options.useSwift && options.ecosystems.contains(.swiftpm)
@@ -56,9 +55,9 @@ public struct Scanner {
     // The integration reads these itself when it falls back.
     let handled = Set(packages.map { $0.appending("Package.resolved") })
 
-    let unreadable = Self.unreadableResults(
+    let inputs = Self.catalogInputs(
       walked, ecosystems: options.ecosystems, handled: handled, isDirectory: { isDirectory($0, in: fs) })
-    var results = unreadable.results
+    var results = inputs.results
     let integration = SwiftPMIntegration(runner: runner, root: options.root, walked: walked)
     for package in packages {
       results.append(await integration.catalog(packageDirectory: package))
@@ -69,44 +68,22 @@ public struct Scanner {
       results += Self.manifestsWithoutResolvedFile(walked).map(unresolvedPackage)
     }
 
-    var notes: [Diagnostic] = []
-    for path in walk.files where !handled.contains(path) {
-      if let note = Self.shrinkwrapPrecedenceNote(path, ecosystems: options.ecosystems, walked: walked.exists) {
-        notes.append(note)
-        continue
-      }
-      // The resolved cataloger is registered as .swiftpm but reports Xcode projects as .xcode, so it runs
-      // for either, and results are filtered on their own ecosystem below.
-      let catalogers = CatalogerRegistry.catalogers(for: path, enabled: selectable)
-      guard !catalogers.isEmpty else { continue }
-      let data: Result<Data, any Error> = Result { try fs.read(path) }
-      for cataloger in catalogers {
-        // A file that fails is kept as an unknown section of its project, with the error.
-        let result: CatalogResult
-        do {
-          result = try cataloger.catalog(InputFile(path: path, data: data.get()), in: walked)
-        } catch {
-          result = cataloger.unknownResult(for: path, diagnostic: .skipped(error, source: path))
-        }
-        if options.ecosystems.contains(result.ecosystem) { results.append(result) }
-      }
-    }
-
     let assembled = DocumentAssembler.assemble(
       results: results, rootName: options.rootName,
       includeDev: options.includeDev)
     return SBOMDocument(
-      root: assembled.root, inventory: assembled.inventory, diagnostics: Self.skipWarnings(walk) + unreadable.diagnostics + notes + assembled.diagnostics)
+      root: assembled.root, inventory: assembled.inventory,
+      diagnostics: Self.skipWarnings(walk) + inputs.diagnostics + assembled.diagnostics)
   }
 
-  /// Ecosystems whose catalogers run; see the file loop in `scan`.
+  /// Ecosystems whose catalogers run; see `catalogInputs`.
   private static func selectable(_ ecosystems: Set<Ecosystem>) -> Set<Ecosystem> {
     ecosystems.union(ecosystems.contains(.xcode) ? [.swiftpm] : [])
   }
 
   /// npm installs from npm-shrinkwrap.json and ignores a package-lock.json beside it, so the note for a
   /// package-lock.json with a shrinkwrap the walk found, readable or not; nil for any other path. A
-  /// shrinkwrap the walk could not read still wins; its unknown section comes from `unreadableResults`.
+  /// shrinkwrap the walk could not read still wins with its unknown section.
   static func shrinkwrapPrecedenceNote(
     _ path: RelativePath, ecosystems: Set<Ecosystem>, walked: (RelativePath) -> Bool
   ) -> Diagnostic? {
@@ -116,41 +93,63 @@ public struct Scanner {
     return Diagnostic(severity: .note, source: path, message: "Ignored: npm-shrinkwrap.json takes precedence")
   }
 
-  /// Sections for entries the walk could not read. What an unreadable directory holds is unknown for
-  /// every ecosystem scanned; an unreadable entry named like an input file, or a Package.swift without a
-  /// Package.resolved in `files` or `unreadable`, is that file's unknown section and carries an error.
-  /// Any other entry only gets a warning. `handled` files are reported by the Swift path instead.
-  static func unreadableResults(
+  /// Sections for every input the walk listed or could not read; `handled` files are reported by the
+  /// Swift path instead. A file that fails, or an unreadable entry named like an input file, is kept as an
+  /// unknown section of its project with the error. What an unreadable directory holds is unknown for
+  /// every ecosystem scanned; any other unreadable entry only gets a warning.
+  static func catalogInputs(
     _ walked: WalkedFileSystem, ecosystems: Set<Ecosystem>, handled: Set<RelativePath>,
     isDirectory: (RelativePath) -> Bool
   ) -> (results: [CatalogResult], diagnostics: [Diagnostic]) {
     var results: [CatalogResult] = []
     var diagnostics: [Diagnostic] = []
+    var inputs = walked.walk.files.filter { !handled.contains($0) }
     for path in walked.walk.unreadable.keys.sorted() where !handled.contains(path) {
-      let warning = Diagnostic.skipped(Diagnostic.cannotBeRead, severity: .warning, source: path)
-      if isDirectory(path) {
-        diagnostics.append(warning)
-        results += ecosystems.sorted().map { .unknown(ecosystem: $0, source: path, project: path) }
+      guard isDirectory(path) else {
+        inputs.append(path)
         continue
       }
+      diagnostics.append(.skipped(Diagnostic.cannotBeRead, severity: .warning, source: path))
+      results += ecosystems.sorted().map { .unknown(ecosystem: $0, source: path, project: path) }
+    }
+    for path in inputs.sorted() {
       if let note = shrinkwrapPrecedenceNote(path, ecosystems: ecosystems, walked: walked.exists) {
         diagnostics.append(note)
         continue
       }
-      // Reported like a lockfile that cannot be read (README "Exit codes").
-      let error = Diagnostic.skipped(Diagnostic.cannotBeRead, source: path)
-      var unknown = CatalogerRegistry.catalogers(for: path, enabled: selectable(ecosystems))
-        .map { $0.unknownResult(for: path, diagnostic: error) }.filter { ecosystems.contains($0.ecosystem) }
-      // A package is a project even when its manifest cannot be read. A Package.resolved beside it,
-      // readable or not, already gives the package its section.
-      let resolved = path.directory.appending("Package.resolved")
-      if path.lastComponent == "Package.swift", ecosystems.contains(.swiftpm), !walked.exists(resolved) {
-        unknown.append(.unknown(ecosystem: .swiftpm, source: path, diagnostics: [error]))
+      let readable = walked.status(path) == .file
+      // The resolved cataloger is registered as .swiftpm but reports Xcode projects as .xcode, so it runs
+      // for either, and results are filtered on their own ecosystem.
+      let catalogers = CatalogerRegistry.catalogers(for: path, enabled: selectable(ecosystems))
+      var found: [CatalogResult] = []
+      if !catalogers.isEmpty {
+        // An unreadable entry is reported like a lockfile that cannot be read (README "Exit codes").
+        let data: Result<Data, any Error> = readable ? Result { try walked.read(path) } : .failure(CannotBeRead())
+        found = catalogers.map { cataloger in
+          do {
+            return try cataloger.catalog(InputFile(path: path, data: data.get()), in: walked)
+          } catch {
+            return cataloger.unknownResult(for: path, diagnostic: .skipped(error, source: path))
+          }
+        }.filter { ecosystems.contains($0.ecosystem) }
       }
-      if unknown.isEmpty { diagnostics.append(warning) }
-      results += unknown
+      if !readable {
+        // A package is a project even when its manifest cannot be read. A Package.resolved beside it,
+        // readable or not, already gives the package its section.
+        if path.lastComponent == "Package.swift", ecosystems.contains(.swiftpm),
+          !walked.exists(path.directory.appending("Package.resolved"))
+        {
+          found.append(.unknown(ecosystem: .swiftpm, source: path, diagnostics: [.skipped(CannotBeRead(), source: path)]))
+        }
+        if found.isEmpty { diagnostics.append(.skipped(Diagnostic.cannotBeRead, severity: .warning, source: path)) }
+      }
+      results += found
     }
     return (results, diagnostics)
+  }
+
+  private struct CannotBeRead: LocalizedError {
+    var errorDescription: String? { Diagnostic.cannotBeRead }
   }
 
   /// Why each colliding path or rejected name is also reported as one that cannot be read.
@@ -170,7 +169,7 @@ public struct Scanner {
   }
 
   /// Directories of the walk's Package.swift files that have no Package.resolved beside them. One the walk
-  /// could not read is reported as an unknown section by `unreadableResults` instead.
+  /// could not read is reported as an unknown section by `catalogInputs` instead.
   static func manifestsWithoutResolvedFile(_ walked: WalkedFileSystem) -> [RelativePath] {
     walked.walk.files.filter { $0.lastComponent == "Package.swift" }.map(\.directory)
       .filter { !walked.exists($0.appending("Package.resolved")) }
