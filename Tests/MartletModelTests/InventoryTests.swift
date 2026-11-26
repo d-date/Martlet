@@ -79,6 +79,21 @@ private func result(_ c: Component, source: String) -> CatalogResult {
     #expect(ab.sections.map(\.source.string) == ["a/l", "b/l"])
   }
 
+  /// Two records of the same repository keep the one that knows its revision, in either order;
+  /// between two known revisions the smaller wins.
+  @Test(arguments: [("r", "r"), (nil, "r"), ("s", "r")] as [(String?, String?)])
+  func sameVCSURLKeepsTheKnownRevision(other: String?, expected: String?) {
+    var known = component(id: "x", scope: .required, foundIn: "a/l", hash: nil)
+    known.vcs = VCSReference(url: "u", revision: "r")
+    var unknown = component(id: "x", scope: .required, foundIn: "b/l", hash: nil)
+    unknown.vcs = VCSReference(url: "u", revision: other)
+    for order in [[known, unknown], [unknown, known]] {
+      var inventory = Inventory()
+      for c in order { inventory.insert(c) }
+      #expect(inventory.components[ComponentID(rawValue: "x")]?.vcs == VCSReference(url: "u", revision: expected))
+    }
+  }
+
   @Test func explicitProjectOverridesSourceDirectory() {
     var inv = Inventory()
     let c = component(id: "x", scope: .required, foundIn: "p", hash: nil)

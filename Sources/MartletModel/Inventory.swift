@@ -125,7 +125,10 @@ public struct Inventory: Sendable, Equatable {
     existing.kind = min(existing.kind.rawValue, incoming.kind.rawValue) == existing.kind.rawValue
       ? existing.kind : incoming.kind
     existing.parent = Self.smaller(existing.parent, incoming.parent)
-    existing.vcs = Self.smaller(existing.vcs, incoming.vcs) { ($0.url, $0.revision ?? "") < ($1.url, $1.revision ?? "") }
+    // For one URL, a known revision beats an unknown one, as a non-nil scalar beats nil.
+    existing.vcs = Self.smaller(existing.vcs, incoming.vcs) {
+      ($0.url, $0.revision == nil ? 1 : 0, $0.revision ?? "") < ($1.url, $1.revision == nil ? 1 : 0, $1.revision ?? "")
+    }
     if existing.license != nil || incoming.license != nil {
       existing.license = LicenseInfo(
         declared: Self.smaller(existing.license?.declared, incoming.license?.declared),
