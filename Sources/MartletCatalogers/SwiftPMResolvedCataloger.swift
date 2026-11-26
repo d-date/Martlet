@@ -10,7 +10,7 @@ public struct SwiftPMResolvedCataloger: Cataloger {
   public var ecosystem: Ecosystem { .swiftpm }
 
   public func accepts(_ path: RelativePath) -> Bool {
-    path.string.split(separator: "/").last == "Package.resolved"
+    path.lastComponent == "Package.resolved"
   }
 
   /// The project directory a resolved file belongs to: the parent of the enclosing `.xcodeproj` or
@@ -181,27 +181,19 @@ extension SwiftPMResolvedCataloger {
 
     case .local:
       // Absolute locations are machine-specific and cannot be made relative to the scan root here.
-      let isAbsolute =
-        pin.location.hasPrefix("/") || pin.location.hasPrefix("\\") || pin.location.hasPrefix("file://")
-        || isDriveLetterPath(pin.location)
-      guard !isAbsolute else {
+      guard !RelativePath.isAbsolute(pin.location) else {
         return .failure(Skip(reason: "local package at an absolute path '\(removingUserinfo(pin.location))'"))
       }
       // Locations are relative to the package directory; component IDs are relative to the scan root.
-      let local = projectDirectory(of: path).appending(RelativePath(pin.location))
+      let local = projectDirectory(of: path).appending(pin.location)
       // A `../` ID would depend on where the scan root is checked out, as in NativeSBOMReader.
-      guard local.string != "..", !local.string.hasPrefix("../") else {
+      guard !local.escapesRoot else {
         return .failure(Skip(reason: "local path '\(pin.location)' is outside the scan root"))
       }
       return .success(
         Component(
-          id: .local(local), name: local.string.split(separator: "/").last.map(String.init) ?? pin.identity,
+          id: .local(local), name: local.lastComponent,
           version: version, vcs: VCSReference(url: pin.location, revision: pin.revision), foundIn: [path]))
     }
-  }
-
-  private static func isDriveLetterPath(_ location: String) -> Bool {
-    let c = Array(location.prefix(3))
-    return c.count == 3 && c[0].isASCII && c[0].isLetter && c[1] == ":" && (c[2] == "/" || c[2] == "\\")
   }
 }

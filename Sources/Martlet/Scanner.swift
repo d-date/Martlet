@@ -51,9 +51,9 @@ public struct Scanner {
 
     let packages =
       options.useSwift && options.ecosystems.contains(.swiftpm)
-      ? walk.files.filter { $0.string.split(separator: "/").last == "Package.swift" }.map(\.directory) : []
+      ? walk.files.filter { $0.lastComponent == "Package.swift" }.map(\.directory) : []
     // The integration reads these itself when it falls back.
-    let handled = Set(packages.map { $0.appending(RelativePath("Package.resolved")) })
+    let handled = Set(packages.map { $0.appending("Package.resolved") })
 
     let unreadable = Self.unreadableResults(
       walk.unreadable, files: walk.files, ecosystems: options.ecosystems, handled: handled, isDirectory: { isDirectory($0, in: fs) })
@@ -111,8 +111,8 @@ public struct Scanner {
   static func shrinkwrapPrecedenceNote(
     _ path: RelativePath, ecosystems: Set<Ecosystem>, walked: (RelativePath) -> Bool
   ) -> Diagnostic? {
-    guard path.string.split(separator: "/").last == "package-lock.json", ecosystems.contains(.npm),
-      walked(path.directory.appending(RelativePath("npm-shrinkwrap.json")))
+    guard path.lastComponent == "package-lock.json", ecosystems.contains(.npm),
+      walked(path.directory.appending("npm-shrinkwrap.json"))
     else { return nil }
     return Diagnostic(severity: .note, source: path, message: "Ignored: npm-shrinkwrap.json takes precedence")
   }
@@ -150,8 +150,8 @@ public struct Scanner {
         .map { $0.unknownResult(for: path, diagnostic: error) }.filter { ecosystems.contains($0.ecosystem) }
       // A package is a project even when its manifest cannot be read. A Package.resolved beside it,
       // readable or not, already gives the package its section.
-      let resolved = path.directory.appending(RelativePath("Package.resolved"))
-      if path.string.split(separator: "/").last == "Package.swift", ecosystems.contains(.swiftpm),
+      let resolved = path.directory.appending("Package.resolved")
+      if path.lastComponent == "Package.swift", ecosystems.contains(.swiftpm),
         !files.contains(resolved), !unreadable.contains(resolved)
       {
         unknown.append(
@@ -188,8 +188,8 @@ public struct Scanner {
   /// could not read is reported as an unknown section by `unreadableResults` instead.
   static func manifestsWithoutResolvedFile(_ walk: WalkResult) -> [RelativePath] {
     let files = Set(walk.files + walk.unreadable)
-    return walk.files.filter { $0.string.split(separator: "/").last == "Package.swift" }.map(\.directory)
-      .filter { !files.contains($0.appending(RelativePath("Package.resolved"))) }
+    return walk.files.filter { $0.lastComponent == "Package.swift" }.map(\.directory)
+      .filter { !files.contains($0.appending("Package.resolved")) }
   }
 
   /// Root is excluded: an unreadable root fails the walk instead.
@@ -204,10 +204,9 @@ public struct Scanner {
 
   /// The package alone, for a manifest whose dependencies cannot be read without the toolchain.
   private func unresolvedPackage(_ directory: RelativePath) -> CatalogResult {
-    let manifest = directory.appending(RelativePath("Package.swift"))
+    let manifest = directory.appending("Package.swift")
     let id = ComponentID.local(directory)
-    let name = directory.string == "." ? ScanOptions.directoryName(options.root)
-      : String(directory.string.split(separator: "/").last!)
+    let name = directory.string == "." ? ScanOptions.directoryName(options.root) : directory.lastComponent
     return CatalogResult(
       ecosystem: .swiftpm, source: manifest, roots: [id],
       components: [Component(id: id, name: name, kind: .application, foundIn: [manifest])], edges: [:],

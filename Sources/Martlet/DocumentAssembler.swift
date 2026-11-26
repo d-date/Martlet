@@ -21,8 +21,7 @@ public enum DocumentAssembler {
       if projectID != topID {
         // A component already at this ID (a SwiftPM root package or a path dependency) is the project as is.
         if inventory.components[projectID] == nil {
-          let name = String(project.string.split(separator: "/").last!)
-          inventory.insert(Component(id: projectID, name: name, kind: .application))
+          inventory.insert(Component(id: projectID, name: project.lastComponent, kind: .application))
         }
         inventory.addEdge(from: topID, to: projectID)
       }

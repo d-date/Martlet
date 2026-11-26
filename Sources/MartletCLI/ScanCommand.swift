@@ -93,8 +93,6 @@ public struct ScanCommand: AsyncParsableCommand {
       gitCommitTime: { noSwift ? nil : await Self.gitCommitTime(root) })
     let meta = DocumentMetadata(timestamp: time, toolVersion: martletVersion)
 
-    let last = root.lastPathComponent
-    let fileName = name ?? (last.isEmpty || last == "/" ? "sbom" : last)
     let outputURL = URL(fileURLWithPath: outputDir, isDirectory: true)
     if !stdout { try FileManager.default.createDirectory(at: outputURL, withIntermediateDirectories: true) }
     for spec in formats {
@@ -106,7 +104,7 @@ public struct ScanCommand: AsyncParsableCommand {
       if stdout {
         FileHandle.standardOutput.write(data)
       } else {
-        try data.write(to: outputURL.appendingPathComponent("\(fileName).\(spec.fileSuffix)"))
+        try data.write(to: outputURL.appendingPathComponent("\(options.rootName).\(spec.fileSuffix)"))
       }
     }
 

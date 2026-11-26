@@ -11,12 +11,12 @@ public struct NPMPackageLockCataloger: Cataloger {
   public var ecosystem: Ecosystem { .npm }
 
   public func accepts(_ path: RelativePath) -> Bool {
-    guard let name = path.string.split(separator: "/").last else { return false }
+    let name = path.lastComponent
     return name == "package-lock.json" || name == "npm-shrinkwrap.json"
   }
 
   public func catalog(_ file: InputFile, in fs: some ReadOnlyFileSystem) throws -> CatalogResult {
-    let fileName = file.path.string.split(separator: "/").last.map(String.init) ?? "package-lock.json"
+    let fileName = file.path.lastComponent
     let lock: Lock
     do {
       lock = try JSONDecoder().decode(Lock.self, from: file.data)
@@ -64,7 +64,7 @@ public struct NPMPackageLockCataloger: Cataloger {
     // v1 does not record the project's own dependencies; they come from the sibling package.json.
     var legacyRoot: Entry?
     var legacyRootProblem = "No package.json beside the v1 lock file"
-    let manifest = file.path.directory.appending(RelativePath("package.json"))
+    let manifest = file.path.directory.appending("package.json")
     if isLegacy, fs.exists(manifest) {
       if let data = try? fs.read(manifest) {
         do {
@@ -349,10 +349,10 @@ private struct Graph {
   // MARK: Components
 
   private mutating func addComponent(key: String, entry: Entry) {
-    let location = source.directory.appending(RelativePath(key))
+    let location = source.directory.appending(key)
     // A `../` ID would depend on where the scan root is checked out, as in NativeSBOMReader; installs
     // under such a directory belong to code outside the scan, so they are skipped too.
-    if location.string == ".." || location.string.hasPrefix("../") {
+    if location.escapesRoot {
       outsideScanRoot.append(key)
       return warn("Skipped '\(key)': local path is outside the scan root")
     }
@@ -364,7 +364,7 @@ private struct Graph {
       return
     } else if Self.isProject(key) {
       // A `file:` link target without a version is still a local package.
-      let name = entry.name ?? location.string.split(separator: "/").last.map(String.init) ?? key
+      let name = entry.name ?? location.lastComponent
       keyToID[key] = .local(location)
       components[.local(location)] = Component(
         id: .local(location), name: name, scope: entry.dev ? .optional : .required,
@@ -375,7 +375,7 @@ private struct Graph {
     }
     // npm omits `name` when it equals the folder name; outside node_modules that folder is the location.
     var name = entry.name
-      ?? (Self.isProject(key) ? location.string.split(separator: "/").last.map(String.init) : Self.name(fromKey: key))
+      ?? (Self.isProject(key) ? location.lastComponent : Self.name(fromKey: key))
     var actualVersion = version
     // `npm:real@1.2.3` is how npm records an alias; v1 puts it in `version`.
     if version.hasPrefix("npm:") {
@@ -405,17 +405,17 @@ private struct Graph {
     switch packageSource {
     case .registry where Self.isProject(key) || isSpec:
       purl = nil
-      id = .local(source.directory.appending(RelativePath(key)))
+      id = .local(source.directory.appending(key))
     case .registry:
       purl = PackageURL.npm(name: name, version: componentVersion)
       id = .purl(purl!)
     case .git(let reference):
       purl = nil
-      id = .local(source.directory.appending(RelativePath(key)))
+      id = .local(source.directory.appending(key))
       vcs = reference
     case .local:
       purl = nil
-      id = .local(source.directory.appending(RelativePath(key)))
+      id = .local(source.directory.appending(key))
     }
     keyToID[key] = id
 
