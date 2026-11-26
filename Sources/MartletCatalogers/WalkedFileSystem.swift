@@ -11,17 +11,15 @@ public struct WalkedFileSystem: ReadOnlyFileSystem {
   public let base: LocalFileSystem
   public let walk: WalkResult
   private let files: Set<RelativePath>
-  private let unreadable: Set<RelativePath>
 
   public init(base: LocalFileSystem, walk: WalkResult) {
     self.base = base
     self.walk = walk
     files = Set(walk.files)
-    unreadable = Set(walk.unreadable)
   }
 
   public func status(_ p: RelativePath) -> Status {
-    files.contains(p) ? .file : unreadable.contains(p) ? .unreadable : .absent
+    files.contains(p) ? .file : walk.unreadable[p] != nil ? .unreadable : .absent
   }
 
   public func read(_ p: RelativePath) throws -> Data {

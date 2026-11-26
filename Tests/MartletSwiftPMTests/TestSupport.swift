@@ -70,7 +70,7 @@ extension SwiftPMIntegration {
   /// An integration over `walk`, or over a walk of `root` with the default excludes.
   init(runner: some ToolRunner, root: URL, walk: WalkResult? = nil) {
     let fs = LocalFileSystem(root: root)
-    let walk = walk ?? (try? fs.walk(excluding: .defaults)) ?? WalkResult(files: [], unreadable: [])
+    let walk = walk ?? (try? fs.walk(excluding: .defaults)) ?? WalkResult(files: [])
     self.init(runner: runner, root: root, walked: WalkedFileSystem(base: fs, walk: walk))
   }
 }

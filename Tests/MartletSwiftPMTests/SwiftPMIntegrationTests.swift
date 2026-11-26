@@ -266,7 +266,7 @@ func combinesFakeToolOutputs(resolvedListed: Bool) async throws {
     if args.contains("show-dependencies") { return output(stdout: showDeps) }
     throw ToolMissing()
   }
-  let walk = WalkResult(files: resolvedListed ? [RelativePath("App/Package.resolved")] : [], unreadable: [])
+  let walk = WalkResult(files: resolvedListed ? [RelativePath("App/Package.resolved")] : [])
   let r = await SwiftPMIntegration(runner: runner, root: root, walk: walk).catalog(packageDirectory: RelativePath("App"))
   #expect(r.completeness == .complete)
   #expect(r.roots == [.local(RelativePath("App"))])
@@ -411,18 +411,18 @@ func detectsSwiftVersion(text: String, expected: SwiftVersion) async {
   }
 
   // Not listed (a symlink or an excluded file): missing, though it is on disk.
-  let skipped = await catalog(WalkResult(files: [], unreadable: []))
+  let skipped = await catalog(WalkResult(files: []))
   #expect(skipped.components.map(\.id) == [.local(RelativePath("App"))])
   #expect(skipped.diagnostics.map(\.source) == [RelativePath("App/Package.swift")])
 
   // Uninspectable: an error, without opening what may be a symlink.
-  let unreadable = await catalog(WalkResult(files: [], unreadable: [resolved]))
+  let unreadable = await catalog(WalkResult(files: [], unreadable: [resolved: .unreadable]))
   #expect(unreadable.completeness == .unknown)
   #expect(unreadable.components.isEmpty)
   #expect(unreadable.diagnostics.map(\.severity) == [.warning, .error])
   #expect(unreadable.diagnostics.last?.message == "Skipped: cannot be read")
 
-  let listed = await catalog(WalkResult(files: [resolved], unreadable: []))
+  let listed = await catalog(WalkResult(files: [resolved]))
   #expect(listed.components.contains { $0.id == logPackage })
 }
 
@@ -460,7 +460,7 @@ func detectsSwiftVersion(text: String, expected: SwiftVersion) async {
   private let revisionsUnavailable = "Revisions unavailable: Package.resolved cannot be read"
 
   @Test func nativeScanWarnsWhenTheWalkCannotReadPackageResolved() async throws {
-    let r = try await catalogBranchPin(walk: { WalkResult(files: [], unreadable: [$0]) })
+    let r = try await catalogBranchPin(walk: { WalkResult(files: [], unreadable: [$0: .unreadable]) })
     #expect(r.source == RelativePath("App/Package.swift"))
     #expect(r.diagnostics.contains {
       $0.severity == .warning && $0.source == RelativePath("App/Package.resolved") && $0.message == revisionsUnavailable
@@ -475,7 +475,7 @@ func detectsSwiftVersion(text: String, expected: SwiftVersion) async {
     // Running as root ignores permissions; there is nothing to test then.
     guard geteuid() != 0 else { return }
     let r = try await catalogBranchPin(
-      walk: { WalkResult(files: [$0], unreadable: []) },
+      walk: { WalkResult(files: [$0]) },
       prepare: { try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: $0.path) })
     #expect(r.diagnostics.contains { $0.source == RelativePath("App/Package.resolved") && $0.message == revisionsUnavailable })
     guard case .incomplete = r.completeness else {
@@ -485,7 +485,7 @@ func detectsSwiftVersion(text: String, expected: SwiftVersion) async {
   }
 
   @Test func nativeScanReadsBranchPinRevisionFromAListedPackageResolved() async throws {
-    let r = try await catalogBranchPin(walk: { WalkResult(files: [$0], unreadable: []) })
+    let r = try await catalogBranchPin(walk: { WalkResult(files: [$0]) })
     #expect(r.completeness == .complete)
     #expect(!r.diagnostics.contains { $0.severity == .warning })
   }
@@ -538,7 +538,7 @@ private func catalogLogged(_ root: URL) async -> (CatalogResult, [[String]]) {
     calls.append(args)
     return args == ["--version"] ? output(stdout: swift642) : output(1, stderr: "stop\n")
   }
-  let walk = WalkResult(files: [RelativePath("App/Package.resolved")], unreadable: [])
+  let walk = WalkResult(files: [RelativePath("App/Package.resolved")])
   let r = await SwiftPMIntegration(runner: runner, root: root, walk: walk).catalog(packageDirectory: RelativePath("App"))
   return (r, calls.all)
 }
