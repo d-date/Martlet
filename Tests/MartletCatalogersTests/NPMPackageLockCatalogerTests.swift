@@ -177,7 +177,28 @@ private func version(of name: String, in r: CatalogResult) -> String? {
       }}
       """)
   #expect(Set(r.roots) == [id("a", "1.0.0"), id("b", "1.0.0")])
-  #expect(edges(r, from: id("m", "1.0.0")) == [id("a", "1.0.0"), id("b", "1.0.0")])
+  #expect(edges(r, from: .local(RelativePath("pkgs/m"))) == [id("a", "1.0.0"), id("b", "1.0.0")])
+  #expect(r.completeness == .complete)
+}
+
+@Test func versionedWorkspaceMemberHasNoRegistryPurl() throws {
+  // A workspace member is local code, not the registry package of the same name.
+  let r = try run(
+    json: """
+      {"lockfileVersion": 3, "packages": {
+        "": {"workspaces": ["pkgs/*"], "dependencies": {"utils": "*"}},
+        "node_modules/utils": {"resolved": "pkgs/utils", "link": true},
+        "pkgs/utils": {"name": "utils", "version": "1.0.0", "dependencies": {"a": "1.0.0"}},
+        "node_modules/a": {"version": "1.0.0"}
+      }}
+      """,
+    path: "web/package-lock.json")
+  let member = ComponentID.local(RelativePath("web/pkgs/utils"))
+  let c = try component(r, member)
+  #expect(c.purl == nil)
+  #expect(c.name == "utils" && c.version == "1.0.0")
+  #expect(Set(r.roots) == [member, id("a", "1.0.0")])
+  #expect(edges(r, from: member) == [id("a", "1.0.0")])
   #expect(r.completeness == .complete)
 }
 
@@ -201,13 +222,15 @@ private func version(of name: String, in r: CatalogResult) -> String? {
 
 @Test func resolvesWorkspaceLinks() throws {
   let r = try run(try fixture("npm/lock-v3-workspaces.json"))
-  let everything = id("@modelcontextprotocol/server-everything", "2.3.1")
-  let filesystem = id("@modelcontextprotocol/server-filesystem", "2.4.0")
+  // Workspace members are identified by location, not a registry purl.
+  let everything = ComponentID.local(RelativePath("src/everything"))
+  let filesystem = ComponentID.local(RelativePath("src/filesystem"))
   // Links resolve to their target workspace; the link entry itself is not a component.
   #expect(r.components.filter { $0.name == "@modelcontextprotocol/server-everything" }.count == 1)
   #expect(try component(r, everything).version == "2.3.1")
   #expect(r.roots.contains(everything) && r.roots.contains(filesystem))
-  #expect(r.roots.contains(id("@modelcontextprotocol/server-memory", "2.2.1")))
+  #expect(r.roots.contains(.local(RelativePath("src/memory"))))
+  #expect(try component(r, everything).purl == nil)
   // The workspace's own dependencies hang off the linked component.
   #expect(edges(r, from: filesystem).contains(id("minimatch", try #require(version(of: "minimatch", in: r)))))
   #expect(!r.components.contains { $0.name == "@modelcontextprotocol/servers" })

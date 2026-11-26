@@ -321,12 +321,15 @@ private struct Graph {
     }
     let componentVersion = isSpec ? nil : actualVersion
 
-    // git and file sources are not the registry package of the same name, so a registry purl would
-    // invite false vulnerability matches. They are identified by their install location instead.
+    // git and file sources, and workspace members, are not the registry package of the same name, so a
+    // registry purl would invite false vulnerability matches. They are identified by their location instead.
     let purl: PackageURL?
     let id: ComponentID
     var vcs: VCSReference?
     switch packageSource {
+    case .registry where Self.isProject(key):
+      purl = nil
+      id = .local(source.directory.appending(RelativePath(key)))
     case .registry:
       purl = PackageURL.npm(name: name, version: componentVersion)
       id = .purl(purl!)
