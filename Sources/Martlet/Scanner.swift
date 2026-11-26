@@ -77,7 +77,8 @@ public struct Scanner {
       includeDev: options.includeDev)
     return SBOMDocument(
       root: assembled.root, inventory: assembled.inventory,
-      diagnostics: Self.skipWarnings(walk) + inputs.diagnostics + assembled.diagnostics)
+      diagnostics: Self.skipWarnings(walk) + Self.defaultExclusionNotes(walk) + inputs.diagnostics
+        + assembled.diagnostics)
   }
 
   /// Ecosystems whose catalogers run; see `catalogInputs`.
@@ -154,6 +155,16 @@ public struct Scanner {
 
   private struct CannotBeRead: LocalizedError {
     var errorDescription: String? { Diagnostic.cannotBeRead }
+  }
+
+  /// A note for each directory skipped by a default name that can also hold a real project.
+  static func defaultExclusionNotes(_ walk: WalkResult) -> [Diagnostic] {
+    walk.ambiguousDefaultExclusions.map {
+      Diagnostic(
+        severity: .note, source: $0,
+        message: "Skipped by the default exclude '\($0.lastComponent)'; to scan it, pass --no-default-excludes and "
+          + "--exclude for the directories that should stay skipped (such as node_modules and .build)")
+    }
   }
 
   /// Why each colliding path or rejected name is also reported as one that cannot be read.

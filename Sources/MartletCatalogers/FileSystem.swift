@@ -24,10 +24,16 @@ public struct WalkResult: Sendable, Equatable {
   public let files: [RelativePath]
   /// Directories or entries that could not be read, and why.
   public let unreadable: [RelativePath: SkipReason]
+  /// Sorted directories skipped only by a default name that can also be a project directory; see
+  /// `ExcludeRules.isAmbiguousDefaultExclusion`.
+  public let ambiguousDefaultExclusions: [RelativePath]
 
-  public init(files: [RelativePath], unreadable: [RelativePath: SkipReason] = [:]) {
+  public init(
+    files: [RelativePath], unreadable: [RelativePath: SkipReason] = [:], ambiguousDefaultExclusions: [RelativePath] = []
+  ) {
     self.files = files
     self.unreadable = unreadable
+    self.ambiguousDefaultExclusions = ambiguousDefaultExclusions
   }
 }
 
@@ -45,6 +51,9 @@ public struct ExcludeRules: Sendable {
       ".git", ".build", ".swiftpm", "DerivedData", "node_modules", "Pods", "Carthage/Checkouts", "Carthage/Build",
       "vendor", "target", "bin", ".venv", ".dart_tool",
     ], globs: [])
+
+  /// Default names that are also common names for real project directories.
+  static let ambiguousDefaultNames: Set<String> = ["vendor", "target", "bin"]
 
   /// `directoryNames` as path segments.
   private let directorySegments: [[String]]
@@ -81,6 +90,15 @@ public struct ExcludeRules: Sendable {
   private func excludesDirectory(_ segments: [String]) -> Bool {
     directorySegments.contains { segments.count >= $0.count && segments.suffix($0.count).elementsEqual($0) }
       || matchesGlob(segments, isDirectory: true)
+  }
+
+  /// Whether the directory at `path` is skipped only because its name is one of `ambiguousDefaultNames`,
+  /// so the user may not expect it to be: no glob of theirs matches it.
+  func isAmbiguousDefaultExclusion(_ path: RelativePath) -> Bool {
+    let segments = Self.segments(path)
+    guard let name = segments.last, Self.ambiguousDefaultNames.contains(name), directoryNames.contains(name)
+    else { return false }
+    return !matchesGlob(segments, isDirectory: true)
   }
 
   /// Whether an entry of unknown kind at `path` is excluded: either rule would skip it.
@@ -237,7 +255,9 @@ public struct LocalFileSystem: ReadOnlyFileSystem {
     let rootEntries = try entries(of: root)
     walkEntries(rootEntries, in: RelativePath("."), rules: rules, state: &state)
     walked.set(state.raw)
-    return WalkResult(files: state.files.keys.sorted(), unreadable: state.skipped)
+    return WalkResult(
+      files: state.files.keys.sorted(), unreadable: state.skipped,
+      ambiguousDefaultExclusions: state.ambiguousDefaultExclusions.sorted())
   }
 
   /// What a walk has found so far.
@@ -246,6 +266,7 @@ public struct LocalFileSystem: ReadOnlyFileSystem {
     /// Every entry seen, by the path it reads as.
     var raw: [RelativePath: URL] = [:]
     var skipped: [RelativePath: WalkResult.SkipReason] = [:]
+    var ambiguousDefaultExclusions: [RelativePath] = []
 
     /// Forgets `path` as a file and everything recorded below it.
     mutating func prune(below path: RelativePath) {
@@ -294,7 +315,10 @@ public struct LocalFileSystem: ReadOnlyFileSystem {
       }
       if values.isSymbolicLink == true { continue }
       if values.isDirectory == true {
-        if rules.excludesDirectory(path) { continue }
+        if rules.excludesDirectory(path) {
+          if rules.isAmbiguousDefaultExclusion(path) { state.ambiguousDefaultExclusions.append(path) }
+          continue
+        }
         guard let children = try? self.entries(of: entry) else {
           state.skipped[path] = .unreadable
           continue

@@ -693,3 +693,22 @@ private func npmLock(_ name: String) -> Data {
   #expect(warning.message.contains("dependencies are unknown"))
   #expect(warning.message.contains("no dependencies"))
 }
+
+/// `vendor`, `target` and `bin` are skipped by default but can hold real projects, so each one skipped
+/// gets a note. Names that are never project code (`node_modules`), and directories the user excluded
+/// themselves, get none. Notes do not fail `--fail-on warning`.
+@Test func ambiguousDefaultExcludesAreNoted() async throws {
+  let root = try makeTemporaryDirectory()
+  defer { try? FileManager.default.removeItem(at: root) }
+  let lock = Data(#"{"lockfileVersion": 3, "packages": {"": {}}}"#.utf8)
+  for directory in ["vendor", "a/target", "bin", "node_modules", "mine/vendor"] {
+    try write(lock, to: "\(directory)/package-lock.json", in: root)
+  }
+  let rules = ExcludeRules(directoryNames: ExcludeRules.defaults.directoryNames, globs: ["mine"])
+  let doc = try await scan(ScanOptions(root: root, excludes: rules, ecosystems: [.npm], useSwift: false))
+  #expect(doc.inventory.sections.isEmpty)
+  let notes = doc.diagnostics.filter { $0.severity == .note }
+  #expect(notes.compactMap(\.source) == [RelativePath("a/target"), RelativePath("bin"), RelativePath("vendor")])
+  #expect(notes.allSatisfy { $0.message.contains("default exclude") && $0.message.contains("--no-default-excludes") })
+  #expect(doc.diagnostics.allSatisfy { $0.severity == .note })
+}

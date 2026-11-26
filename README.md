@@ -88,7 +88,7 @@ Other options:
 |---|---|
 | `--no-swift` | Do not run `swift`. Read `Package.resolved` files instead. |
 | `--exclude GLOB` | Skip matching paths. Repeatable. `*` and `?` match within one path segment, `**` spans any depth. As in `.gitignore`, a pattern without `/` (such as `examples`) matches at any depth, and one with a leading or inner `/` (such as `/examples` or `web/examples`) is relative to the scan root. A trailing `/` (such as `examples/`) does not anchor the pattern; it matches directories only. |
-| `--no-default-excludes` | Scan directories that are skipped by default, such as `node_modules` and `.build`. |
+| `--no-default-excludes` | Scan directories that are skipped by default, such as `node_modules` and `.build`. `vendor`, `target` and `bin` are among them but can hold real projects, so each one skipped gets a note. |
 | `--include-dev` | Include npm dev dependencies and Swift test-only dependencies (test products and the packages only they use), with scope `optional`. |
 | `--timestamp auto\|now` | `auto` uses `SOURCE_DATE_EPOCH`, then the git commit time (skipped with `--no-swift`), then 1970-01-01. `now` uses the clock and breaks reproducibility. |
 | `--fail-on none\|incomplete\|warning` | Exit with code 1 when the scan is incomplete (`incomplete`), or when it is incomplete or reports a warning or an error (`warning`). `note:` lines, such as the caveat that SwiftPM's graph ignores build conditions, do not count. |
