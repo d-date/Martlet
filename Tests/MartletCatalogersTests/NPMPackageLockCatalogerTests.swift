@@ -563,6 +563,21 @@ private func v1Manifest() throws -> String {
   #expect(messages == ["Unresolved dependency 'absent' of 'lib'", "Unresolved dependency 'gone' of 'pkgs/utils'"])
 }
 
+@Test func memberDependencyOnASkippedInstallIsReportedOnce() throws {
+  // A versioned member's dependencies are seen both as project roots and as its own edges.
+  let r = try run(
+    json: """
+      {"lockfileVersion": 3, "packages": {
+        "": {"workspaces": ["packages/*"]},
+        "node_modules/a": {"resolved": "packages/a", "link": true},
+        "packages/a": {"name": "a", "version": "1.0.0", "dependencies": {"x": "*"}},
+        "node_modules/x": {}
+      }}
+      """)
+  let unresolved = r.diagnostics.map(\.message).filter { $0.hasPrefix("Unresolved") }
+  #expect(unresolved == ["Unresolved dependency 'x' of 'packages/a'"])
+}
+
 @Test func missingOptionalAndPeerDependenciesAreNotUnresolved() throws {
   let r = try run(
     json: """
