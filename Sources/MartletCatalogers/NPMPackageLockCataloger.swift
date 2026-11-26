@@ -316,8 +316,9 @@ private struct Graph {
 
   private mutating func addComponent(key: String, entry: Entry) {
     let location = source.directory.appending(RelativePath(key))
-    // A `../` ID would depend on where the scan root is checked out, as in NativeSBOMReader.
-    if Self.isProject(key), location.string == ".." || location.string.hasPrefix("../") {
+    // A `../` ID would depend on where the scan root is checked out, as in NativeSBOMReader; installs
+    // under such a directory belong to code outside the scan, so they are skipped too.
+    if location.string == ".." || location.string.hasPrefix("../") {
       outsideScanRoot.append(key)
       return warn("Skipped '\(key)': local path is outside the scan root")
     }

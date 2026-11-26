@@ -260,6 +260,45 @@ private func version(of name: String, in r: CatalogResult) -> String? {
   }
 }
 
+@Test func installsBelowALinkTargetOutsideTheScanRootAreSkipped() throws {
+  let r = try run(
+    json: """
+      {"lockfileVersion": 3, "packages": {
+        "": {"dependencies": {"shared": "file:../../shared"}},
+        "node_modules/shared": {"resolved": "../../shared", "link": true},
+        "../../shared": {"name": "shared", "version": "1.0.0", "dependencies": {"b": "1.0.0"}},
+        "../../shared/node_modules/b": {"version": "1.0.0", "resolved": "https://registry.npmjs.org/b/-/b-1.0.0.tgz"},
+        "../../shared/node_modules/c": {"version": "1.0.0", "resolved": "git+https://example.com/c.git#abc"}
+      }}
+      """,
+    path: "web/package-lock.json")
+  // They are installed for code outside the scan, so they are not this project's packages.
+  #expect(r.components.isEmpty)
+  #expect(r.roots.isEmpty)
+  for key in ["../../shared/node_modules/b", "../../shared/node_modules/c"] {
+    #expect(r.diagnostics.contains { $0.message.contains("'\(key)'") && $0.message.contains("outside the scan root") })
+  }
+  guard case .incomplete(let reason) = r.completeness else {
+    Issue.record("expected incomplete, got \(r.completeness)")
+    return
+  }
+  #expect(reason.contains("../../shared/node_modules/b"))
+}
+
+@Test func installsBelowTheLockDirectoryInsideTheScanRootAreKept() throws {
+  // `..` relative to a nested lock file is still inside the scan root.
+  let r = try run(
+    json: """
+      {"lockfileVersion": 3, "packages": {
+        "": {"dependencies": {"b": "1.0.0"}},
+        "../node_modules/b": {"version": "1.0.0"}
+      }}
+      """,
+    path: "web/app/package-lock.json")
+  #expect(r.components.map(\.id) == [id("b", "1.0.0")])
+  #expect(!r.diagnostics.contains { $0.message.contains("outside the scan root") })
+}
+
 /// npm omits `name` from a lock entry when it equals the folder name, also for versioned entries.
 @Test func versionedLocalPackageWithoutNameIsNamedAfterItsFolder() throws {
   let r = try run(
