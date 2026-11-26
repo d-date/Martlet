@@ -228,7 +228,7 @@ private func version(of name: String, in r: CatalogResult) -> String? {
         "": {"workspaces": ["pkgs/*"], "dependencies": {"shared": "file:../shared"}},
         "node_modules/shared": {"resolved": "../shared", "link": true},
         "../shared": {"name": "shared", "dependencies": {"a": "1.0.0"}},
-        "node_modules/a": {"version": "1.0.0"}
+        "../shared/node_modules/a": {"version": "1.0.0"}
       }}
       """,
     path: "web/package-lock.json")
@@ -237,6 +237,61 @@ private func version(of name: String, in r: CatalogResult) -> String? {
   #expect(c.purl == nil && c.name == "shared" && c.version == nil)
   #expect(r.roots == [shared])
   #expect(edges(r, from: shared) == [id("a", "1.0.0")])
+  #expect(r.completeness == .complete)
+}
+
+/// Node resolves a dependency of `../shared` from `shared/node_modules` and its real ancestors; the
+/// lock directory's `node_modules` is not one of them.
+@Test func linkTargetOutsideTheLockDirectoryDoesNotResolveFromTheLockDirectory() throws {
+  let r = try run(
+    json: """
+      {"lockfileVersion": 3, "packages": {
+        "": {"dependencies": {"shared": "file:../shared", "lodash": "^4"}},
+        "node_modules/shared": {"resolved": "../shared", "link": true},
+        "../shared": {"name": "shared", "dependencies": {"lodash": "^3"}},
+        "node_modules/lodash": {"version": "4.17.21"}
+      }}
+      """,
+    path: "web/package-lock.json")
+  let shared = ComponentID.local(RelativePath("shared"))
+  #expect(edges(r, from: shared).isEmpty)
+  #expect(r.completeness == .incomplete(reason: "unresolved: lodash"))
+  #expect(r.diagnostics.map(\.message) == ["Unresolved dependency 'lodash' of '../shared'"])
+}
+
+@Test func linkTargetOutsideTheLockDirectoryResolvesFromItsOwnAncestors() throws {
+  let r = try run(
+    json: """
+      {"lockfileVersion": 3, "packages": {
+        "": {"dependencies": {"shared": "file:../libs/shared"}},
+        "node_modules/shared": {"resolved": "../libs/shared", "link": true},
+        "../libs/shared": {"name": "shared", "dependencies": {"a": "^1", "b": "^1", "c": "^1"}},
+        "../libs/shared/node_modules/a": {"version": "1.0.0"},
+        "../libs/node_modules/b": {"version": "1.0.0"},
+        "../node_modules/c": {"version": "1.0.0"},
+        "node_modules/a": {"version": "2.0.0"},
+        "node_modules/b": {"version": "2.0.0"},
+        "node_modules/c": {"version": "2.0.0"}
+      }}
+      """,
+    path: "web/package-lock.json")
+  let shared = ComponentID.local(RelativePath("libs/shared"))
+  #expect(edges(r, from: shared) == [id("a", "1.0.0"), id("b", "1.0.0"), id("c", "1.0.0")])
+  #expect(r.completeness == .complete)
+}
+
+@Test func workspaceMemberResolvesFromEveryAncestorBeforeTheLockDirectory() throws {
+  let r = try run(
+    json: """
+      {"lockfileVersion": 3, "packages": {
+        "": {"workspaces": ["pkgs/*"], "dependencies": {"m": "*"}},
+        "node_modules/m": {"resolved": "pkgs/m", "link": true},
+        "pkgs/m": {"version": "1.0.0", "dependencies": {"a": "^1"}},
+        "pkgs/node_modules/a": {"version": "1.0.0"},
+        "node_modules/a": {"version": "2.0.0"}
+      }}
+      """)
+  #expect(edges(r, from: .local(RelativePath("pkgs/m"))) == [id("a", "1.0.0")])
   #expect(r.completeness == .complete)
 }
 
