@@ -60,6 +60,19 @@ private let defaultFixture: [String: String] = [
   #expect(try walked("\\vendor") == ["keep.json", "web/vendor/b.json"])
 }
 
+@Test func trailingSlashMatchesDirectoriesAtAnyDepth() throws {
+  // Like .gitignore: a trailing `/` alone does not anchor the pattern; it limits it to directories.
+  let fs = InMemoryFileSystem([
+    "examples/a.json": "", "web/examples/b.json": "", "web/lib/examples": "", "keep.json": "",
+  ])
+  func walked(_ g: String) throws -> [String] {
+    try fs.walk(excluding: ExcludeRules(directoryNames: [], globs: [g])).files.map(\.string)
+  }
+  #expect(try walked("examples/") == ["keep.json", "web/lib/examples"])
+  #expect(try walked("/examples/") == ["keep.json", "web/examples/b.json", "web/lib/examples"])
+  #expect(try walked("web/examples/") == ["examples/a.json", "keep.json", "web/lib/examples"])
+}
+
 @Test func twoSegmentNameMatchesBySuffixOnly() throws {
   let fs = InMemoryFileSystem(["Checkouts/a": "", "Carthage/Other/b": "", "x/Carthage/Build/c": ""])
   #expect(try fs.walk(excluding: .defaults).files.map(\.string) == ["Carthage/Other/b", "Checkouts/a"])
