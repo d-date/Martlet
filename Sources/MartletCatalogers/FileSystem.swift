@@ -66,10 +66,12 @@ public struct ExcludeRules: Sendable {
     return excludesFile(path)
   }
 
+  /// Like .gitignore, a glob without `/` matches at any depth; one with `/` is anchored at the root.
   private func matchesGlob(_ segments: [String]) -> Bool {
     globs.contains { glob in
-      Glob.matches(
-        pattern: RelativePath(glob).string.split(separator: "/").map(String.init), segments: segments)
+      var pattern = RelativePath(glob).string.split(separator: "/").map(String.init)
+      if pattern.count == 1 { pattern.insert("**", at: 0) }
+      return Glob.matches(pattern: pattern, segments: segments)
     }
   }
 }
