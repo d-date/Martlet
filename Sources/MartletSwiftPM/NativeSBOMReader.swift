@@ -95,9 +95,11 @@ public enum NativeSBOMReader {
       let id = packageID.product(entry.name)
       idsByRef[entry.ref] = id
       parents[id] = packageID
+      // A test product (native scope `excluded`) is dev-only, like an npm dev dependency, even when
+      // `testOnly` cannot tell what else only tests use.
       components[id] = Component(
         id: id, name: entry.name, version: package.version, kind: entry.kind,
-        scope: entry.scope == "excluded" ? .excluded : .required, parent: packageID, foundIn: [manifest])
+        scope: entry.scope == "excluded" ? .optional : .required, parent: packageID, foundIn: [manifest])
     }
 
     var edges: [ComponentID: Set<ComponentID>] = [:]
@@ -130,7 +132,7 @@ public enum NativeSBOMReader {
       diagnostics: diagnostics)
   }
 
-  /// Test products (native scope `excluded`) and what only they reach, which become `.optional` like npm
+  /// Test products (already `.optional`) and what only they reach, which become `.optional` like npm
   /// dev dependencies. The native SBOM marks only the test product itself; a package that only tests use
   /// stays `required` there and is listed among the root package's dependencies.
   ///
@@ -151,8 +153,8 @@ public enum NativeSBOMReader {
       }
       return seen
     }
-    let tests = rootProducts.filter { $0.scope == .excluded }.map(\.id)
-    let nonTests = rootProducts.filter { $0.scope != .excluded }.map(\.id)
+    let tests = rootProducts.filter { $0.scope == .optional }.map(\.id)
+    let nonTests = rootProducts.filter { $0.scope != .optional }.map(\.id)
     // Plain targets that no product exposes leave no trace in the native SBOM, so what the package's own
     // code uses is unknown; nothing is marked rather than risk dropping a dependency it uses.
     guard !tests.isEmpty, !nonTests.isEmpty else { return [] }

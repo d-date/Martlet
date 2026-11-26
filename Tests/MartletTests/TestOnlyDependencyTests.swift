@@ -148,6 +148,8 @@ private let nativeSBOMWithOnlyATestProduct = """
     {"bom-ref": "swift-log", "name": "swift-log", "type": "library", "scope": "required",
      "properties": [{"name": "swift-entity", "value": "swift-package"}]},
     {"bom-ref": "swift-log:Logging", "name": "Logging", "type": "library", "scope": "required",
+     "properties": [{"name": "swift-entity", "value": "swift-product"}]},
+    {"bom-ref": "swift-log:LoggingTests", "name": "LoggingTests", "type": "application", "scope": "excluded",
      "properties": [{"name": "swift-entity", "value": "swift-product"}]}],
    "dependencies": [
     {"ref": "app", "dependsOn": ["app:AppTests", "swift-log"]},
@@ -165,8 +167,9 @@ private let nativeSBOMWithOnlyATestProduct = """
     cyclonedx: Data(nativeSBOMWithOnlyATestProduct.utf8), showDependencies: Data(showDeps.utf8),
     resolved: nil, packageDirectory: RelativePath("App"), scanRoot: "/FIXTURE")
   let scopes = Dictionary(uniqueKeysWithValues: result.components.map { ($0.id, $0.scope) })
-  // The test product keeps its native scope; what it reaches may be used by the plain targets too.
-  #expect(scopes[app.product("AppTests")] == .excluded)
+  // Test products are dev-only wherever they are; what they reach may be used by the plain targets too.
+  #expect(scopes[app.product("AppTests")] == .optional)
+  #expect(scopes[log.product("LoggingTests")] == .optional)
   #expect(scopes[log] == .required)
   #expect(scopes[log.product("Logging")] == .required)
 }
