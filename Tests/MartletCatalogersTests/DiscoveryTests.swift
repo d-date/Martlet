@@ -16,6 +16,15 @@ private let defaultFixture: [String: String] = [
     try fs.walk(excluding: .defaults).files.map(\.string) == ["Package.resolved", "web/package-lock.json"])
 }
 
+@Test func walkSkipsSwiftPMToolState() throws {
+  // Xcode writes a Package.resolved under .swiftpm when it opens a package; it is not a separate project.
+  let fs = InMemoryFileSystem([
+    "Kit/Package.resolved": "{}",
+    "Kit/.swiftpm/xcode/package.xcworkspace/xcshareddata/swiftpm/Package.resolved": "{}",
+  ])
+  #expect(try fs.walk(excluding: .defaults).files.map(\.string) == ["Kit/Package.resolved"])
+}
+
 @Test func userGlobExcludes() throws {
   let fs = InMemoryFileSystem(["a/package-lock.json": "{}", "examples/b/package-lock.json": "{}"])
   let rules = ExcludeRules(directoryNames: ExcludeRules.defaults.directoryNames, globs: ["examples/**"])
