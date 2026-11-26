@@ -1,8 +1,8 @@
 /// `url` without its userinfo, which can carry credentials (`https://user:token@host/...`), so it is safe to
-/// publish or log. `git@` on an ssh URL is kept: it is the conventional account name and no secret. A
-/// string without `://` is returned unchanged.
+/// publish or log. scp-style `user[:password]@host:path` loses it too. `git@` on an ssh or scp-style remote
+/// is kept: it is the conventional account name and no secret. Anything else is returned unchanged.
 public func removingUserinfo(_ url: String) -> String {
-  guard let schemeEnd = url.range(of: "://") else { return url }
+  guard let schemeEnd = url.range(of: "://") else { return removingSCPUserinfo(url) }
   let authorityEnd = url[schemeEnd.upperBound...].firstIndex(of: "/") ?? url.endIndex
   guard let at = url[schemeEnd.upperBound..<authorityEnd].lastIndex(of: "@") else { return url }
   let scheme = url[..<schemeEnd.lowerBound].lowercased()
@@ -10,8 +10,22 @@ public func removingUserinfo(_ url: String) -> String {
   return String(url[..<schemeEnd.upperBound] + url[url.index(after: at)...])
 }
 
-/// `text` with the userinfo of every `scheme://` URL in it removed as `removingUserinfo` removes it, for
-/// free text such as a tool's error output.
+/// `[userinfo@]host:path` without the userinfo, unless it is `git`. The userinfo and host come before the
+/// first `/`; the host is not empty and is followed by `:`.
+private func removingSCPUserinfo(_ location: String) -> String {
+  let beforePath = location.prefix { $0 != "/" }
+  guard let at = beforePath.lastIndex(of: "@"), location[..<at] != "git" else { return location }
+  let rest = beforePath[location.index(after: at)...]
+  guard let colon = rest.firstIndex(of: ":"), colon != rest.startIndex else { return location }
+  return String(location[rest.startIndex...])
+}
+
+/// `text` with the userinfo of every `scheme://` URL and scp-style remote in it removed as
+/// `removingUserinfo` removes it, for free text such as a tool's error output.
 public func removingURLUserinfo(in text: String) -> String {
   text.replacing(#/[A-Za-z][A-Za-z0-9+.\-]*:\/\/[^\s\/]*/#) { removingUserinfo(String($0.output)) }
+    .replacing(#/[^\s'"()<>\[\]]+@[^\s'"()<>\[\]]+/#) { match in
+      let span = String(match.output)
+      return span.contains("://") ? span : removingUserinfo(span)
+    }
 }
