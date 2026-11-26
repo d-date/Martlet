@@ -42,10 +42,12 @@ public struct CycloneDXEncoder: Sendable {
     // `dependsOn`, and a missing entry means "unknown". A component without edges is known to be a leaf
     // only when every file it was found in belongs to complete sections; a pin from a Package.resolved
     // (incomplete) or a component with no recorded source (such as a synthetic project) stays unlisted.
+    // A package with nested products is not a leaf either: SwiftPM records its dependencies on the products.
     let partialSources = Set(inventory.sections.filter { $0.completeness != .complete }.map(\.source))
     let completeSources = Set(inventory.sections.map(\.source)).subtracting(partialSources)
     let knownLeaves = inventory.components.values.filter { c in
-      inventory.edges[c.id, default: []].isEmpty && !c.foundIn.isEmpty && c.foundIn.isSubset(of: completeSources)
+      inventory.edges[c.id, default: []].isEmpty && children[c.id] == nil && !c.foundIn.isEmpty
+        && c.foundIn.isSubset(of: completeSources)
     }.map(\.id)
     let dependencies =
       inventory.edges.compactMap { from, to in
