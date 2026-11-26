@@ -285,6 +285,24 @@ private func version(of name: String, in r: CatalogResult) -> String? {
   #expect(reason.contains("../../shared/node_modules/b"))
 }
 
+@Test func dependencyOnALinkTargetOutsideTheScanRootIsNotAlsoUnresolved() throws {
+  let r = try run(
+    json: """
+      {"lockfileVersion": 3, "packages": {
+        "": {"dependencies": {"shared": "file:../../shared", "gone": "1.0.0"}},
+        "node_modules/shared": {"resolved": "../../shared", "link": true},
+        "../../shared": {"name": "shared", "version": "1.0.0"}
+      }}
+      """,
+    path: "web/package-lock.json")
+  #expect(r.diagnostics.map(\.message).filter { $0.hasPrefix("Unresolved") } == ["Unresolved dependency 'gone' of the project"])
+  guard case .incomplete(let reason) = r.completeness else {
+    Issue.record("expected incomplete, got \(r.completeness)")
+    return
+  }
+  #expect(reason == "outside the scan root: ../../shared; unresolved: gone")
+}
+
 @Test func installsBelowTheLockDirectoryInsideTheScanRootAreKept() throws {
   // `..` relative to a nested lock file is still inside the scan root.
   let r = try run(

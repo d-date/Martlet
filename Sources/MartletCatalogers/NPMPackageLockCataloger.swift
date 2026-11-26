@@ -518,6 +518,8 @@ private struct Graph {
   private mutating func connect(_ name: String, from key: String, owner: String, required: Bool) -> ComponentID? {
     if let resolved = lookup(name, from: key) {
       if let id = keyToID[resolved] { return id }
+      // Already reported as outside the scan root.
+      if outsideScanRoot.contains(resolved) { return nil }
       // A link to a version-less workspace member points at the project itself.
       if isMember(resolved) && (entries[resolved]?.version ?? "").isEmpty { return nil }
     }
