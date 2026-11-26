@@ -173,7 +173,7 @@ private func scan(_ options: ScanOptions) async throws -> SBOMDocument {
   // On Linux a directory with read but no execute permission lists its entries, but they cannot be
   // inspected, so the walk reports the lockfile itself as unreadable rather than its directory.
   let (results, diagnostics) = Scanner.unreadableResults(
-    [RelativePath("web/package-lock.json"), RelativePath("web/README.md")], files: [], ecosystems: [.npm], handled: [],
+    walked(unreadable: [RelativePath("web/package-lock.json"), RelativePath("web/README.md")]), ecosystems: [.npm], handled: [],
     isDirectory: { _ in false })
   #expect(results.map(\.source) == [RelativePath("web/package-lock.json")])
   #expect(results.map(\.completeness) == [.unknown])
@@ -185,7 +185,7 @@ private func scan(_ options: ScanOptions) async throws -> SBOMDocument {
   // Where a single entry's attributes cannot be read (for example a Windows ACL), Package.swift can be
   // walked while Package.resolved is not; SwiftPMIntegration already reports that file for the package.
   let (results, diagnostics) = Scanner.unreadableResults(
-    [RelativePath("App/Package.resolved"), RelativePath("Other/Package.resolved")], files: [],
+    walked(unreadable: [RelativePath("App/Package.resolved"), RelativePath("Other/Package.resolved")]),
     ecosystems: [.swiftpm],
     handled: [RelativePath("App/Package.resolved")], isDirectory: { _ in false })
   #expect(results.map(\.source) == [RelativePath("Other/Package.resolved")])
@@ -406,7 +406,7 @@ private func catalogMono() throws -> [CatalogResult] {
 
 @Test func unreadableResolvedFileIsNotAlsoAPackageWithoutOne() {
   // --no-swift: the unreadable file is reported as an unknown section by `unreadableResults`.
-  let walk = WalkResult(
+  let walk = walked(
     files: [RelativePath("App/Package.swift"), RelativePath("Lib/Package.swift")],
     unreadable: [RelativePath("App/Package.resolved")])
   #expect(Scanner.manifestsWithoutResolvedFile(walk) == [RelativePath("Lib")])
@@ -417,7 +417,7 @@ private func catalogMono() throws -> [CatalogResult] {
 @Test func unreadableManifestIsAnUnknownSwiftPMProject() {
   let manifest = RelativePath("App/Package.swift")
   let (results, diagnostics) = Scanner.unreadableResults(
-    [manifest], files: [], ecosystems: [.swiftpm, .npm], handled: [], isDirectory: { _ in false })
+    walked(unreadable: [manifest]), ecosystems: [.swiftpm, .npm], handled: [], isDirectory: { _ in false })
   #expect(results.map(\.ecosystem) == [.swiftpm])
   #expect(results.map(\.source) == [manifest])
   #expect(results.map(\.completeness) == [.unknown])
@@ -434,20 +434,20 @@ private func catalogMono() throws -> [CatalogResult] {
   let resolved = RelativePath("App/Package.resolved")
   // Readable: the file loop catalogs it.
   let listed = Scanner.unreadableResults(
-    [manifest], files: [resolved], ecosystems: [.swiftpm], handled: [], isDirectory: { _ in false })
+    walked(files: [resolved], unreadable: [manifest]), ecosystems: [.swiftpm], handled: [], isDirectory: { _ in false })
   #expect(listed.results.isEmpty)
   #expect(listed.diagnostics.map(\.source) == [manifest])
   #expect(listed.diagnostics.map(\.severity) == [.warning])
   // Unreadable too: the Package.resolved section is the package's one unknown section.
   let both = Scanner.unreadableResults(
-    [resolved, manifest], files: [], ecosystems: [.swiftpm], handled: [], isDirectory: { _ in false })
+    walked(unreadable: [resolved, manifest]), ecosystems: [.swiftpm], handled: [], isDirectory: { _ in false })
   #expect(both.results.map(\.source) == [resolved])
   #expect(both.diagnostics.map(\.source) == [manifest])
 }
 
 @Test func unreadableManifestIsOnlyAWarningWithoutSwiftPM() {
   let (results, diagnostics) = Scanner.unreadableResults(
-    [RelativePath("App/Package.swift")], files: [], ecosystems: [.npm, .xcode], handled: [],
+    walked(unreadable: [RelativePath("App/Package.swift")]), ecosystems: [.npm, .xcode], handled: [],
     isDirectory: { _ in false })
   #expect(results.isEmpty)
   #expect(diagnostics.map(\.severity) == [.warning])

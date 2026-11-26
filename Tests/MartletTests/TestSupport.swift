@@ -1,4 +1,6 @@
 import Foundation
+import MartletCatalogers
+import MartletModel
 import MartletSwiftPM
 
 let fixturesDirectory = URL(fileURLWithPath: #filePath)
@@ -62,4 +64,11 @@ func markResolved(_ package: URL, pins resolved: Data? = nil) throws {
   let build = package.appendingPathComponent(".build", isDirectory: true)
   try FileManager.default.createDirectory(at: build, withIntermediateDirectories: true)
   try JSONSerialization.data(withJSONObject: state).write(to: build.appendingPathComponent("workspace-state.json"))
+}
+
+/// A walk that found `files` and could not read `unreadable`, over a root that is never read.
+func walked(files: [RelativePath] = [], unreadable: [RelativePath]) -> WalkedFileSystem {
+  WalkedFileSystem(
+    base: LocalFileSystem(root: URL(fileURLWithPath: "/nonexistent", isDirectory: true)),
+    walk: WalkResult(files: files, unreadable: unreadable))
 }

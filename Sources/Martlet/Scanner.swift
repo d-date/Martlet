@@ -47,6 +47,7 @@ public struct Scanner {
   public func scan() async throws -> SBOMDocument {
     let fs = LocalFileSystem(root: options.root)
     let walk = try fs.walk(excluding: options.excludes)
+    let walked = WalkedFileSystem(base: fs, walk: walk)
     let selectable = Self.selectable(options.ecosystems)
 
     let packages =
@@ -56,19 +57,18 @@ public struct Scanner {
     let handled = Set(packages.map { $0.appending("Package.resolved") })
 
     let unreadable = Self.unreadableResults(
-      walk.unreadable, files: walk.files, ecosystems: options.ecosystems, handled: handled, isDirectory: { isDirectory($0, in: fs) })
+      walked, ecosystems: options.ecosystems, handled: handled, isDirectory: { isDirectory($0, in: fs) })
     var results = unreadable.results
-    let integration = SwiftPMIntegration(runner: runner, root: options.root, fileSystem: fs, walk: walk)
+    let integration = SwiftPMIntegration(runner: runner, root: options.root, walked: walked)
     for package in packages {
       results.append(await integration.catalog(packageDirectory: package))
     }
 
     // Without the toolchain a package is read from its Package.resolved; one without it still counts as a project.
     if !options.useSwift && options.ecosystems.contains(.swiftpm) {
-      results += Self.manifestsWithoutResolvedFile(walk).map(unresolvedPackage)
+      results += Self.manifestsWithoutResolvedFile(walked).map(unresolvedPackage)
     }
 
-    let walked = WalkedFileSystem(base: fs, walk: walk)
     var notes: [Diagnostic] = []
     for path in walk.files where !handled.contains(path) {
       if let note = Self.shrinkwrapPrecedenceNote(path, ecosystems: options.ecosystems, walked: walked.exists) {
@@ -121,21 +121,19 @@ public struct Scanner {
   /// Package.resolved in `files` or `unreadable`, is that file's unknown section and carries an error.
   /// Any other entry only gets a warning. `handled` files are reported by the Swift path instead.
   static func unreadableResults(
-    _ unreadable: [RelativePath], files: [RelativePath], ecosystems: Set<Ecosystem>, handled: Set<RelativePath>,
+    _ walked: WalkedFileSystem, ecosystems: Set<Ecosystem>, handled: Set<RelativePath>,
     isDirectory: (RelativePath) -> Bool
   ) -> (results: [CatalogResult], diagnostics: [Diagnostic]) {
     var results: [CatalogResult] = []
     var diagnostics: [Diagnostic] = []
-    for path in unreadable where !handled.contains(path) {
+    for path in walked.walk.unreadable where !handled.contains(path) {
       let warning = Diagnostic.skipped(Diagnostic.cannotBeRead, severity: .warning, source: path)
       if isDirectory(path) {
         diagnostics.append(warning)
         results += ecosystems.sorted().map { .unknown(ecosystem: $0, source: path, project: path) }
         continue
       }
-      if let note = shrinkwrapPrecedenceNote(
-        path, ecosystems: ecosystems, walked: { files.contains($0) || unreadable.contains($0) })
-      {
+      if let note = shrinkwrapPrecedenceNote(path, ecosystems: ecosystems, walked: walked.exists) {
         diagnostics.append(note)
         continue
       }
@@ -146,9 +144,7 @@ public struct Scanner {
       // A package is a project even when its manifest cannot be read. A Package.resolved beside it,
       // readable or not, already gives the package its section.
       let resolved = path.directory.appending("Package.resolved")
-      if path.lastComponent == "Package.swift", ecosystems.contains(.swiftpm),
-        !files.contains(resolved), !unreadable.contains(resolved)
-      {
+      if path.lastComponent == "Package.swift", ecosystems.contains(.swiftpm), !walked.exists(resolved) {
         unknown.append(.unknown(ecosystem: .swiftpm, source: path, diagnostics: [error]))
       }
       if unknown.isEmpty { diagnostics.append(warning) }
@@ -178,10 +174,9 @@ public struct Scanner {
 
   /// Directories of the walk's Package.swift files that have no Package.resolved beside them. One the walk
   /// could not read is reported as an unknown section by `unreadableResults` instead.
-  static func manifestsWithoutResolvedFile(_ walk: WalkResult) -> [RelativePath] {
-    let files = Set(walk.files + walk.unreadable)
-    return walk.files.filter { $0.lastComponent == "Package.swift" }.map(\.directory)
-      .filter { !files.contains($0.appending("Package.resolved")) }
+  static func manifestsWithoutResolvedFile(_ walked: WalkedFileSystem) -> [RelativePath] {
+    walked.walk.files.filter { $0.lastComponent == "Package.swift" }.map(\.directory)
+      .filter { !walked.exists($0.appending("Package.resolved")) }
   }
 
   /// Root is excluded: an unreadable root fails the walk instead.
@@ -205,30 +200,4 @@ public struct Scanner {
       completeness: .incomplete(reason: Self.unresolvedReason),
       diagnostics: [Diagnostic(severity: .warning, source: manifest, message: Self.unresolvedReason)])
   }
-}
-
-/// The scan's file system as catalogers see it: a file the walk did not list, such as a symlink or an
-/// excluded file, is missing, as a skipped Package.resolved is to the Swift path.
-private struct WalkedFileSystem: ReadOnlyFileSystem {
-  let base: LocalFileSystem
-  let files: Set<RelativePath>
-  let unreadable: Set<RelativePath>
-
-  init(base: LocalFileSystem, walk: WalkResult) {
-    self.base = base
-    files = Set(walk.files)
-    unreadable = Set(walk.unreadable)
-  }
-
-  func read(_ p: RelativePath) throws -> Data {
-    // An entry the walk could not inspect may be a symlink, so it is not opened either.
-    guard files.contains(p) else { throw NotListed(path: p) }
-    return try base.read(p)
-  }
-
-  struct NotListed: Error { let path: RelativePath }
-
-  func exists(_ p: RelativePath) -> Bool { files.contains(p) || unreadable.contains(p) }
-
-  func walk(excluding rules: ExcludeRules) throws -> WalkResult { try base.walk(excluding: rules) }
 }
