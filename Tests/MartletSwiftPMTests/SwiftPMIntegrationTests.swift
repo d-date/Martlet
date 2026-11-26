@@ -216,6 +216,20 @@ func fallsBackWhenSwiftMissing(version: String) async throws {
   #expect(r.diagnostics.contains { $0.severity == .warning && $0.message.contains("is not resolved") })
 }
 
+@Test func nativeFailureWarningDropsCredentialsFromURLs() async throws {
+  let root = try rootWithResolved()
+  defer { try? FileManager.default.removeItem(at: root) }
+  let runner = FakeRunner { _, args in
+    if args == ["--version"] { return output(stdout: swift642) }
+    return output(
+      1, stderr: "error: Failed to clone https://user:s3cret@github.com/o/r.git\nfatal: git+ssh://ci:t0ken@host/r\n")
+  }
+  let r = await SwiftPMIntegration(runner: runner, root: root).catalog(packageDirectory: RelativePath("App"))
+  let message = try #require(r.diagnostics.first { $0.message.contains("exited with status") }?.message)
+  #expect(!message.contains("s3cret") && !message.contains("t0ken"))
+  #expect(message.contains("https://github.com/o/r.git") && message.contains("git+ssh://host/r"))
+}
+
 @Test func toolTimeoutYieldsRootOnly() async throws {
   let root = try makeTemporaryDirectory()
   defer { try? FileManager.default.removeItem(at: root) }
