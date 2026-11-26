@@ -677,9 +677,9 @@ private func v1Manifest() throws -> String {
 
 @Test func classifiesSourcesInEveryLockfileVersion() throws {
   // v2/v3 keep the package.json version and record the source in `resolved`; v1 records git, file and
-  // tarball specs in `version`. Any http(s) `resolved` URL is a registry install (including GitHub Packages,
-  // whose tarballs have no `/-/`); git and file sources, and v1 tarball specs, are components without a
-  // registry purl.
+  // tarball specs in `version`. An http(s) `resolved` URL is a registry install when its path has the
+  // registry tarball shape (`/-/`) or it is GitHub Packages, whose tarballs have no `/-/`; git and file
+  // sources and any other tarball URL are components without a registry purl, in every version.
   let v3 = try run(
     json: """
       {"lockfileVersion": 3, "packages": {
@@ -696,8 +696,11 @@ private func v1Manifest() throws -> String {
   #expect(
     v3.components.map(\.id) == [
       .local(RelativePath("node_modules/c")), .local(RelativePath("node_modules/f")),
-      .local(RelativePath("node_modules/g")), id("@acme/lib", "1.0.0"), id("reg", "1.0.0"), id("t", "1.0.0"),
+      .local(RelativePath("node_modules/g")), .local(RelativePath("node_modules/t")), id("@acme/lib", "1.0.0"),
+      id("reg", "1.0.0"),
     ])
+  // v2/v3 still know its version.
+  #expect(try component(v3, .local(RelativePath("node_modules/t"))).version == "1.0.0")
   let v1 = try run(
     json: """
       {"lockfileVersion": 1, "dependencies": {
