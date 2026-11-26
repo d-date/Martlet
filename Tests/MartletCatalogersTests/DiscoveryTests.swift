@@ -37,6 +37,19 @@ private let defaultFixture: [String: String] = [
   #expect(try walked("a?.txt") == ["a/b/x.lock", "a/x.lock", "a/y.txt", "top.lock"])
 }
 
+@Test func slashFreeGlobMatchesAtAnyDepth() throws {
+  // Like .gitignore: a pattern without `/` matches a name anywhere; one with `/` is anchored at the root.
+  let fs = InMemoryFileSystem([
+    "examples/a.json": "", "web/examples/b.json": "", "web/x.lock": "", "x.lock": "", "keep.json": "",
+  ])
+  func walked(_ g: String) throws -> [String] {
+    try fs.walk(excluding: ExcludeRules(directoryNames: [], globs: [g])).files.map(\.string)
+  }
+  #expect(try walked("examples") == ["keep.json", "web/x.lock", "x.lock"])
+  #expect(try walked("*.lock") == ["examples/a.json", "keep.json", "web/examples/b.json"])
+  #expect(try walked("web/*.lock") == ["examples/a.json", "keep.json", "web/examples/b.json", "x.lock"])
+}
+
 @Test func twoSegmentNameMatchesBySuffixOnly() throws {
   let fs = InMemoryFileSystem(["Checkouts/a": "", "Carthage/Other/b": "", "x/Carthage/Build/c": ""])
   #expect(try fs.walk(excluding: .defaults).files.map(\.string) == ["Carthage/Other/b", "Checkouts/a"])
