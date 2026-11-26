@@ -217,14 +217,11 @@ public struct SwiftPMIntegration {
     _ packageDirectory: RelativePath, reason: String, warning message: String? = nil
   ) -> CatalogResult {
     let path = packageDirectory.appending("Package.resolved")
-    var warning = Diagnostic(severity: .warning, source: path, message: message ?? reason)
     // Without Package.resolved the warning belongs to the manifest, the only file that exists.
     guard walked.exists(path) else {
-      warning = Diagnostic(
-        severity: .warning, source: packageDirectory.appending("Package.swift"),
-        message: warning.message)
-      return rootOnly(packageDirectory, completeness: .incomplete(reason: reason), diagnostics: [warning])
+      return Self.packageOnly(packageDirectory, rootName: root.lastPathComponent, reason: reason, warning: message ?? reason)
     }
+    let warning = Diagnostic(severity: .warning, source: path, message: message ?? reason)
     // A file that cannot be read or parsed is reported like the file loop reports it, as with `--no-swift`.
     func unknown(_ error: Diagnostic) -> CatalogResult {
       SwiftPMResolvedCataloger().unknownResult(for: path, diagnostic: error).prepending(diagnostics: [warning])
@@ -239,17 +236,19 @@ public struct SwiftPMIntegration {
     }
   }
 
-  /// Only the root package, for when its dependencies cannot be read.
-  private func rootOnly(
-    _ packageDirectory: RelativePath, completeness: Completeness, diagnostics: [Diagnostic]
+  /// The package alone, for when its dependencies cannot be read: incomplete for `reason`, with `warning`
+  /// on its manifest. A package at the scan root is named `rootName`.
+  public static func packageOnly(
+    _ packageDirectory: RelativePath, rootName: String, reason: String, warning: String
   ) -> CatalogResult {
     let manifest = packageDirectory.appending("Package.swift")
     let id = ComponentID.local(packageDirectory)
-    let name = packageDirectory.string == "." ? root.lastPathComponent : packageDirectory.lastComponent
+    let name = packageDirectory.string == "." ? rootName : packageDirectory.lastComponent
     return CatalogResult(
       ecosystem: .swiftpm, source: manifest, roots: [id],
-      components: [Component(id: id, name: name, kind: .application, foundIn: [manifest])], edges: [:], completeness: completeness,
-      diagnostics: diagnostics)
+      components: [Component(id: id, name: name, kind: .application, foundIn: [manifest])], edges: [:],
+      completeness: .incomplete(reason: reason),
+      diagnostics: [Diagnostic(severity: .warning, source: manifest, message: warning)])
   }
 
   /// The raw on-disk URL of `path`, which may not be a real path; see `realPath`.
