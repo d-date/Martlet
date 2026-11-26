@@ -65,13 +65,7 @@ public struct Scanner {
 
     // Without the toolchain a package is read from its Package.resolved; one without it still counts as a project.
     if !options.useSwift && options.ecosystems.contains(.swiftpm) {
-      let files = Set(walk.files)
-      for manifest in walk.files where manifest.string.split(separator: "/").last == "Package.swift" {
-        let directory = manifest.directory
-        if !files.contains(directory.appending(RelativePath("Package.resolved"))) {
-          results.append(unresolvedPackage(directory))
-        }
-      }
+      results += Self.manifestsWithoutResolvedFile(walk).map(unresolvedPackage)
     }
 
     for path in walk.files where !handled.contains(path) {
@@ -134,6 +128,14 @@ public struct Scanner {
       results += unknown
     }
     return (results, diagnostics)
+  }
+
+  /// Directories of the walk's Package.swift files that have no Package.resolved beside them. One the walk
+  /// could not read is reported as an unknown section by `unreadableResults` instead.
+  static func manifestsWithoutResolvedFile(_ walk: WalkResult) -> [RelativePath] {
+    let files = Set(walk.files + walk.unreadable)
+    return walk.files.filter { $0.string.split(separator: "/").last == "Package.swift" }.map(\.directory)
+      .filter { !files.contains($0.appending(RelativePath("Package.resolved"))) }
   }
 
   /// Root is excluded: an unreadable root fails the walk instead.

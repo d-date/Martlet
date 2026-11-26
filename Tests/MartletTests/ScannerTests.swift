@@ -402,3 +402,11 @@ private func catalogMono() throws -> [CatalogResult] {
     #expect(doc.inventory.components[argumentParser] == nil)
   }
 #endif
+
+@Test func unreadableResolvedFileIsNotAlsoAPackageWithoutOne() {
+  // --no-swift: the unreadable file is reported as an unknown section by `unreadableResults`.
+  let walk = WalkResult(
+    files: [RelativePath("App/Package.swift"), RelativePath("Lib/Package.swift")],
+    unreadable: [RelativePath("App/Package.resolved")])
+  #expect(Scanner.manifestsWithoutResolvedFile(walk) == [RelativePath("Lib")])
+}
