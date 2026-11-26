@@ -109,7 +109,7 @@ func fallsBackWhenSwiftMissing(version: String) async throws {
   #expect(r.diagnostics.contains { $0.message == fallbackWarning })
 }
 
-@Test func nativeFailureYieldsIncompleteRootOnly() async throws {
+@Test func nativeFailureWithoutResolvedFileYieldsIncompleteRootOnly() async throws {
   let root = try makeTemporaryDirectory()
   defer { try? FileManager.default.removeItem(at: root) }
   try markResolved(root)
@@ -124,10 +124,28 @@ func fallsBackWhenSwiftMissing(version: String) async throws {
   #expect(r.components.map(\.kind) == [.application])
   #expect(r.roots == [app])
   #expect(r.edges.isEmpty)
-  #expect(r.completeness == .unknown)
+  #expect(r.completeness == .incomplete(reason: "SwiftPM native SBOM failed; dependency graph is incomplete"))
   let message = try #require(r.diagnostics.first?.message)
   #expect(message.contains("line 6\n") && message.contains("line 25"))
   #expect(!message.contains("line 5\n"))
+}
+
+@Test func nativeFailureFallsBackToResolvedPins() async throws {
+  // For example a stale checkout that --disable-automatic-resolution rejects.
+  let root = try rootWithResolved()
+  defer { try? FileManager.default.removeItem(at: root) }
+  let runner = FakeRunner { _, args in
+    if args == ["--version"] { return output(stdout: swift642) }
+    return output(1, stderr: "error: dependency 'swift-log' is not resolved\n")
+  }
+  let r = await SwiftPMIntegration(runner: runner, root: root).catalog(packageDirectory: RelativePath("App"))
+  #expect(r.source == RelativePath("App/Package.resolved"))
+  #expect(r.components.contains { $0.id == logPackage })
+  guard case .incomplete = r.completeness else {
+    Issue.record("expected incomplete, got \(r.completeness)")
+    return
+  }
+  #expect(r.diagnostics.contains { $0.severity == .warning && $0.message.contains("is not resolved") })
 }
 
 @Test func toolTimeoutYieldsRootOnly() async throws {
@@ -140,7 +158,7 @@ func fallsBackWhenSwiftMissing(version: String) async throws {
   }
   let r = await SwiftPMIntegration(runner: runner, root: root).catalog(packageDirectory: RelativePath("App"))
   #expect(r.components.map(\.id) == [.local(RelativePath("App"))])
-  #expect(r.completeness == .unknown)
+  #expect(r.completeness == .incomplete(reason: "SwiftPM native SBOM failed; dependency graph is incomplete"))
   #expect(r.diagnostics.count == 1)
 }
 
