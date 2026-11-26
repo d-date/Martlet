@@ -46,53 +46,66 @@ public struct ExcludeRules: Sendable {
       "vendor", "target", "bin", ".venv", ".dart_tool",
     ], globs: [])
 
+  /// `directoryNames` as path segments.
+  private let directorySegments: [[String]]
+  private let globPatterns: [GlobPattern]
+
+  private struct GlobPattern: Sendable {
+    let segments: [String]
+    /// A trailing `/` does not anchor; it limits the glob to directories.
+    let directoryOnly: Bool
+  }
+
   public init(directoryNames: Set<String>, globs: [String]) {
     self.directoryNames = directoryNames
     self.globs = globs
+    directorySegments = directoryNames.map { $0.split(separator: "/").map(String.init) }.filter { !$0.isEmpty }
+    // Like .gitignore, a glob without `/` matches at any depth; one with `/` (leading or inner) is anchored
+    // at the root.
+    globPatterns = globs.map { glob in
+      // Checked before normalization, which drops the leading separator.
+      let anchored = glob.hasPrefix("/") || glob.hasPrefix("\\")
+      var segments = Self.segments(RelativePath(glob))
+      if segments.count == 1, !anchored { segments.insert("**", at: 0) }
+      return GlobPattern(segments: segments, directoryOnly: glob.hasSuffix("/") || glob.hasSuffix("\\"))
+    }
+  }
+
+  private static func segments(_ path: RelativePath) -> [String] {
+    path.string.split(separator: "/").map(String.init)
   }
 
   /// Whether the directory at `path` should be skipped (name rules and globs).
-  func excludesDirectory(_ path: RelativePath) -> Bool {
-    let segments = path.string.split(separator: "/").map(String.init)
-    for name in directoryNames {
-      let parts = name.split(separator: "/").map(String.init)
-      if !parts.isEmpty, segments.count >= parts.count, Array(segments.suffix(parts.count)) == parts {
-        return true
-      }
-    }
-    return matchesGlob(segments, isDirectory: true)
+  func excludesDirectory(_ path: RelativePath) -> Bool { excludesDirectory(Self.segments(path)) }
+
+  private func excludesDirectory(_ segments: [String]) -> Bool {
+    directorySegments.contains { segments.count >= $0.count && segments.suffix($0.count).elementsEqual($0) }
+      || matchesGlob(segments, isDirectory: true)
   }
 
   /// Whether an entry of unknown kind at `path` is excluded: either rule would skip it.
-  func excludes(_ path: RelativePath) -> Bool { excludesDirectory(path) || excludesFile(path) }
+  func excludes(_ path: RelativePath) -> Bool {
+    let segments = Self.segments(path)
+    return excludesDirectory(segments) || matchesGlob(segments, isDirectory: false)
+  }
 
   /// Whether the file at `path` is excluded by a glob. Directory rules are applied by the walker.
-  func excludesFile(_ path: RelativePath) -> Bool {
-    matchesGlob(path.string.split(separator: "/").map(String.init), isDirectory: false)
-  }
+  func excludesFile(_ path: RelativePath) -> Bool { matchesGlob(Self.segments(path), isDirectory: false) }
 
   /// A file is excluded when it matches a glob or any ancestor directory is excluded. Ancestors stop at
   /// the root, or at a leading `..` for a path above it (the directory of `..` is `../..`).
   func excludes(file path: RelativePath) -> Bool {
-    var dir = path.directory
-    while dir.string != ".", dir.string.split(separator: "/").last != ".." {
-      if excludesDirectory(dir) { return true }
-      dir = dir.directory
+    let segments = Self.segments(path)
+    var count = segments.count - 1
+    while count > 0, segments[count - 1] != ".." {
+      if excludesDirectory(Array(segments[..<count])) { return true }
+      count -= 1
     }
-    return excludesFile(path)
+    return matchesGlob(segments, isDirectory: false)
   }
 
-  /// Like .gitignore, a glob without `/` matches at any depth; one with `/` (leading or inner) is anchored at
-  /// the root. A trailing `/` does not anchor; it limits the glob to directories.
   private func matchesGlob(_ segments: [String], isDirectory: Bool) -> Bool {
-    globs.contains { glob in
-      if !isDirectory, glob.hasSuffix("/") || glob.hasSuffix("\\") { return false }
-      // Checked before normalization, which drops the leading separator.
-      let anchored = glob.hasPrefix("/") || glob.hasPrefix("\\")
-      var pattern = RelativePath(glob).string.split(separator: "/").map(String.init)
-      if pattern.count == 1, !anchored { pattern.insert("**", at: 0) }
-      return Glob.matches(pattern: pattern, segments: segments)
-    }
+    globPatterns.contains { (isDirectory || !$0.directoryOnly) && Glob.matches(pattern: $0.segments, segments: segments) }
   }
 }
 

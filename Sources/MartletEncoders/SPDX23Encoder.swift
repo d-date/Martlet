@@ -20,7 +20,7 @@ public struct SPDX23Encoder: Sendable {
 
     // License text that is not a usable expression becomes a LicenseRef carrying the original text.
     let licenseTexts = components.values.flatMap { [$0.license?.declared, $0.license?.concluded] }.compactMap { $0 }
-    let extractedTexts = Set(licenseTexts.filter(needsLicenseRef))
+    let extractedTexts = Set(licenseTexts).filter(needsLicenseRef)
     let licenseRefs = spdxIdentifiers(prefix: "LicenseRef-", for: Array(extractedTexts))
     func license(_ text: String?) -> String {
       guard let text, !isBlank(text) else { return "NOASSERTION" }
