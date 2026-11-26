@@ -747,3 +747,28 @@ private func v1Manifest() throws -> String {
   #expect(message.contains("'ftp://host/a-1.0.0.tgz'"))
   #expect(!message.contains("secret"))
 }
+
+/// Only a whole `node_modules` path segment marks an install; `x_node_modules` is an ordinary folder.
+@Test func folderNameEndingInNodeModulesIsNotAnInstall() throws {
+  let r = try run(
+    json: """
+      {"lockfileVersion": 3, "packages": {
+        "": {"workspaces": ["tools_node_modules/*"], "dependencies": {"cli": "*"}},
+        "node_modules/cli": {"resolved": "tools_node_modules/cli", "link": true},
+        "tools_node_modules/cli": {"version": "1.0.0", "devDependencies": {"d": "1.0.0"}},
+        "node_modules/d": {"version": "1.0.0"}
+      }}
+      """)
+  let member = ComponentID.local(RelativePath("tools_node_modules/cli"))
+  #expect(try component(r, member).purl == nil)
+  #expect(edges(r, from: member) == [id("d", "1.0.0")])
+  #expect(r.completeness == .complete)
+}
+
+@Test func v1GuessedRootsKeepScopeEndingInNodeModules() throws {
+  let r = try run(
+    json: """
+      {"lockfileVersion": 1, "dependencies": {"@x_node_modules/y": {"version": "1.0.0"}}}
+      """)
+  #expect(r.roots == [id("@x_node_modules/y", "1.0.0")])
+}
