@@ -83,7 +83,8 @@ private func urlSafe(_ name: String) -> String {
 /// Maps each raw value to `prefix` + the value with every character outside `[A-Za-z0-9.-]` replaced by
 /// `-`. When several values map to the same id (ignoring case), each of them gets `-` + the first 8 hex
 /// digits of the SHA-256 of its raw value. If a suffixed id still equals another id, every suffix
-/// grows to 16 digits.
+/// grows to 16 digits. If even that collides, raw values are taken in sorted order and each id already
+/// taken gets `-2`, `-3`, ... appended until it is free.
 private func spdxIdentifiers(prefix: String, for raws: [String]) -> [String: String] {
   func sanitized(_ raw: String) -> String {
     prefix + String(raw.map { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "." || $0 == "-") ? $0 : "-" })
@@ -92,8 +93,9 @@ private func spdxIdentifiers(prefix: String, for raws: [String]) -> [String: Str
     SHA256.hash(data: Data(raw.utf8)).prefix(hexDigits / 2).map { String(format: "%02x", $0) }.joined()
   }
   let groups = Dictionary(grouping: Set(raws)) { sanitized($0).lowercased() }
+  var ids: [String: String] = [:]
   for hexDigits in [8, 16] {
-    var ids: [String: String] = [:]
+    ids = [:]
     for members in groups.values {
       for raw in members {
         ids[raw] = members.count == 1 ? sanitized(raw) : sanitized(raw) + "-" + digest(raw, hexDigits: hexDigits)
@@ -101,7 +103,18 @@ private func spdxIdentifiers(prefix: String, for raws: [String]) -> [String: Str
     }
     if Set(ids.values.map { $0.lowercased() }).count == ids.count { return ids }
   }
-  preconditionFailure("SPDX identifiers still collide with 16-digit suffixes")
+  var taken: Set<String> = []
+  for raw in ids.keys.sorted() {
+    var id = ids[raw]!
+    var n = 2
+    while taken.contains(id.lowercased()) {
+      id = ids[raw]! + "-\(n)"
+      n += 1
+    }
+    taken.insert(id.lowercased())
+    ids[raw] = id
+  }
+  return ids
 }
 
 /// `git+<url>[@<revision>]` when spdx-tools accepts it as a download location (a dotted host with a
