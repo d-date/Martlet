@@ -109,7 +109,7 @@ public struct ProcessToolRunner: ToolRunner {
       return try await outcome.wait {
         try process.run()
         DispatchQueue.global().asyncAfter(deadline: .now() + timeout) {
-          if outcome.markTimedOut() { process.terminate() }
+          _ = outcome.timeOutIfRunning { process.terminate() }
         }
       }
     }
@@ -257,15 +257,6 @@ private final class Outcome: @unchecked Sendable {
         return nil
       }
       if let ready { c.resume(returning: ready) }
-    }
-  }
-
-  /// Records the timeout unless the tool already exited; returns whether it did.
-  func markTimedOut() -> Bool {
-    lock.withLock {
-      if exited != nil || leaderExited { return false }
-      didTimeOut = true
-      return true
     }
   }
 
