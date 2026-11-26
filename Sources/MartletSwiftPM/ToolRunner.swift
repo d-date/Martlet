@@ -109,7 +109,10 @@ public struct ProcessToolRunner: ToolRunner {
       return try await outcome.wait {
         try process.run()
         DispatchQueue.global().asyncAfter(deadline: .now() + timeout) {
-          _ = outcome.timeOutIfRunning { process.terminate() }
+          _ = outcome.timeOutIfRunning {
+            process.terminate()
+            return true
+          }
         }
       }
     }
@@ -181,7 +184,18 @@ public struct ProcessToolRunner: ToolRunner {
         }
         DispatchQueue.global().asyncAfter(deadline: .now() + timeout) {
           // The whole group, so processes the tool started do not outlive the scan.
-          guard outcome.timeOutIfRunning({ _ = kill(-pid, SIGTERM) }) else { return }
+          guard
+            outcome.timeOutIfRunning({
+              // The waiter may not have recorded an exit that already happened; a tool that exited
+              // before the deadline is not timed out. Non-blocking and non-reaping, so the pid stays ours.
+              var info = siginfo_t()
+              if waitid(P_PID, id_t(pid), &info, WEXITED | WNOHANG | WNOWAIT) == 0 && info.si_signo == SIGCHLD {
+                return false
+              }
+              _ = kill(-pid, SIGTERM)
+              return true
+            })
+          else { return }
           // A tool that ignores SIGTERM is killed, with its group, after a grace period.
           DispatchQueue.global().asyncAfter(deadline: .now() + 5) {
             outcome.ifLeaderRunning { _ = kill(-pid, SIGKILL) }
@@ -268,12 +282,13 @@ private final class Outcome: @unchecked Sendable {
     }
   }
 
-  /// Records the timeout and runs `kill` while the tool is known not to have exited.
-  func timeOutIfRunning(_ kill: () -> Void) -> Bool {
+  /// Runs `kill` while the tool is not known to have exited, and records the timeout when `kill`
+  /// reports that it signalled the tool.
+  func timeOutIfRunning(_ kill: () -> Bool) -> Bool {
     lock.withLock {
       if exited != nil || leaderExited { return false }
+      guard kill() else { return false }
       didTimeOut = true
-      kill()
       return true
     }
   }
@@ -284,10 +299,7 @@ private final class Outcome: @unchecked Sendable {
 
   func finish(_ termination: Termination) {
     let (c, result): (CheckedContinuation<Termination, Never>?, Termination) = lock.withLock {
-      // A tool that exits successfully as the deadline passes finished its work: the kill raced it.
-      var succeeded = false
-      if case .exited(0) = termination { succeeded = true }
-      let result = didTimeOut && !succeeded ? .timedOut : termination
+      let result = didTimeOut ? .timedOut : termination
       exited = result
       defer { continuation = nil }
       return (continuation, result)
