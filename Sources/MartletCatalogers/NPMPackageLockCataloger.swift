@@ -406,8 +406,8 @@ private struct Graph {
     }
     let componentVersion = isSpec ? nil : actualVersion
 
-    // git and file sources, workspace members and v1 tarball specs are not (or not provably) the registry
-    // package of the same name, so a registry purl would invite false vulnerability matches. They are
+    // git, file and non-registry tarball sources, workspace members and v1 specs are not (or not provably)
+    // the registry package of the same name, so a registry purl would invite false vulnerability matches. They are
     // identified by their location instead.
     var purl: PackageURL?
     var vcs: VCSReference?
@@ -446,8 +446,9 @@ private struct Graph {
     case registry, git(VCSReference), local
   }
 
-  /// Classifies a `resolved` URL or v1 version spec. A missing one, or any http(s) URL other than a
-  /// GitHub tarball, is a registry install; registries differ in URL shape (GitHub Packages has no `/-/`).
+  /// Classifies a `resolved` URL or v1 version spec. A missing one is a registry install, and so is an
+  /// http(s) URL with the registry tarball shape (`/-/` in its path) or from GitHub Packages, whose
+  /// tarballs have no `/-/`. Any other tarball URL may hold any code, so it is local like a `file:` one.
   /// `nil` means an unknown spec.
   private static func source(of spec: String?) -> Source? {
     guard let spec, !spec.isEmpty else { return .registry }
@@ -470,7 +471,7 @@ private struct Graph {
       return .git(
         VCSReference(url: "https://github.com/\(parts[0])/\(parts[1])", revision: parts.count >= 4 ? String(parts[3]) : nil))
     }
-    return .registry
+    return url.path.contains("/-/") || url.host?.lowercased() == "npm.pkg.github.com" ? .registry : .local
   }
 
   /// `url#fragment` into the URL and the fragment (a commit for git specs).
