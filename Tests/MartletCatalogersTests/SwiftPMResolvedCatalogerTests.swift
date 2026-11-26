@@ -232,17 +232,23 @@ private let incomplete = Completeness.incomplete(reason: "Package.resolved has n
 }
 
 @Test func v1ScpStyleLocationWithoutUserIsRemote() throws {
-  // `host:path` with a dotted host is an scp-style remote, as PackageURL.swift(gitURL:) reads it.
+  // `host:path` is an scp-style remote, dotted host or not, as PackageURL.swift(gitURL:) reads it; a
+  // single letter before the colon is a Windows drive.
   let r = try run(
     "app/Package.resolved",
     json: """
       {"version": 1, "object": {"pins": [
         {"package": "swift-log", "repositoryURL": "github.com:apple/swift-log.git",
          "state": {"branch": null, "revision": "abc", "version": "1.17.2"}},
+        {"package": "lib", "repositoryURL": "gitserver:team/lib.git",
+         "state": {"branch": null, "revision": "abc", "version": "2.0.0"}},
         {"package": "Local", "repositoryURL": "../Local",
+         "state": {"branch": null, "revision": "def", "version": "1.0.0"}},
+        {"package": "Drive", "repositoryURL": "C:/src/Drive",
          "state": {"branch": null, "revision": "def", "version": "1.0.0"}}
       ]}}
       """)
-  #expect(purls(r) == ["pkg:swift/github.com/apple/swift-log@1.17.2"])
+  #expect(purls(r) == ["pkg:swift/github.com/apple/swift-log@1.17.2", "pkg:swift/gitserver/team/lib@2.0.0"])
   #expect(r.components.map(\.id).contains(.local(RelativePath("Local"))))
+  #expect(r.diagnostics.map(\.message) == ["Skipped pin 'Drive': local package at an absolute path 'C:/src/Drive'"])
 }

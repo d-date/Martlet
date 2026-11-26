@@ -145,12 +145,13 @@ extension SwiftPMResolvedCataloger {
   }
 
   /// v1 has no `kind`; a location without a URL scheme or scp-style host (`user@host:path`, or
-  /// `host:path` with a dotted host) is a filesystem path.
+  /// `host:path` where the host has no `/` and is not a single-letter Windows drive) is a filesystem path.
   private static func looksLocal(_ location: String) -> Bool {
-    if location.hasPrefix("/") || location.hasPrefix("file://") || location.hasPrefix(".") { return true }
+    if RelativePath.isAbsolute(location) || location.hasPrefix(".") { return true }
     if let colon = location.firstIndex(of: ":") {
       let host = location[..<colon]
-      if host.contains("."), !host.contains("/") { return false }
+      let isDrive = host.count == 1 && host.first!.isASCII && host.first!.isLetter
+      if !host.isEmpty, !host.contains("/"), !host.contains("\\"), !isDrive { return false }
     }
     return !location.contains("://") && !location.contains("@")
   }

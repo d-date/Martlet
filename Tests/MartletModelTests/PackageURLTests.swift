@@ -27,6 +27,8 @@ import Testing
     ("https://git.example.com/team/repo%2Egit", nil, "pkg:swift/git.example.com/team/repo"),
     // An scp-style path is not a URI; its '%' is literal.
     ("git@git.example.com:team/my%20repo.git", nil, "pkg:swift/git.example.com/team/my%2520repo"),
+    // An scp-style host need not be dotted.
+    ("gitserver:team/lib.git", nil, "pkg:swift/gitserver/team/lib"),
   ] as [(String, String?, String)])
   func swiftFromGitURL(url: String, version: String?, expected: String) {
     #expect(PackageURL.swift(gitURL: url, version: version)?.description == expected)
@@ -34,7 +36,9 @@ import Testing
 
   @Test(arguments: ["", "not a url", "https://github.com/onlyowner", "https://github.com", "file:///tmp/repo", "/tmp/a/b", "C:\\a\\b", "https://h/a/../b", "https://h:port/a/b", "https://h:99999999999999999999/a/b",
     // Decoding must not add a segment, hide '..', or accept a broken escape.
-    "https://h/a/b%2Fc", "https://h/a/%2E%2E/b", "https://h/a/b%zz"])
+    "https://h/a/b%2Fc", "https://h/a/%2E%2E/b", "https://h/a/b%zz",
+    // A Windows drive, not an scp-style host.
+    "C:/src/team/repo", "c:/src/team/repo"])
   func swiftFromGitURLRejects(url: String) {
     #expect(PackageURL.swift(gitURL: url, version: nil) == nil)
   }
