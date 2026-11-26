@@ -100,7 +100,6 @@ private struct Entry: Decodable {
   var link = false
   var dev = false
   var optional = false
-  var devOptional = false
   var license: String?
   var dependencies: [String: String] = [:]
   var optionalDependencies: [String: String] = [:]
@@ -108,7 +107,7 @@ private struct Entry: Decodable {
   var devDependencies: [String: String] = [:]
 
   private enum Keys: String, CodingKey {
-    case name, version, resolved, integrity, link, dev, optional, devOptional, license
+    case name, version, resolved, integrity, link, dev, optional, license
     case dependencies, optionalDependencies, peerDependencies, devDependencies
   }
 
@@ -126,7 +125,6 @@ private struct Entry: Decodable {
     link = get(.link, Bool.self) ?? false
     dev = get(.dev, Bool.self) ?? false
     optional = get(.optional, Bool.self) ?? false
-    devOptional = get(.devOptional, Bool.self) ?? false
     // Old locks may carry an object or array here; only SPDX-style strings are kept.
     license = get(.license, String.self).flatMap { $0.isEmpty ? nil : $0 }
     dependencies = get(.dependencies, [String: String].self) ?? [:]
@@ -331,7 +329,9 @@ private struct Graph {
     }
     let incoming = Component(
       id: id, purl: purl, name: name, version: actualVersion,
-      scope: entry.dev || entry.devOptional ? .optional : .required, hashes: hashes,
+      // `devOptional` packages are also optional dependencies of production code, so
+      // `npm install --omit=dev` installs them; only `dev` is dev-only.
+      scope: entry.dev ? .optional : .required, hashes: hashes,
       license: entry.license.map { LicenseInfo(declared: $0) }, foundIn: [source])
 
     if var existing = components[id] {
