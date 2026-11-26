@@ -1,6 +1,8 @@
 import Foundation
 
-#if canImport(Glibc)
+#if canImport(Darwin)
+  import Darwin
+#elseif canImport(Glibc)
   import Glibc
 #elseif canImport(Musl)
   import Musl
@@ -39,7 +41,7 @@ public enum ToolRunnerError: Error, Equatable, LocalizedError {
   }
 }
 
-/// Runs tools with Foundation's `Process`, resolving bare names through `PATH`.
+/// Runs tools as child processes, resolving bare names through `PATH`.
 public struct ProcessToolRunner: ToolRunner {
   public let timeout: Duration
 
@@ -48,11 +50,7 @@ public struct ProcessToolRunner: ToolRunner {
   }
 
   public func run(_ executable: String, _ args: [String], cwd: URL) async throws -> ToolOutput {
-    let process = Process()
-    process.executableURL = try Self.locate(executable)
-    process.arguments = args
-    process.currentDirectoryURL = cwd
-    process.standardInput = FileHandle.nullDevice
+    let executableURL = try Self.locate(executable)
 
     // Output goes to temporary files rather than pipes. A pipe reader only sees EOF once every
     // holder of the write end exits, which includes grandchildren (such as a compiler the tool
@@ -71,41 +69,110 @@ public struct ProcessToolRunner: ToolRunner {
       try? stdout.close()
       try? stderr.close()
     }
-    process.standardOutput = stdout
-    process.standardError = stderr
 
-    let outcome = Outcome()
-    await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-      outcome.setContinuation(continuation)
-      process.terminationHandler = { _ in outcome.finish() }
-      do {
-        try process.run()
-      } catch {
-        outcome.fail(error)
-        return
+    #if os(Windows)
+      let termination = try await runWithFoundation(executableURL, args, cwd: cwd, stdout: stdout, stderr: stderr)
+    #else
+      let termination = try await runSpawned(executableURL, args, cwd: cwd, stdout: stdout, stderr: stderr)
+    #endif
+    switch termination {
+    case .timedOut: throw ToolRunnerError.timedOut(timeout)
+    case .signaled(let signal): throw ToolRunnerError.signaled(signal)
+    case .exited(let status):
+      return ToolOutput(
+        status: status,
+        stdout: (try? Data(contentsOf: stdoutURL)) ?? Data(),
+        stderr: (try? Data(contentsOf: stderrURL)) ?? Data()
+      )
+    }
+  }
+
+  #if os(Windows)
+    private func runWithFoundation(
+      _ executableURL: URL, _ args: [String], cwd: URL, stdout: FileHandle, stderr: FileHandle
+    ) async throws -> Termination {
+      let process = Process()
+      process.executableURL = executableURL
+      process.arguments = args
+      process.currentDirectoryURL = cwd
+      process.standardInput = FileHandle.nullDevice
+      process.standardOutput = stdout
+      process.standardError = stderr
+      let outcome = Outcome()
+      process.terminationHandler = { process in
+        outcome.finish(
+          process.terminationReason == .uncaughtSignal
+            ? .signaled(process.terminationStatus) : .exited(process.terminationStatus))
       }
-      DispatchQueue.global().asyncAfter(deadline: .now() + Self.seconds(timeout)) {
-        guard process.isRunning else { return }
-        // Recorded before the kill so the termination it causes is reported as a timeout.
-        outcome.markTimedOut()
-        process.terminate()
-        // A child that ignores SIGTERM is killed after a grace period.
-        #if !os(Windows)
-          DispatchQueue.global().asyncAfter(deadline: .now() + 5) {
-            if process.isRunning { kill(process.processIdentifier, SIGKILL) }
-          }
-        #endif
+      let timeout = Self.seconds(self.timeout)
+      return try await outcome.wait {
+        try process.run()
+        DispatchQueue.global().asyncAfter(deadline: .now() + timeout) {
+          if outcome.markTimedOut() { process.terminate() }
+        }
       }
     }
-    if let error = outcome.launchError { throw error }
-    if outcome.timedOut { throw ToolRunnerError.timedOut(timeout) }
-    if process.terminationReason == .uncaughtSignal { throw ToolRunnerError.signaled(process.terminationStatus) }
-    return ToolOutput(
-      status: process.terminationStatus,
-      stdout: (try? Data(contentsOf: stdoutURL)) ?? Data(),
-      stderr: (try? Data(contentsOf: stderrURL)) ?? Data()
-    )
-  }
+  #else
+    /// Spawns the tool in its own process group. Foundation's `Process` is not used here: on Linux
+    /// it detects exit through a socket the child inherits, so a grandchild that outlives the tool
+    /// hides its exit, and it can only signal the tool itself, not what the tool started.
+    private func runSpawned(
+      _ executableURL: URL, _ args: [String], cwd: URL, stdout: FileHandle, stderr: FileHandle
+    ) async throws -> Termination {
+      #if canImport(Darwin)
+        var actions: posix_spawn_file_actions_t? = nil
+        var attributes: posix_spawnattr_t? = nil
+      #else
+        var actions = posix_spawn_file_actions_t()
+        var attributes = posix_spawnattr_t()
+      #endif
+      posix_spawn_file_actions_init(&actions)
+      defer { posix_spawn_file_actions_destroy(&actions) }
+      posix_spawnattr_init(&attributes)
+      defer { posix_spawnattr_destroy(&attributes) }
+      posix_spawn_file_actions_addopen(&actions, 0, "/dev/null", O_RDONLY, 0)
+      posix_spawn_file_actions_adddup2(&actions, stdout.fileDescriptor, 1)
+      posix_spawn_file_actions_adddup2(&actions, stderr.fileDescriptor, 2)
+      posix_spawn_file_actions_addchdir_np(&actions, cwd.path)
+      // The child starts with an empty signal mask and default handlers, like Foundation's `Process`;
+      // otherwise a mask or ignored SIGTERM inherited from Martlet's host would survive into the tool.
+      var noSignals = sigset_t()
+      sigemptyset(&noSignals)
+      var allSignals = sigset_t()
+      sigfillset(&allSignals)
+      posix_spawnattr_setsigmask(&attributes, &noSignals)
+      posix_spawnattr_setsigdefault(&attributes, &allSignals)
+      posix_spawnattr_setflags(
+        &attributes, Int16(POSIX_SPAWN_SETPGROUP | POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF))
+      posix_spawnattr_setpgroup(&attributes, 0)
+
+      let argv: [UnsafeMutablePointer<CChar>?] = ([executableURL.path] + args).map { strdup($0) } + [nil]
+      defer { argv.forEach { free($0) } }
+      var spawned: pid_t = 0
+      let result = posix_spawn(&spawned, executableURL.path, &actions, &attributes, argv, environ)
+      if result != 0 { throw NSError(domain: NSPOSIXErrorDomain, code: Int(result)) }
+      let pid = spawned
+
+      let outcome = Outcome()
+      let timeout = Self.seconds(self.timeout)
+      return try await outcome.wait {
+        Thread.detachNewThread {
+          var status: Int32 = 0
+          while waitpid(pid, &status, 0) == -1 && errno == EINTR {}
+          // Decoded by hand: the W* macros are not imported into Swift.
+          let signal = status & 0x7f
+          outcome.finish(signal == 0 ? .exited((status >> 8) & 0xff) : .signaled(signal))
+        }
+        DispatchQueue.global().asyncAfter(deadline: .now() + timeout) {
+          guard outcome.markTimedOut() else { return }
+          // The whole group, so processes the tool started do not outlive the scan.
+          kill(-pid, SIGTERM)
+          // A group that ignores SIGTERM is killed after a grace period.
+          DispatchQueue.global().asyncAfter(deadline: .now() + 5) { _ = kill(-pid, SIGKILL) }
+        }
+      }
+    }
+  #endif
 
   private static func seconds(_ d: Duration) -> Double {
     Double(d.components.seconds) + Double(d.components.attoseconds) / 1e18
@@ -136,37 +203,49 @@ public struct ProcessToolRunner: ToolRunner {
   }
 }
 
-/// The tool's exit and the deadline race. The first to arrive decides the outcome; the caller is
-/// resumed once the tool has exited (after being killed, on timeout).
+private enum Termination: Sendable {
+  case exited(Int32)
+  case signaled(Int32)
+  case timedOut
+}
+
+/// The tool's exit and the deadline race. A deadline that passes first turns the outcome into a
+/// timeout; the caller is resumed once the tool has actually exited (after being killed).
 private final class Outcome: @unchecked Sendable {
   private let lock = NSLock()
-  private var continuation: CheckedContinuation<Void, Never>?
-  private var resumed = false
+  private var continuation: CheckedContinuation<Termination, Never>?
+  private var exited: Termination?
   private var didTimeOut = false
-  private var error: Error?
 
-  func setContinuation(_ c: CheckedContinuation<Void, Never>) { lock.withLock { continuation = c } }
-
-  /// Records the timeout; the caller is resumed when the killed tool's termination arrives.
-  func markTimedOut() { lock.withLock { if !resumed { didTimeOut = true } } }
-
-  func finish() { resume() }
-
-  func fail(_ e: Error) {
-    lock.withLock { error = e }
-    resume()
-  }
-
-  private func resume() {
-    let c: CheckedContinuation<Void, Never>? = lock.withLock {
-      if resumed { return nil }
-      resumed = true
-      defer { continuation = nil }
-      return continuation
+  /// Runs `start` and waits for `finish`. A throwing `start` means the tool never ran.
+  func wait(_ start: () throws -> Void) async throws -> Termination {
+    try start()
+    return await withCheckedContinuation { c in
+      let ready: Termination? = lock.withLock {
+        if let exited { return exited }
+        continuation = c
+        return nil
+      }
+      if let ready { c.resume(returning: ready) }
     }
-    c?.resume()
   }
 
-  var timedOut: Bool { lock.withLock { didTimeOut } }
-  var launchError: Error? { lock.withLock { error } }
+  /// Records the timeout unless the tool already exited; returns whether it did.
+  func markTimedOut() -> Bool {
+    lock.withLock {
+      if exited != nil { return false }
+      didTimeOut = true
+      return true
+    }
+  }
+
+  func finish(_ termination: Termination) {
+    let (c, result): (CheckedContinuation<Termination, Never>?, Termination) = lock.withLock {
+      let result = didTimeOut ? .timedOut : termination
+      exited = result
+      defer { continuation = nil }
+      return (continuation, result)
+    }
+    c?.resume(returning: result)
+  }
 }
