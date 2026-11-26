@@ -87,3 +87,52 @@ private func scanTestOnlyFixture(includeDev: Bool) async throws -> SBOMDocument 
   #expect(doc.inventory.components[log]?.scope == .required)
   #expect(doc.inventory.edges[app] == [log, snapshot])
 }
+
+// swift-snapshot-testing also ships InlineSnapshotTesting, which depends on swift-syntax. Only the test
+// target uses the package, so its unused product and what only that product reaches are test-only too.
+private let nativeSBOMWithSiblingProduct = """
+  {"components": [
+    {"bom-ref": "app", "name": "app", "type": "application", "scope": "required",
+     "properties": [{"name": "swift-entity", "value": "swift-package"}]},
+    {"bom-ref": "app:App", "name": "App", "type": "library", "scope": "required",
+     "properties": [{"name": "swift-entity", "value": "swift-product"}]},
+    {"bom-ref": "app:AppTests", "name": "AppTests", "type": "application", "scope": "excluded",
+     "properties": [{"name": "swift-entity", "value": "swift-product"}]},
+    {"bom-ref": "swift-snapshot-testing", "name": "swift-snapshot-testing", "type": "library", "scope": "required",
+     "properties": [{"name": "swift-entity", "value": "swift-package"}]},
+    {"bom-ref": "swift-snapshot-testing:SnapshotTesting", "name": "SnapshotTesting", "type": "library",
+     "scope": "required", "properties": [{"name": "swift-entity", "value": "swift-product"}]},
+    {"bom-ref": "swift-snapshot-testing:InlineSnapshotTesting", "name": "InlineSnapshotTesting", "type": "library",
+     "scope": "required", "properties": [{"name": "swift-entity", "value": "swift-product"}]},
+    {"bom-ref": "swift-syntax", "name": "swift-syntax", "type": "library", "scope": "required",
+     "properties": [{"name": "swift-entity", "value": "swift-package"}]},
+    {"bom-ref": "swift-syntax:SwiftSyntax", "name": "SwiftSyntax", "type": "library", "scope": "required",
+     "properties": [{"name": "swift-entity", "value": "swift-product"}]}],
+   "dependencies": [
+    {"ref": "app", "dependsOn": ["app:App", "app:AppTests", "swift-snapshot-testing"]},
+    {"ref": "app:AppTests", "dependsOn": ["swift-snapshot-testing:SnapshotTesting"]},
+    {"ref": "swift-snapshot-testing", "dependsOn": ["swift-snapshot-testing:SnapshotTesting",
+     "swift-snapshot-testing:InlineSnapshotTesting", "swift-syntax"]},
+    {"ref": "swift-snapshot-testing:InlineSnapshotTesting", "dependsOn": ["swift-syntax:SwiftSyntax"]},
+    {"ref": "swift-syntax", "dependsOn": ["swift-syntax:SwiftSyntax"]}]}
+  """
+
+private let showDependenciesWithSiblingProduct = """
+  {"identity": "app", "name": "App", "url": "/FIXTURE/App", "version": "unspecified", "dependencies": [
+    {"identity": "swift-snapshot-testing", "name": "swift-snapshot-testing",
+     "url": "https://github.com/pointfreeco/swift-snapshot-testing", "version": "1.18.0", "dependencies": [
+      {"identity": "swift-syntax", "name": "swift-syntax", "url": "https://github.com/swiftlang/swift-syntax",
+       "version": "600.0.0", "dependencies": []}]}]}
+  """
+
+@Test func testOnlyPackageMakesAllItsProductsOptional() throws {
+  let result = try NativeSBOMReader.read(
+    cyclonedx: Data(nativeSBOMWithSiblingProduct.utf8), showDependencies: Data(showDependenciesWithSiblingProduct.utf8),
+    resolved: nil, packageDirectory: RelativePath("App"), scanRoot: "/FIXTURE")
+  let scopes = Dictionary(uniqueKeysWithValues: result.components.map { ($0.id.rawValue, $0.scope) })
+  let syntax = ComponentID(rawValue: "pkg:swift/github.com/swiftlang/swift-syntax@600.0.0")
+  #expect(scopes[snapshot.product("InlineSnapshotTesting").rawValue] == .optional)
+  #expect(scopes[syntax.rawValue] == .optional)
+  #expect(scopes[syntax.product("SwiftSyntax").rawValue] == .optional)
+  #expect(scopes[app.product("App").rawValue] == .required)
+}
