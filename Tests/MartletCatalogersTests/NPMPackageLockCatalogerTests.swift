@@ -537,6 +537,42 @@ private func v1Manifest() throws -> String {
   #expect(r.diagnostics.isEmpty)
 }
 
+@Test func optionalOrPeerDependencyOnASkippedEntryIsUnresolved() throws {
+  // npm installed each of these, but the entry was skipped, so the graph misses it. A nested entry that
+  // was skipped also shadows the hoisted one, as Node resolution would.
+  let r = try run(
+    json: """
+      {"lockfileVersion": 3, "packages": {
+        "": {"optionalDependencies": {"unknown-source": "*", "no-version": "*", "bad-alias": "*",
+          "not-object": "*", "absent": "*", "x": "1.0.0", "linked": "file:libs/linked"}},
+        "node_modules/unknown-source": {"version": "1.0.0", "resolved": "ftp://host/a.tgz"},
+        "node_modules/no-version": {},
+        "node_modules/bad-alias": {"version": "npm:@1.0.0"},
+        "node_modules/not-object": 42,
+        "node_modules/linked": {"resolved": "libs/linked", "link": true},
+        "libs/linked": 7,
+        "node_modules/x": {"version": "1.0.0", "peerDependencies": {"y": "*"}},
+        "node_modules/x/node_modules/y": [],
+        "node_modules/y": {"version": "1.0.0"}
+      }}
+      """)
+  #expect(r.completeness == .incomplete(reason: "unresolved: bad-alias, linked, no-version, not-object, unknown-source, y"))
+  #expect(r.roots == [id("x", "1.0.0")])
+  #expect(edges(r, from: id("x", "1.0.0")).isEmpty)
+  #expect(r.diagnostics.contains { $0.message == "Unresolved dependency 'y' of 'node_modules/x'" })
+}
+
+@Test func v1DependencyOnASkippedEntryIsUnresolved() throws {
+  // v1 has no optional dependencies of its own; the root's come from package.json.
+  let r = try run(
+    json: """
+      {"lockfileVersion": 1, "dependencies": {"a": "junk", "b": {"version": "1.0.0"}}}
+      """,
+    files: ["package.json": #"{"dependencies": {"b": "1"}, "optionalDependencies": {"a": "1", "absent": "1"}}"#])
+  #expect(r.completeness == .incomplete(reason: "unresolved: a"))
+  #expect(r.roots == [id("b", "1.0.0")])
+}
+
 @Test func skipsOneBadEntryNotTheWholeFile() throws {
   let r = try run(
     json: """

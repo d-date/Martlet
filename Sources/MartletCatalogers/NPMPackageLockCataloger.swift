@@ -36,6 +36,11 @@ public struct NPMPackageLockCataloger: Cataloger {
     }
 
     var entries: [String: Entry] = [:]
+    var skipped: Set<String> = []
+    func skip(_ key: String) {
+      warn("Skipped '\(key)': not an object")
+      skipped.insert(key)
+    }
     let isLegacy: Bool
     if let packages = lock.packages {
       isLegacy = false
@@ -43,12 +48,12 @@ public struct NPMPackageLockCataloger: Cataloger {
         if let value = packages[key]?.value {
           entries[key] = value
         } else {
-          warn("Skipped '\(key)': not an object")
+          skip(key)
         }
       }
     } else if let tree = lock.dependencies {
       isLegacy = true
-      Self.flatten(tree, prefix: "", into: &entries, warn: warn)
+      Self.flatten(tree, prefix: "", into: &entries, skip: skip)
     } else if version == 1 {
       // A v1 lock without dependencies is an empty project.
       isLegacy = true
@@ -73,7 +78,7 @@ public struct NPMPackageLockCataloger: Cataloger {
     }
     var graph = Graph(
       entries: entries, isLegacy: isLegacy, legacyRoot: legacyRoot, legacyRootProblem: legacyRootProblem,
-      source: file.path, diagnostics: diagnostics)
+      source: file.path, diagnostics: diagnostics, skipped: skipped)
     return graph.result()
   }
 }
@@ -183,13 +188,13 @@ extension NPMPackageLockCataloger {
   /// Turns the v1 nested tree into `packages`-style keys: `a/node_modules/b` for `b` nested under `a`.
   fileprivate static func flatten(
     _ tree: [String: Lenient<LegacyEntry>], prefix: String, into entries: inout [String: Entry],
-    warn: (String) -> Void
+    skip: (_ key: String) -> Void
   ) {
     for name in tree.keys.sorted() {
       let node = tree[name]!
       let key = prefix + "node_modules/" + name
       guard let legacy = node.value else {
-        warn("Skipped '\(key)': not an object")
+        skip(key)
         continue
       }
       var entry = Entry()
@@ -200,7 +205,7 @@ extension NPMPackageLockCataloger {
       entry.optional = legacy.optional
       entry.dependencies = legacy.requires
       entries[key] = entry
-      flatten(legacy.dependencies, prefix: key + "/", into: &entries, warn: warn)
+      flatten(legacy.dependencies, prefix: key + "/", into: &entries, skip: skip)
     }
   }
 }
@@ -216,6 +221,9 @@ private struct Graph {
   let legacyRootProblem: String
   let source: RelativePath
   var diagnostics: [Diagnostic]
+  /// Keys of installs that have no component: not an object, or skipped with a warning when cataloged.
+  /// A dependency that resolves to one is unresolved even when it is optional.
+  private var skipped: Set<String>
 
   private var components: [ComponentID: Component] = [:]
   private var keyToID: [String: ComponentID] = [:]
@@ -225,9 +233,10 @@ private struct Graph {
 
   init(
     entries: [String: Entry], isLegacy: Bool, legacyRoot: Entry?, legacyRootProblem: String, source: RelativePath,
-    diagnostics: [Diagnostic]
+    diagnostics: [Diagnostic], skipped: Set<String>
   ) {
     self.entries = entries
+    self.skipped = skipped
     self.isLegacy = isLegacy
     self.legacyRoot = legacyRoot
     self.legacyRootProblem = legacyRootProblem
@@ -237,6 +246,11 @@ private struct Graph {
 
   private mutating func warn(_ message: String) {
     diagnostics.append(Diagnostic(severity: .warning, source: source, message: message))
+  }
+
+  private mutating func skip(_ key: String, _ reason: String) {
+    skipped.insert(key)
+    warn("Skipped '\(key)': \(reason)")
   }
 
   mutating func result() -> CatalogResult {
@@ -351,7 +365,7 @@ private struct Graph {
         license: entry.license.map { LicenseInfo(declared: $0) }, foundIn: [source])
       return
     } else {
-      return warn("Skipped '\(key)': no version")
+      return skip(key, "no version")
     }
     // npm omits `name` when it equals the folder name; outside node_modules that folder is the location.
     var name = entry.name
@@ -361,18 +375,18 @@ private struct Graph {
     if version.hasPrefix("npm:") {
       let spec = version.dropFirst(4)
       guard let at = spec.lastIndex(of: "@"), at != spec.startIndex else {
-        return warn("Skipped '\(key)': unparseable alias version '\(version)'")
+        return skip(key, "unparseable alias version '\(version)'")
       }
       name = String(spec[..<at])
       actualVersion = String(spec[spec.index(after: at)...])
     }
-    guard let name, !name.isEmpty else { return warn("Skipped '\(key)': no package name") }
+    guard let name, !name.isEmpty else { return skip(key, "no package name") }
     // v2/v3 keep the package.json version and record the source in `resolved`; v1 puts git, file and
     // URL specs in `version` instead, and then the version itself is unknown.
     let isSpec = actualVersion.contains(":") || actualVersion.contains("/")
     guard let packageSource = Self.source(of: isSpec ? actualVersion : entry.resolved) else {
       let spec = removingUserinfo(isSpec ? actualVersion : entry.resolved ?? "")
-      return warn("Skipped '\(key)': '\(spec)' is not a known source")
+      return skip(key, "'\(spec)' is not a known source")
     }
     let componentVersion = isSpec ? nil : actualVersion
 
@@ -507,6 +521,7 @@ private struct Graph {
     while true {
       let candidate = (base.isEmpty ? "" : base + "/") + "node_modules/" + name
       if entries[candidate] != nil { return target(of: candidate) }
+      if skipped.contains(candidate) { return candidate }
       if let range = base.range(of: "/node_modules/", options: .backwards) {
         base = String(base[..<range.lowerBound])
       } else if base.isEmpty {
@@ -521,7 +536,7 @@ private struct Graph {
   private func target(of key: String) -> String? {
     var current = key
     for _ in 0..<8 {
-      guard let entry = entries[current] else { return nil }
+      guard let entry = entries[current] else { return skipped.contains(current) ? current : nil }
       guard entry.link, let next = entry.resolved else { return entry.link ? nil : current }
       current = next
     }
@@ -529,14 +544,17 @@ private struct Graph {
   }
 
   /// Resolves one dependency to its component ID; otherwise records it as unresolved when
-  /// `required`. Missing optional and peer dependencies are normal in a lock file.
+  /// `required` or when it resolves to a skipped install. Missing optional and peer dependencies are
+  /// normal in a lock file.
   private mutating func connect(_ name: String, from key: String, owner: String, required: Bool) -> ComponentID? {
+    var required = required
     if let resolved = lookup(name, from: key) {
       if let id = keyToID[resolved] { return id }
       // Already reported as outside the scan root.
       if outsideScanRoot.contains(resolved) { return nil }
       // A link to a version-less workspace member points at the project itself.
       if isMember(resolved) && (entries[resolved]?.version ?? "").isEmpty { return nil }
+      if skipped.contains(resolved) { required = true }
     }
     if required {
       unresolved.insert(name)
