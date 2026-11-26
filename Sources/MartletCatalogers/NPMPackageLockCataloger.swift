@@ -279,12 +279,13 @@ private struct Graph {
   private mutating func addRoots(
     of root: Entry, from key: String, owner: String, reportMissing: Bool, into roots: inout Set<ComponentID>
   ) {
-    let direct = root.dependencies.merging(root.optionalDependencies) { a, _ in a }
-      .merging(root.devDependencies) { a, _ in a }
+    let direct = root.dependencies.merging(root.devDependencies) { a, _ in a }
     for name in direct.keys.sorted() {
       if let id = connect(name, from: key, owner: owner, required: reportMissing) { roots.insert(id) }
     }
-    for name in root.peerDependencies.keys.sorted() where direct[name] == nil {
+    // npm leaves out optional dependencies it could not install, so a missing one is not unresolved.
+    let soft = root.optionalDependencies.merging(root.peerDependencies) { a, _ in a }
+    for name in soft.keys.sorted() where direct[name] == nil {
       if let id = connect(name, from: key, owner: owner, required: false) { roots.insert(id) }
     }
   }

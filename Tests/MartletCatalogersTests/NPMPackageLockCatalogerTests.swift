@@ -331,6 +331,21 @@ private func v1Manifest() throws -> String {
   #expect(r.diagnostics.isEmpty)
 }
 
+@Test func missingRootOptionalDependencyIsNotUnresolved() throws {
+  // npm leaves out optional dependencies it could not install (e.g. fsevents off macOS).
+  let r = try run(
+    json: """
+      {"lockfileVersion": 3, "packages": {
+        "": {"dependencies": {"a": "1.0.0"}, "optionalDependencies": {"fsevents": "^2", "b": "1.0.0"}},
+        "node_modules/a": {"version": "1.0.0"},
+        "node_modules/b": {"version": "1.0.0", "optional": true}
+      }}
+      """)
+  #expect(Set(r.roots) == [id("a", "1.0.0"), id("b", "1.0.0")])
+  #expect(r.completeness == .complete)
+  #expect(r.diagnostics.isEmpty)
+}
+
 @Test func skipsOneBadEntryNotTheWholeFile() throws {
   let r = try run(
     json: """
