@@ -21,8 +21,12 @@ public struct SwiftVersion: Comparable, Sendable, CustomStringConvertible {
 public struct SwiftToolchain {
   /// The version reported by `swift --version`, or nil when `swift` is missing, fails, or prints
   /// nothing of the form `Swift version X.Y(.Z)`.
-  public static func detect(runner: some ToolRunner) async -> SwiftVersion? {
-    let cwd = URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true)
+  /// - Parameter cwd: Where to run it; toolchain managers such as swiftly choose the toolchain by
+  ///   directory, so pass the directory later `swift` commands run in.
+  public static func detect(
+    runner: some ToolRunner,
+    cwd: URL = URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true)
+  ) async -> SwiftVersion? {
     guard let output = try? await runner.run("swift", ["--version"], cwd: cwd), output.status == 0 else {
       return nil
     }
