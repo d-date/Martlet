@@ -173,7 +173,7 @@ private func scan(_ options: ScanOptions) async throws -> SBOMDocument {
   // On Linux a directory with read but no execute permission lists its entries, but they cannot be
   // inspected, so the walk reports the lockfile itself as unreadable rather than its directory.
   let (results, diagnostics) = Scanner.unreadableResults(
-    [RelativePath("web/package-lock.json"), RelativePath("web/README.md")], ecosystems: [.npm], handled: [],
+    [RelativePath("web/package-lock.json"), RelativePath("web/README.md")], files: [], ecosystems: [.npm], handled: [],
     isDirectory: { _ in false })
   #expect(results.map(\.source) == [RelativePath("web/package-lock.json")])
   #expect(results.map(\.completeness) == [.unknown])
@@ -185,7 +185,8 @@ private func scan(_ options: ScanOptions) async throws -> SBOMDocument {
   // Where a single entry's attributes cannot be read (for example a Windows ACL), Package.swift can be
   // walked while Package.resolved is not; SwiftPMIntegration already reports that file for the package.
   let (results, diagnostics) = Scanner.unreadableResults(
-    [RelativePath("App/Package.resolved"), RelativePath("Other/Package.resolved")], ecosystems: [.swiftpm],
+    [RelativePath("App/Package.resolved"), RelativePath("Other/Package.resolved")], files: [],
+    ecosystems: [.swiftpm],
     handled: [RelativePath("App/Package.resolved")], isDirectory: { _ in false })
   #expect(results.map(\.source) == [RelativePath("Other/Package.resolved")])
   #expect(diagnostics.isEmpty)
@@ -410,3 +411,66 @@ private func catalogMono() throws -> [CatalogResult] {
     unreadable: [RelativePath("App/Package.resolved")])
   #expect(Scanner.manifestsWithoutResolvedFile(walk) == [RelativePath("Lib")])
 }
+
+/// An unreadable Package.swift is still its package's project, unless a Package.resolved beside it,
+/// readable or not, already reports that package. Both modes take the same path.
+@Test func unreadableManifestIsAnUnknownSwiftPMProject() {
+  let manifest = RelativePath("App/Package.swift")
+  let (results, diagnostics) = Scanner.unreadableResults(
+    [manifest], files: [], ecosystems: [.swiftpm, .npm], handled: [], isDirectory: { _ in false })
+  #expect(results.map(\.ecosystem) == [.swiftpm])
+  #expect(results.map(\.source) == [manifest])
+  #expect(results.map(\.completeness) == [.unknown])
+  #expect(results.flatMap(\.diagnostics).map(\.severity) == [.error])
+  #expect(diagnostics.isEmpty)
+
+  let doc = DocumentAssembler.assemble(results: results, rootName: "repo", includeDev: false)
+  #expect(doc.inventory.sections.map(\.project) == [RelativePath("App")])
+  #expect(doc.inventory.edges[.local(RelativePath("."))] == [.local(RelativePath("App"))])
+}
+
+@Test func unreadableManifestBesideAResolvedFileIsOnlyAWarning() {
+  let manifest = RelativePath("App/Package.swift")
+  let resolved = RelativePath("App/Package.resolved")
+  // Readable: the file loop catalogs it.
+  let listed = Scanner.unreadableResults(
+    [manifest], files: [resolved], ecosystems: [.swiftpm], handled: [], isDirectory: { _ in false })
+  #expect(listed.results.isEmpty)
+  #expect(listed.diagnostics.map(\.source) == [manifest])
+  #expect(listed.diagnostics.map(\.severity) == [.warning])
+  // Unreadable too: the Package.resolved section is the package's one unknown section.
+  let both = Scanner.unreadableResults(
+    [resolved, manifest], files: [], ecosystems: [.swiftpm], handled: [], isDirectory: { _ in false })
+  #expect(both.results.map(\.source) == [resolved])
+  #expect(both.diagnostics.map(\.source) == [manifest])
+}
+
+@Test func unreadableManifestIsOnlyAWarningWithoutSwiftPM() {
+  let (results, diagnostics) = Scanner.unreadableResults(
+    [RelativePath("App/Package.swift")], files: [], ecosystems: [.npm, .xcode], handled: [],
+    isDirectory: { _ in false })
+  #expect(results.isEmpty)
+  #expect(diagnostics.map(\.severity) == [.warning])
+}
+
+#if !os(Windows)
+  @Test(arguments: [true, false])
+  func unsearchableDirectoryKeepsItsSwiftPackageProject(useSwift: Bool) async throws {
+    // Running as root ignores permissions; there is nothing to test then.
+    guard geteuid() != 0 else { return }
+    let root = try makeTemporaryDirectory()
+    let app = root.appendingPathComponent("App")
+    defer {
+      try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: app.path)
+      try? FileManager.default.removeItem(at: root)
+    }
+    try write(Data(contentsOf: mono.appendingPathComponent("server/Package.swift")), to: "App/Package.swift", in: root)
+    // Darwin's Foundation fails the listing (the directory is unknown); swift-corelibs-foundation lists
+    // it and fails on the Package.swift entry.
+    try FileManager.default.setAttributes([.posixPermissions: 0o444], ofItemAtPath: app.path)
+
+    let doc = try await scan(options(root, ecosystems: [.swiftpm], useSwift: useSwift))
+    #expect(doc.inventory.sections.map(\.project) == [RelativePath("App")])
+    #expect(doc.inventory.sections.map(\.completeness) == [.unknown])
+  }
+#endif

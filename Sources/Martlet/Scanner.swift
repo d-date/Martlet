@@ -56,7 +56,7 @@ public struct Scanner {
     let handled = Set(packages.map { $0.appending(RelativePath("Package.resolved")) })
 
     let unreadable = Self.unreadableResults(
-      walk.unreadable, ecosystems: options.ecosystems, handled: handled, isDirectory: { isDirectory($0, in: fs) })
+      walk.unreadable, files: walk.files, ecosystems: options.ecosystems, handled: handled, isDirectory: { isDirectory($0, in: fs) })
     var results = unreadable.results
     let integration = SwiftPMIntegration(runner: runner, root: options.root, fileSystem: fs, walk: walk)
     for package in packages {
@@ -100,11 +100,11 @@ public struct Scanner {
   }
 
   /// Sections for entries the walk could not read. What an unreadable directory holds is unknown for
-  /// every ecosystem scanned; an unreadable entry named like an input file is that file's unknown
-  /// section and carries an error. Any other entry only gets a warning. `handled` files are reported by
-  /// the Swift path instead.
+  /// every ecosystem scanned; an unreadable entry named like an input file, or a Package.swift without a
+  /// Package.resolved in `files` or `unreadable`, is that file's unknown section and carries an error.
+  /// Any other entry only gets a warning. `handled` files are reported by the Swift path instead.
   static func unreadableResults(
-    _ unreadable: [RelativePath], ecosystems: Set<Ecosystem>, handled: Set<RelativePath>,
+    _ unreadable: [RelativePath], files: [RelativePath], ecosystems: Set<Ecosystem>, handled: Set<RelativePath>,
     isDirectory: (RelativePath) -> Bool
   ) -> (results: [CatalogResult], diagnostics: [Diagnostic]) {
     var results: [CatalogResult] = []
@@ -122,8 +122,19 @@ public struct Scanner {
       }
       // Reported like a lockfile that cannot be read (README "Exit codes").
       let error = Diagnostic(severity: .error, source: path, message: warning.message)
-      let unknown = CatalogerRegistry.catalogers(for: path, enabled: selectable(ecosystems))
+      var unknown = CatalogerRegistry.catalogers(for: path, enabled: selectable(ecosystems))
         .map { $0.unknownResult(for: path, diagnostic: error) }.filter { ecosystems.contains($0.ecosystem) }
+      // A package is a project even when its manifest cannot be read. A Package.resolved beside it,
+      // readable or not, already gives the package its section.
+      let resolved = path.directory.appending(RelativePath("Package.resolved"))
+      if path.string.split(separator: "/").last == "Package.swift", ecosystems.contains(.swiftpm),
+        !files.contains(resolved), !unreadable.contains(resolved)
+      {
+        unknown.append(
+          CatalogResult(
+            ecosystem: .swiftpm, source: path, roots: [], components: [], edges: [:], completeness: .unknown,
+            diagnostics: [error]))
+      }
       if unknown.isEmpty { diagnostics.append(warning) }
       results += unknown
     }
