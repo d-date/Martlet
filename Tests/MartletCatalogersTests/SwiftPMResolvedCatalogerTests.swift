@@ -138,6 +138,7 @@ private let incomplete = Completeness.incomplete(reason: "Package.resolved has n
 
 @Test func localSourceControlPins() throws {
   let r = try run(
+    "app/Package.resolved",
     json: """
       {"pins":[
       {"identity":"rel","kind":"localSourceControl","location":"../Libs/Rel","state":{"revision":"r1"}},
@@ -146,7 +147,7 @@ private let incomplete = Completeness.incomplete(reason: "Package.resolved has n
       {"identity":"uri","kind":"localSourceControl","location":"file:///tmp/Uri","state":{"revision":"r4"}}
       ],"version":2}
       """)
-  #expect(r.components.map(\.id) == [ComponentID.local(RelativePath("../Libs/Rel"))])
+  #expect(r.components.map(\.id) == [ComponentID.local(RelativePath("Libs/Rel"))])
   #expect(r.components.first?.purl == nil)
   #expect(r.roots == r.components.map(\.id))
   #expect(r.diagnostics.count == 3)
@@ -197,9 +198,29 @@ private let incomplete = Completeness.incomplete(reason: "Package.resolved has n
   #expect(r.components.map(\.id) == [ComponentID.local(RelativePath("apps/Shared"))])
 }
 
+/// A `../` ID would depend on where the scan root is checked out, as in NativeSBOMReader and npm.
+@Test func relativeLocalPinOutsideTheScanRootIsSkipped() throws {
+  let r = try run(
+    "app/Package.resolved",
+    json: """
+      {"pins":[
+      {"identity":"out","kind":"localSourceControl","location":"../../SharedKit","state":{"revision":"r1"}},
+      {"identity":"up","kind":"localSourceControl","location":"../..","state":{"revision":"r2"}},
+      {"identity":"in","kind":"localSourceControl","location":"../InRoot","state":{"revision":"r3"}}
+      ],"version":3}
+      """)
+  #expect(r.components.map(\.id) == [ComponentID.local(RelativePath("InRoot"))])
+  #expect(r.diagnostics.map(\.message) == [
+    "Skipped pin 'out': local path '../../SharedKit' is outside the scan root",
+    "Skipped pin 'up': local path '../..' is outside the scan root",
+  ])
+  #expect(r.completeness == incomplete)
+}
+
 @Test func v1ScpStyleLocationWithoutUserIsRemote() throws {
   // `host:path` with a dotted host is an scp-style remote, as PackageURL.swift(gitURL:) reads it.
   let r = try run(
+    "app/Package.resolved",
     json: """
       {"version": 1, "object": {"pins": [
         {"package": "swift-log", "repositoryURL": "github.com:apple/swift-log.git",
@@ -209,5 +230,5 @@ private let incomplete = Completeness.incomplete(reason: "Package.resolved has n
       ]}}
       """)
   #expect(purls(r) == ["pkg:swift/github.com/apple/swift-log@1.17.2"])
-  #expect(r.components.map(\.id).contains(.local(RelativePath("../Local"))))
+  #expect(r.components.map(\.id).contains(.local(RelativePath("Local"))))
 }
