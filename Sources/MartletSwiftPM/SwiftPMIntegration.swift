@@ -183,9 +183,7 @@ public struct SwiftPMIntegration {
 
   private func native(_ packageDirectory: RelativePath) async throws -> CatalogResult {
     let packagePath = Self.realPath(url(packageDirectory)).path
-    let outputDirectory = FileManager.default.temporaryDirectory
-      .appendingPathComponent("martlet-sbom-\(UUID().uuidString)", isDirectory: true)
-    try FileManager.default.createDirectory(at: outputDirectory, withIntermediateDirectories: true)
+    let outputDirectory = try makePrivateTemporaryDirectory(prefix: "martlet-sbom-")
     defer { try? FileManager.default.removeItem(at: outputDirectory) }
 
     try await swiftPackage(

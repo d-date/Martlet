@@ -55,16 +55,12 @@ public struct ProcessToolRunner: ToolRunner {
     // Output goes to temporary files rather than pipes. A pipe reader only sees EOF once every
     // holder of the write end exits, which includes grandchildren (such as a compiler the tool
     // started) that outlive it; with files, the run is over as soon as the tool itself exits.
-    let outputDirectory = FileManager.default.temporaryDirectory
-      .appendingPathComponent("martlet-\(UUID().uuidString)", isDirectory: true)
-    try FileManager.default.createDirectory(at: outputDirectory, withIntermediateDirectories: true)
+    let outputDirectory = try makePrivateTemporaryDirectory(prefix: "martlet-")
     defer { try? FileManager.default.removeItem(at: outputDirectory) }
     let stdoutURL = outputDirectory.appendingPathComponent("stdout")
     let stderrURL = outputDirectory.appendingPathComponent("stderr")
-    FileManager.default.createFile(atPath: stdoutURL.path, contents: nil)
-    FileManager.default.createFile(atPath: stderrURL.path, contents: nil)
-    let stdout = try FileHandle(forWritingTo: stdoutURL)
-    let stderr = try FileHandle(forWritingTo: stderrURL)
+    let stdout = try createPrivateFile(at: stdoutURL)
+    let stderr = try createPrivateFile(at: stderrURL)
     defer {
       try? stdout.close()
       try? stderr.close()
@@ -247,6 +243,35 @@ public struct ProcessToolRunner: ToolRunner {
     }
     throw ToolRunnerError.notFound(executable)
   }
+}
+
+/// A new directory under the temp directory that only the current user can open: on POSIX it is
+/// created with mode 0700 in one step, so no other user can enter it before its mode is set.
+func makePrivateTemporaryDirectory(prefix: String) throws -> URL {
+  #if os(Windows)
+    let url = FileManager.default.temporaryDirectory.appendingPathComponent(prefix + UUID().uuidString, isDirectory: true)
+    try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+    return url
+  #else
+    var template = FileManager.default.temporaryDirectory.appendingPathComponent(prefix + "XXXXXX").path.utf8CString
+    let created = template.withUnsafeMutableBufferPointer { mkdtemp($0.baseAddress!) }
+    guard created != nil else { throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno)) }
+    return URL(fileURLWithPath: template.withUnsafeBufferPointer { String(cString: $0.baseAddress!) }, isDirectory: true)
+  #endif
+}
+
+/// Creates `url`, which must not exist, for writing; on POSIX with mode 0600 in one step.
+func createPrivateFile(at url: URL) throws -> FileHandle {
+  #if os(Windows)
+    guard !FileManager.default.fileExists(atPath: url.path),
+      FileManager.default.createFile(atPath: url.path, contents: nil)
+    else { throw CocoaError(.fileWriteFileExists) }
+    return try FileHandle(forWritingTo: url)
+  #else
+    let fd = open(url.path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0o600)
+    guard fd >= 0 else { throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno)) }
+    return FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+  #endif
 }
 
 private enum Termination: Sendable {
