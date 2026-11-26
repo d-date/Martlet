@@ -102,7 +102,7 @@ public struct Scanner {
       results: results, rootName: options.rootName,
       includeDev: options.includeDev)
     return SBOMDocument(
-      root: assembled.root, inventory: assembled.inventory, diagnostics: Self.collisionWarnings(walk) + unreadable.diagnostics + notes + assembled.diagnostics)
+      root: assembled.root, inventory: assembled.inventory, diagnostics: Self.collisionWarnings(walk) + Self.rejectedNameWarnings(walk) + unreadable.diagnostics + notes + assembled.diagnostics)
   }
 
   /// Ecosystems whose catalogers run; see the file loop in `scan`.
@@ -159,6 +159,15 @@ public struct Scanner {
       return Diagnostic(
         severity: .warning, source: path,
         message: "Skipped: \(names) have the same path once `\\` is read as `/` and names are NFC-normalized")
+    }
+  }
+
+  /// Why each rejected name is also reported as one that cannot be read.
+  static func rejectedNameWarnings(_ walk: WalkResult) -> [Diagnostic] {
+    walk.rejectedNames.keys.sorted().map { path in
+      Diagnostic(
+        severity: .warning, source: path,
+        message: "Skipped: '\(walk.rejectedNames[path]!)' does not read as a path below its directory once `\\` is read as `/`")
     }
   }
 

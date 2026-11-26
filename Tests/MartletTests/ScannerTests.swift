@@ -631,4 +631,28 @@ private func npmLock(_ name: String) -> Data {
         Diagnostic(severity: .error, source: source, message: "Skipped: cannot be read"),
       ])
   }
+
+  /// `..\evil` would read as a path outside `web`, and `\` as `app` itself. Neither is read: the directory is
+  /// an unknown project under its own name, and `app` keeps its lockfile.
+  @Test func namesThatDoNotReadAsAPathBelowTheirDirectoryAreSkipped() async throws {
+    let root = try makeTemporaryDirectory()
+    defer { try? FileManager.default.removeItem(at: root) }
+    try write(npmLock("from-evil"), to: "web/..\\evil/package-lock.json", in: root)
+    try write(npmLock("from-app"), to: "app/package-lock.json", in: root)
+    try write(Data(), to: "app/\\", in: root)
+
+    let doc = try await scan(options(root, ecosystems: [.npm]))
+    #expect(doc.inventory.sections.map(\.project.string) == ["app", "web/..%5Cevil"])
+    #expect(doc.inventory.sections.map(\.completeness) == [.complete, .unknown])
+    #expect(doc.inventory.components[npmID("from-app", "1.0.0")] != nil)
+    #expect(doc.inventory.components[npmID("from-evil", "1.0.0")] == nil)
+    let file = RelativePath("app/%5C")
+    #expect(
+      doc.diagnostics.filter { $0.source == file } == [
+        Diagnostic(
+          severity: .warning, source: file,
+          message: "Skipped: '\\' does not read as a path below its directory once `\\` is read as `/`"),
+        Diagnostic(severity: .warning, source: file, message: "Skipped: cannot be read"),
+      ])
+  }
 #endif
