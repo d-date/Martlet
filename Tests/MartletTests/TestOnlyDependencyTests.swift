@@ -136,3 +136,37 @@ private let showDependenciesWithSiblingProduct = """
   #expect(scopes[syntax.product("SwiftSyntax").rawValue] == .optional)
   #expect(scopes[app.product("App").rawValue] == .required)
 }
+
+// A root package with plain targets and a test target but no `products:`: the native SBOM lists only
+// the test product, so nothing shows what the package's own code uses.
+private let nativeSBOMWithOnlyATestProduct = """
+  {"components": [
+    {"bom-ref": "app", "name": "app", "type": "application", "scope": "required",
+     "properties": [{"name": "swift-entity", "value": "swift-package"}]},
+    {"bom-ref": "app:AppTests", "name": "AppTests", "type": "application", "scope": "excluded",
+     "properties": [{"name": "swift-entity", "value": "swift-product"}]},
+    {"bom-ref": "swift-log", "name": "swift-log", "type": "library", "scope": "required",
+     "properties": [{"name": "swift-entity", "value": "swift-package"}]},
+    {"bom-ref": "swift-log:Logging", "name": "Logging", "type": "library", "scope": "required",
+     "properties": [{"name": "swift-entity", "value": "swift-product"}]}],
+   "dependencies": [
+    {"ref": "app", "dependsOn": ["app:AppTests", "swift-log"]},
+    {"ref": "app:AppTests", "dependsOn": ["swift-log:Logging"]},
+    {"ref": "swift-log", "dependsOn": ["swift-log:Logging"]}]}
+  """
+
+@Test func rootWithoutNonTestProductsMarksNothingTestOnly() throws {
+  let showDeps = """
+    {"identity": "app", "name": "App", "url": "/FIXTURE/App", "version": "unspecified", "dependencies": [
+      {"identity": "swift-log", "name": "swift-log", "url": "https://github.com/apple/swift-log",
+       "version": "1.17.2", "dependencies": []}]}
+    """
+  let result = try NativeSBOMReader.read(
+    cyclonedx: Data(nativeSBOMWithOnlyATestProduct.utf8), showDependencies: Data(showDeps.utf8),
+    resolved: nil, packageDirectory: RelativePath("App"), scanRoot: "/FIXTURE")
+  let scopes = Dictionary(uniqueKeysWithValues: result.components.map { ($0.id, $0.scope) })
+  // The test product keeps its native scope; what it reaches may be used by the plain targets too.
+  #expect(scopes[app.product("AppTests")] == .excluded)
+  #expect(scopes[log] == .required)
+  #expect(scopes[log.product("Logging")] == .required)
+}
