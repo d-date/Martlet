@@ -353,6 +353,21 @@ func detectsSwiftVersion(text: String, expected: SwiftVersion) async {
 }
 
 #if !os(Windows)
+  /// Captured output can hold credentials, so other users on a shared temp directory must not read it.
+  @Test func captureFilesAreOnlyForTheCurrentUser() throws {
+    let directory = try makePrivateTemporaryDirectory(prefix: "martlet-test-")
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let file = directory.appendingPathComponent("stdout")
+    try createPrivateFile(at: file).close()
+    func mode(_ url: URL) throws -> Int {
+      try #require(FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? Int) & 0o777
+    }
+    #expect(try mode(directory) == 0o700)
+    #expect(try mode(file) == 0o600)
+    // An existing file is not reused.
+    #expect(throws: (any Error).self) { try createPrivateFile(at: file) }
+  }
+
   @Test func processRunnerTimesOut() async {
     let start = ContinuousClock.now
     await #expect(throws: ToolRunnerError.timedOut(.milliseconds(300))) {
