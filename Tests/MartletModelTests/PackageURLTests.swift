@@ -11,14 +11,32 @@ import Testing
     ("ssh://git@github.com:22/apple/swift-nio.git", "2.0.0", "pkg:swift/github.com/apple/swift-nio@2.0.0"),
     ("https://user:token@GitHub.com/Owner/Repo.git/", nil, "pkg:swift/github.com/Owner/Repo"),
     ("https://github.com/apple/swift-log.git?x=1#frag", nil, "pkg:swift/github.com/apple/swift-log"),
+    // A non-default port names another server, so it stays in the host segment; ECMA-427 keeps ':' unencoded.
+    ("https://git.example.com:8443/team/repo.git", nil, "pkg:swift/git.example.com:8443/team/repo"),
+    ("ssh://git@Git.Example.com:2222/team/repo.git", nil, "pkg:swift/git.example.com:2222/team/repo"),
+    ("http://git.example.com:8080/team/repo", nil, "pkg:swift/git.example.com:8080/team/repo"),
+    ("https://git.example.com:22/team/repo", nil, "pkg:swift/git.example.com:22/team/repo"),
+    // Default ports, written or not, are the same server.
+    ("https://git.example.com:443/team/repo", nil, "pkg:swift/git.example.com/team/repo"),
+    ("https://git.example.com:0443/team/repo", nil, "pkg:swift/git.example.com/team/repo"),
+    ("http://git.example.com:80/team/repo", nil, "pkg:swift/git.example.com/team/repo"),
+    ("git://git.example.com:9418/team/repo", nil, "pkg:swift/git.example.com/team/repo"),
+    ("https://git.example.com:/team/repo", nil, "pkg:swift/git.example.com/team/repo"),
   ] as [(String, String?, String)])
   func swiftFromGitURL(url: String, version: String?, expected: String) {
     #expect(PackageURL.swift(gitURL: url, version: version)?.description == expected)
   }
 
-  @Test(arguments: ["", "not a url", "https://github.com/onlyowner", "https://github.com", "file:///tmp/repo", "/tmp/a/b", "C:\\a\\b", "https://h/a/../b"])
+  @Test(arguments: ["", "not a url", "https://github.com/onlyowner", "https://github.com", "file:///tmp/repo", "/tmp/a/b", "C:\\a\\b", "https://h/a/../b", "https://h:port/a/b", "https://h:99999999999999999999/a/b"])
   func swiftFromGitURLRejects(url: String) {
     #expect(PackageURL.swift(gitURL: url, version: nil) == nil)
+  }
+
+  @Test func swiftHostWithPortRoundTrips() throws {
+    let purl = try #require(PackageURL.swift(gitURL: "https://git.example.com:8443/team/repo", version: "1.0.0"))
+    #expect(try PackageURL(parsing: purl.description) == purl)
+    // An encoded ':' decodes to the same package.
+    #expect(try PackageURL(parsing: "pkg:swift/git.example.com%3A8443/team/repo@1.0.0") == purl)
   }
 
   @Test func swiftRegistry() {

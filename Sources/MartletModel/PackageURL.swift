@@ -124,14 +124,17 @@ public struct PackageURL: Hashable, Comparable, Sendable, CustomStringConvertibl
 
   /// Builds `pkg:swift/<host>/<owner...>/<repo>` from a git remote URL.
   /// Accepts `https://`, `http://`, `git://`, `ssh://` and scp-style `git@host:owner/repo`.
-  /// The host is lowercased; owner and repo keep their case. Returns nil when the URL has no
-  /// host or fewer than two path segments.
+  /// The host is lowercased; owner and repo keep their case. A non-default port stays with the host
+  /// (`host:8443`, ':' unencoded per ECMA-427), since it names another server. Returns nil when the URL
+  /// has no host, a non-numeric port or fewer than two path segments.
   public static func swift(gitURL: String, version: String?) -> PackageURL? {
     guard !gitURL.contains("\\") else { return nil }
     var authority: Substring
     var path: Substring
+    var scheme = ""
 
     if let schemeEnd = gitURL.firstRange(of: "://") {
+      scheme = gitURL[..<schemeEnd.lowerBound].lowercased()
       let afterScheme = gitURL[schemeEnd.upperBound...]
       guard let slash = afterScheme.firstIndex(of: "/") else { return nil }
       authority = afterScheme[..<slash]
@@ -144,8 +147,19 @@ public struct PackageURL: Hashable, Comparable, Sendable, CustomStringConvertibl
     }
 
     if let at = authority.lastIndex(of: "@") { authority = authority[authority.index(after: at)...] }
-    if let colon = authority.firstIndex(of: ":") { authority = authority[..<colon] }
+    var port: Int?
+    if let colon = authority.firstIndex(of: ":") {
+      let digits = authority[authority.index(after: colon)...]
+      // An empty port means the scheme's default.
+      if !digits.isEmpty {
+        guard digits.allSatisfy({ $0.isASCII && $0.isNumber }), let number = Int(digits) else { return nil }
+        port = number
+      }
+      authority = authority[..<colon]
+    }
     guard !authority.isEmpty, !authority.contains(where: \.isWhitespace) else { return nil }
+    let defaultPorts = ["https": 443, "http": 80, "ssh": 22, "git": 9418]
+    let host = authority.lowercased() + (port.map { $0 == defaultPorts[scheme] ? "" : ":\($0)" } ?? "")
 
     if let cut = path.firstIndex(where: { $0 == "?" || $0 == "#" }) { path = path[..<cut] }
     var segments = path.split(separator: "/").map(String.init)
@@ -156,7 +170,7 @@ public struct PackageURL: Hashable, Comparable, Sendable, CustomStringConvertibl
     else { return nil }
 
     let name = segments.removeLast()
-    let namespace = ([authority.lowercased()] + segments).joined(separator: "/")
+    let namespace = ([host] + segments).joined(separator: "/")
     return PackageURL(type: .swift, namespace: namespace, name: name, version: version)
   }
 
