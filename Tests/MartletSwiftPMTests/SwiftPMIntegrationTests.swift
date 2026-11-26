@@ -216,6 +216,20 @@ func detectsSwiftVersion(text: String, expected: SwiftVersion) async {
     #expect(ContinuousClock.now - start < .seconds(10))
   }
 
+  @Test(arguments: [
+    // The tool is killed, but the grandchild it started still holds the output pipes.
+    "sleep 20 & sleep 20; true",
+    // The tool exits at once and leaves a grandchild holding the output pipes.
+    "sleep 20 &",
+  ])
+  func processRunnerTimesOutWhileAGrandchildHoldsThePipes(script: String) async {
+    let start = ContinuousClock.now
+    await #expect(throws: ToolRunnerError.timedOut(.milliseconds(300))) {
+      try await ProcessToolRunner(timeout: .milliseconds(300)).run("sh", ["-c", script], cwd: fixturesDirectory)
+    }
+    #expect(ContinuousClock.now - start < .seconds(10))
+  }
+
   @Test func processRunnerReportsSignalSeparately() async {
     await #expect(throws: ToolRunnerError.signaled(9)) {
       try await ProcessToolRunner().run("sh", ["-c", "kill -9 $$"], cwd: fixturesDirectory)

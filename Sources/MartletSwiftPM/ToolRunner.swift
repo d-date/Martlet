@@ -61,35 +61,44 @@ public struct ProcessToolRunner: ToolRunner {
     // Each pipe is drained on its own thread while the process runs, so a child that fills one
     // pipe's buffer never blocks waiting for us.
     let collected = Collected()
-    let done = DispatchGroup()
-    done.enter()
-    process.terminationHandler = { _ in done.leave() }
+    let exited = DispatchGroup()
+    exited.enter()
+    process.terminationHandler = { _ in exited.leave() }
     try process.run()
     let out = stdout.fileHandleForReading
     let err = stderr.fileHandleForReading
-    done.enter()
+    let drained = DispatchGroup()
+    drained.enter()
     Thread.detachNewThread {
       collected.stdout = out.readDataToEndOfFile()
-      done.leave()
+      drained.leave()
     }
-    done.enter()
+    drained.enter()
     Thread.detachNewThread {
       collected.stderr = err.readDataToEndOfFile()
-      done.leave()
+      drained.leave()
     }
-    DispatchQueue.global().asyncAfter(deadline: .now() + Self.seconds(timeout)) {
-      guard process.isRunning else { return }
-      collected.markTimedOut()
-      process.terminate()
-      // A child that ignores SIGTERM is killed after a grace period.
-      #if !os(Windows)
-        DispatchQueue.global().asyncAfter(deadline: .now() + 5) {
-          if process.isRunning { kill(process.processIdentifier, SIGKILL) }
+    await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+      collected.setContinuation(continuation)
+      exited.notify(queue: .global()) {
+        drained.notify(queue: .global()) { collected.finish(timedOut: false) }
+      }
+      DispatchQueue.global().asyncAfter(deadline: .now() + Self.seconds(timeout)) {
+        // The readers block until every holder of the pipes exits, which includes grandchildren
+        // (such as a compiler the tool started) that outlive it. Past the deadline, stop waiting
+        // for output and wait only for the tool itself.
+        guard collected.markTimedOut() else { return }
+        if process.isRunning {
+          process.terminate()
+          // A child that ignores SIGTERM is killed after a grace period.
+          #if !os(Windows)
+            DispatchQueue.global().asyncAfter(deadline: .now() + 5) {
+              if process.isRunning { kill(process.processIdentifier, SIGKILL) }
+            }
+          #endif
         }
-      #endif
-    }
-    await withCheckedContinuation { continuation in
-      done.notify(queue: .global()) { continuation.resume() }
+        exited.notify(queue: .global()) { collected.finish(timedOut: true) }
+      }
     }
     if collected.timedOut { throw ToolRunnerError.timedOut(timeout) }
     if process.terminationReason == .uncaughtSignal { throw ToolRunnerError.signaled(process.terminationStatus) }
@@ -125,14 +134,38 @@ public struct ProcessToolRunner: ToolRunner {
   }
 }
 
-/// `stdout` and `stderr` are written by the two reader threads and read only after the dispatch group
-/// has completed. `timedOut` can race with completion, so it is locked.
+/// `stdout` and `stderr` are written by the two reader threads and read only after the run has
+/// finished without timing out. Completion and the deadline race, so the outcome is locked and the
+/// continuation is resumed exactly once.
 private final class Collected: @unchecked Sendable {
   var stdout = Data()
   var stderr = Data()
   private let lock = NSLock()
+  private var continuation: CheckedContinuation<Void, Never>?
+  private var finished = false
   private var didTimeOut = false
 
-  func markTimedOut() { lock.withLock { didTimeOut = true } }
+  func setContinuation(_ c: CheckedContinuation<Void, Never>) { lock.withLock { continuation = c } }
+
+  /// Records the timeout unless the run already finished; returns whether it did.
+  func markTimedOut() -> Bool {
+    lock.withLock {
+      if finished { return false }
+      didTimeOut = true
+      return true
+    }
+  }
+
+  /// Resumes the waiting caller. Normal completion is ignored once the deadline has passed.
+  func finish(timedOut: Bool) {
+    let c: CheckedContinuation<Void, Never>? = lock.withLock {
+      if finished || didTimeOut != timedOut { return nil }
+      finished = true
+      defer { continuation = nil }
+      return continuation
+    }
+    c?.resume()
+  }
+
   var timedOut: Bool { lock.withLock { didTimeOut } }
 }
