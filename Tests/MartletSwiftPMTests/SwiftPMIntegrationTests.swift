@@ -39,6 +39,21 @@ private func versionOnly(_ version: String) -> @Sendable (String, [String]) thro
   }
 }
 
+@Test func detectsTheToolchainOncePerIntegration() async throws {
+  let root = try rootWithResolved()
+  defer { try? FileManager.default.removeItem(at: root) }
+  let log = CallLog()
+  let integration = SwiftPMIntegration(
+    runner: FakeRunner { _, args in
+      log.append(args)
+      return output(stdout: "Swift version 6.3.1")
+    }, root: root)
+  for _ in 0..<3 {
+    _ = await integration.catalog(packageDirectory: RelativePath("App"))
+  }
+  #expect(log.all == [["--version"]])
+}
+
 @Test(arguments: [
   "",  // `swift` missing: every call throws
   "Apple Swift version 6.3.1 (swiftlang-6.3.1.1.2 clang-1700.3.1.1)\nTarget: arm64-apple-macosx15.0\n",
