@@ -53,56 +53,58 @@ public struct ProcessToolRunner: ToolRunner {
     process.arguments = args
     process.currentDirectoryURL = cwd
     process.standardInput = FileHandle.nullDevice
-    let stdout = Pipe()
-    let stderr = Pipe()
+
+    // Output goes to temporary files rather than pipes. A pipe reader only sees EOF once every
+    // holder of the write end exits, which includes grandchildren (such as a compiler the tool
+    // started) that outlive it; with files, the run is over as soon as the tool itself exits.
+    let outputDirectory = FileManager.default.temporaryDirectory
+      .appendingPathComponent("martlet-\(UUID().uuidString)", isDirectory: true)
+    try FileManager.default.createDirectory(at: outputDirectory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: outputDirectory) }
+    let stdoutURL = outputDirectory.appendingPathComponent("stdout")
+    let stderrURL = outputDirectory.appendingPathComponent("stderr")
+    FileManager.default.createFile(atPath: stdoutURL.path, contents: nil)
+    FileManager.default.createFile(atPath: stderrURL.path, contents: nil)
+    let stdout = try FileHandle(forWritingTo: stdoutURL)
+    let stderr = try FileHandle(forWritingTo: stderrURL)
+    defer {
+      try? stdout.close()
+      try? stderr.close()
+    }
     process.standardOutput = stdout
     process.standardError = stderr
 
-    // Each pipe is drained on its own thread while the process runs, so a child that fills one
-    // pipe's buffer never blocks waiting for us.
-    let collected = Collected()
-    let exited = DispatchGroup()
-    exited.enter()
-    process.terminationHandler = { _ in exited.leave() }
-    try process.run()
-    let out = stdout.fileHandleForReading
-    let err = stderr.fileHandleForReading
-    let drained = DispatchGroup()
-    drained.enter()
-    Thread.detachNewThread {
-      collected.stdout = out.readDataToEndOfFile()
-      drained.leave()
-    }
-    drained.enter()
-    Thread.detachNewThread {
-      collected.stderr = err.readDataToEndOfFile()
-      drained.leave()
-    }
+    let outcome = Outcome()
     await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-      collected.setContinuation(continuation)
-      exited.notify(queue: .global()) {
-        drained.notify(queue: .global()) { collected.finish(timedOut: false) }
+      outcome.setContinuation(continuation)
+      process.terminationHandler = { _ in outcome.finish() }
+      do {
+        try process.run()
+      } catch {
+        outcome.fail(error)
+        return
       }
       DispatchQueue.global().asyncAfter(deadline: .now() + Self.seconds(timeout)) {
-        // The readers block until every holder of the pipes exits, which includes grandchildren
-        // (such as a compiler the tool started) that outlive it. Past the deadline, stop waiting
-        // for output and wait only for the tool itself.
-        guard collected.markTimedOut() else { return }
-        if process.isRunning {
-          process.terminate()
-          // A child that ignores SIGTERM is killed after a grace period.
-          #if !os(Windows)
-            DispatchQueue.global().asyncAfter(deadline: .now() + 5) {
-              if process.isRunning { kill(process.processIdentifier, SIGKILL) }
-            }
-          #endif
-        }
-        exited.notify(queue: .global()) { collected.finish(timedOut: true) }
+        guard process.isRunning else { return }
+        // Recorded before the kill so the termination it causes is reported as a timeout.
+        outcome.markTimedOut()
+        process.terminate()
+        // A child that ignores SIGTERM is killed after a grace period.
+        #if !os(Windows)
+          DispatchQueue.global().asyncAfter(deadline: .now() + 5) {
+            if process.isRunning { kill(process.processIdentifier, SIGKILL) }
+          }
+        #endif
       }
     }
-    if collected.timedOut { throw ToolRunnerError.timedOut(timeout) }
+    if let error = outcome.launchError { throw error }
+    if outcome.timedOut { throw ToolRunnerError.timedOut(timeout) }
     if process.terminationReason == .uncaughtSignal { throw ToolRunnerError.signaled(process.terminationStatus) }
-    return ToolOutput(status: process.terminationStatus, stdout: collected.stdout, stderr: collected.stderr)
+    return ToolOutput(
+      status: process.terminationStatus,
+      stdout: (try? Data(contentsOf: stdoutURL)) ?? Data(),
+      stderr: (try? Data(contentsOf: stderrURL)) ?? Data()
+    )
   }
 
   private static func seconds(_ d: Duration) -> Double {
@@ -134,33 +136,31 @@ public struct ProcessToolRunner: ToolRunner {
   }
 }
 
-/// `stdout` and `stderr` are written by the two reader threads and read only after the run has
-/// finished without timing out. Completion and the deadline race, so the outcome is locked and the
-/// continuation is resumed exactly once.
-private final class Collected: @unchecked Sendable {
-  var stdout = Data()
-  var stderr = Data()
+/// The tool's exit and the deadline race. The first to arrive decides the outcome; the caller is
+/// resumed once the tool has exited (after being killed, on timeout).
+private final class Outcome: @unchecked Sendable {
   private let lock = NSLock()
   private var continuation: CheckedContinuation<Void, Never>?
-  private var finished = false
+  private var resumed = false
   private var didTimeOut = false
+  private var error: Error?
 
   func setContinuation(_ c: CheckedContinuation<Void, Never>) { lock.withLock { continuation = c } }
 
-  /// Records the timeout unless the run already finished; returns whether it did.
-  func markTimedOut() -> Bool {
-    lock.withLock {
-      if finished { return false }
-      didTimeOut = true
-      return true
-    }
+  /// Records the timeout; the caller is resumed when the killed tool's termination arrives.
+  func markTimedOut() { lock.withLock { if !resumed { didTimeOut = true } } }
+
+  func finish() { resume() }
+
+  func fail(_ e: Error) {
+    lock.withLock { error = e }
+    resume()
   }
 
-  /// Resumes the waiting caller. Normal completion is ignored once the deadline has passed.
-  func finish(timedOut: Bool) {
+  private func resume() {
     let c: CheckedContinuation<Void, Never>? = lock.withLock {
-      if finished || didTimeOut != timedOut { return nil }
-      finished = true
+      if resumed { return nil }
+      resumed = true
       defer { continuation = nil }
       return continuation
     }
@@ -168,4 +168,5 @@ private final class Collected: @unchecked Sendable {
   }
 
   var timedOut: Bool { lock.withLock { didTimeOut } }
+  var launchError: Error? { lock.withLock { error } }
 }

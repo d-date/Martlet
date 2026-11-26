@@ -231,17 +231,23 @@ func detectsSwiftVersion(text: String, expected: SwiftVersion) async {
     #expect(ContinuousClock.now - start < .seconds(10))
   }
 
-  @Test(arguments: [
-    // The tool is killed, but the grandchild it started still holds the output pipes.
-    "sleep 20 & sleep 20; true",
-    // The tool exits at once and leaves a grandchild holding the output pipes.
-    "sleep 20 &",
-  ])
-  func processRunnerTimesOutWhileAGrandchildHoldsThePipes(script: String) async {
+  // The tool is killed, but the grandchild it started still holds its output.
+  @Test func processRunnerTimesOutWhileAGrandchildHoldsTheOutput() async {
     let start = ContinuousClock.now
     await #expect(throws: ToolRunnerError.timedOut(.milliseconds(300))) {
-      try await ProcessToolRunner(timeout: .milliseconds(300)).run("sh", ["-c", script], cwd: fixturesDirectory)
+      try await ProcessToolRunner(timeout: .milliseconds(300))
+        .run("sh", ["-c", "sleep 20 & sleep 20; true"], cwd: fixturesDirectory)
     }
+    #expect(ContinuousClock.now - start < .seconds(10))
+  }
+
+  // The tool exits at once and leaves a grandchild holding its output: the run is over.
+  @Test func processRunnerReturnsWhenTheToolExitsBeforeItsGrandchild() async throws {
+    let start = ContinuousClock.now
+    let output = try await ProcessToolRunner(timeout: .seconds(60))
+      .run("sh", ["-c", "echo started; sleep 20 &"], cwd: fixturesDirectory)
+    #expect(output.status == 0)
+    #expect(String(decoding: output.stdout, as: UTF8.self) == "started\n")
     #expect(ContinuousClock.now - start < .seconds(10))
   }
 
