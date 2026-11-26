@@ -9,3 +9,9 @@ public func removingUserinfo(_ url: String) -> String {
   if scheme == "ssh", url[schemeEnd.upperBound..<at] == "git" { return url }
   return String(url[..<schemeEnd.upperBound] + url[url.index(after: at)...])
 }
+
+/// `text` with the userinfo of every `scheme://` URL in it removed as `removingUserinfo` removes it, for
+/// free text such as a tool's error output.
+public func removingURLUserinfo(in text: String) -> String {
+  text.replacing(#/[A-Za-z][A-Za-z0-9+.\-]*:\/\/[^\s\/]*/#) { removingUserinfo(String($0.output)) }
+}

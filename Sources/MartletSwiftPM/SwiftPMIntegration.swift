@@ -206,15 +206,17 @@ public struct SwiftPMIntegration {
   }
 
   /// Runs `swift package --package-path <path> <subcommand> --disable-automatic-resolution <args>` and
-  /// returns stdout; a non-zero exit carries the last 20 lines of stderr. Without automatic resolution a
-  /// stale checkout fails the command instead of fetching or rewriting `Package.resolved`.
+  /// returns stdout; a non-zero exit carries the last 20 lines of stderr, with credentials removed from
+  /// URLs. Without automatic resolution a stale checkout fails the command instead of fetching or rewriting
+  /// `Package.resolved`.
   @discardableResult
   private func swiftPackage(_ packagePath: String, _ subcommand: String, _ args: [String]) async throws -> Data {
     let output = try await runner.run(
       "swift", ["package", "--package-path", packagePath, subcommand, "--disable-automatic-resolution"] + args,
       cwd: root)
     guard output.status == 0 else {
-      let tail = String(decoding: output.stderr, as: UTF8.self).trimmingCharacters(in: .newlines)
+      let stderr = removingURLUserinfo(in: String(decoding: output.stderr, as: UTF8.self))
+      let tail = stderr.trimmingCharacters(in: .newlines)
         .split(separator: "\n", omittingEmptySubsequences: false).suffix(20).joined(separator: "\n")
       throw Failure(message: "swift package \(subcommand) exited with status \(output.status):\n\(tail)")
     }
