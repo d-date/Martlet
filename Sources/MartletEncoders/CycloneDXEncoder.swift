@@ -61,7 +61,7 @@ public struct CycloneDXEncoder: Sendable {
       schema: "http://cyclonedx.org/schema/bom-\(version.rawValue).schema.json",
       specVersion: version.rawValue,
       serialNumber: urnUUID(
-        uuidV5(namespace: .martlet, name: contentDigest(doc, format: "cyclonedx-\(version.rawValue)"))),
+        uuidV5(namespace: .martlet, name: contentDigest(doc, format: "cyclonedx-\(version.rawValue)", meta: meta))),
       metadata: CDXMetadata(
         timestamp: meta.timestamp,
         tools: CDXTools(components: [CDXTool(version: meta.toolVersion)]),

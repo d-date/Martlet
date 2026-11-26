@@ -17,6 +17,8 @@ private func document(order: [String], edgeOrder: [(String, String)]) -> SBOMDoc
   return SBOMDocument(root: component("root"), inventory: inventory, diagnostics: [])
 }
 
+private let epoch = DocumentMetadata(timestamp: Date(timeIntervalSince1970: 0), toolVersion: "0.1.0")
+
 @Suite struct DeterminismTests {
   @Test func sourceDateEpochWins() async {
     let date = await resolveTimestamp(
@@ -59,14 +61,14 @@ private func document(order: [String], edgeOrder: [(String, String)]) -> SBOMDoc
   @Test func digestIgnoresInputOrder() {
     let a = document(order: ["a", "b", "c"], edgeOrder: [("a", "b"), ("a", "c")])
     let b = document(order: ["c", "a", "b"], edgeOrder: [("a", "c"), ("a", "b")])
-    #expect(contentDigest(a, format: "cyclonedx@1.6") == contentDigest(b, format: "cyclonedx@1.6"))
+    #expect(contentDigest(a, format: "cyclonedx@1.6", meta: epoch) == contentDigest(b, format: "cyclonedx@1.6", meta: epoch))
   }
 
   @Test func digestChangesWithFormatAndContent() {
     let a = document(order: ["a", "b"], edgeOrder: [("a", "b")])
     let b = document(order: ["a", "b"], edgeOrder: [])
-    #expect(contentDigest(a, format: "cyclonedx@1.6") != contentDigest(a, format: "spdx@2.3"))
-    #expect(contentDigest(a, format: "spdx@2.3") != contentDigest(b, format: "spdx@2.3"))
+    #expect(contentDigest(a, format: "cyclonedx@1.6", meta: epoch) != contentDigest(a, format: "spdx@2.3", meta: epoch))
+    #expect(contentDigest(a, format: "spdx@2.3", meta: epoch) != contentDigest(b, format: "spdx@2.3", meta: epoch))
   }
 
   @Test func encodeJSONIsSortedPrettyAndTerminated() throws {
@@ -83,7 +85,7 @@ private func document(order: [String], edgeOrder: [(String, String)]) -> SBOMDoc
       var inv = Inventory()
       inv.insert(c)
       return contentDigest(
-        SBOMDocument(root: component("root"), inventory: inv, diagnostics: []), format: "f")
+        SBOMDocument(root: component("root"), inventory: inv, diagnostics: []), format: "f", meta: epoch)
     }
     let base = digest { _ in }
     #expect(digest { $0.scope = .optional } != base)
@@ -108,11 +110,22 @@ private func document(order: [String], edgeOrder: [(String, String)]) -> SBOMDoc
             components: [], edges: [:], completeness: completeness))
       }
       return contentDigest(
-        SBOMDocument(root: component("root"), inventory: inv, diagnostics: []), format: "f")
+        SBOMDocument(root: component("root"), inventory: inv, diagnostics: []), format: "f", meta: epoch)
     }
     #expect(digest(nil) != digest(.complete))
     #expect(digest(.incomplete(reason: "a")) != digest(.incomplete(reason: "b")))
     #expect(digest(.complete) != digest(.unknown))
+  }
+
+  @Test func digestCoversEncodedMetadata() {
+    let doc = document(order: ["a"], edgeOrder: [])
+    func digest(_ seconds: TimeInterval, _ version: String = "0.1.0") -> String {
+      contentDigest(doc, format: "f", meta: DocumentMetadata(timestamp: Date(timeIntervalSince1970: seconds), toolVersion: version))
+    }
+    #expect(digest(0) != digest(1))
+    #expect(digest(0) != digest(0, "0.2.0"))
+    // Timestamps are encoded to the second, so documents that encode the same share an identity.
+    #expect(digest(1.2) == digest(1.7))
   }
 
   @Test func digestSeparatorsCannotCollide() {
@@ -120,7 +133,7 @@ private func document(order: [String], edgeOrder: [(String, String)]) -> SBOMDoc
       var inv = Inventory()
       for (id, v) in ids { inv.insert(component(id, version: v)) }
       return contentDigest(
-        SBOMDocument(root: component("root"), inventory: inv, diagnostics: []), format: "f")
+        SBOMDocument(root: component("root"), inventory: inv, diagnostics: []), format: "f", meta: epoch)
     }
     #expect(digest([("a|1", "2")]) != digest([("a", "1|2")]))
     #expect(digest([("a", "1\ncomponent:b")]) != digest([("a", "1"), ("b", nil)]))
@@ -130,7 +143,7 @@ private func document(order: [String], edgeOrder: [(String, String)]) -> SBOMDoc
     inv2.addEdge(from: ComponentID(rawValue: "a"), to: ComponentID(rawValue: "b->c"))
     let d1 = SBOMDocument(root: component("r"), inventory: inv1, diagnostics: [])
     let d2 = SBOMDocument(root: component("r"), inventory: inv2, diagnostics: [])
-    #expect(contentDigest(d1, format: "f") != contentDigest(d2, format: "f"))
+    #expect(contentDigest(d1, format: "f", meta: epoch) != contentDigest(d2, format: "f", meta: epoch))
   }
 
   @Test(arguments: ["inf", "1e3", "1.5", "-1", "0x10", " 1", "1 ", "", "99999999999999999999", "+5"])

@@ -66,7 +66,7 @@ private func relationships(_ json: [String: Any]) -> [[String]] {
     #expect(json["dataLicense"] as? String == "CC0-1.0")
     #expect(json["SPDXID"] as? String == "SPDXRef-DOCUMENT")
     #expect(json["name"] as? String == "my repo")
-    let uuid = uuidV5(namespace: .martlet, name: contentDigest(doc, format: "spdx-2.3")).uuidString.lowercased()
+    let uuid = uuidV5(namespace: .martlet, name: contentDigest(doc, format: "spdx-2.3", meta: meta)).uuidString.lowercased()
     #expect(json["documentNamespace"] as? String == "https://github.com/d-date/swift-sbom/spdxdocs/my-repo-\(uuid)")
     let info = try #require(json["creationInfo"] as? [String: Any])
     #expect(info["created"] as? String == "1970-01-01T00:00:00Z")

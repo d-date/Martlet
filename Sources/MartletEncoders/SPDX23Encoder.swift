@@ -49,7 +49,7 @@ public struct SPDX23Encoder: Sendable {
           element: ref(project), type: "DEPENDS_ON", related: "NOASSERTION", comment: gaps.joined(separator: "; ")))
     }
 
-    let uuid = uuidV5(namespace: .martlet, name: contentDigest(doc, format: "spdx-2.3")).uuidString.lowercased()
+    let uuid = uuidV5(namespace: .martlet, name: contentDigest(doc, format: "spdx-2.3", meta: meta)).uuidString.lowercased()
     let spdx = SPDXDocument(
       name: doc.root.name,
       documentNamespace: "https://github.com/d-date/swift-sbom/spdxdocs/\(urlSafe(doc.root.name))-\(uuid)",
