@@ -106,6 +106,8 @@ List the supported inputs with `martlet ecosystems`.
 
 A lockfile that is malformed, unreadable, or in an unsupported version does not stop the scan. Martlet prints an `error:` line for it, keeps its project in the SBOM with completeness `unknown`, and exits 0. Use `--fail-on incomplete` to make that fail the run.
 
+Martlet writes paths with `/` and NFC-normalized names. When two entries would get the same path, such as `web\package-lock.json` beside `web/package-lock.json`, it reads neither, nor anything inside one. It warns, and treats the path as one that cannot be read.
+
 ### Reproducible output
 
 Martlet sorts keys and arrays, and derives the CycloneDX serial number and SPDX identifiers from the content. Set `SOURCE_DATE_EPOCH` to pin the timestamp:

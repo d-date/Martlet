@@ -102,7 +102,7 @@ public struct Scanner {
       results: results, rootName: options.rootName,
       includeDev: options.includeDev)
     return SBOMDocument(
-      root: assembled.root, inventory: assembled.inventory, diagnostics: unreadable.diagnostics + notes + assembled.diagnostics)
+      root: assembled.root, inventory: assembled.inventory, diagnostics: Self.collisionWarnings(walk) + unreadable.diagnostics + notes + assembled.diagnostics)
   }
 
   /// Ecosystems whose catalogers run; see the file loop in `scan`.
@@ -150,6 +150,16 @@ public struct Scanner {
       results += unknown
     }
     return (results, diagnostics)
+  }
+
+  /// Why each colliding path is also reported as one that cannot be read.
+  static func collisionWarnings(_ walk: WalkResult) -> [Diagnostic] {
+    walk.collisions.keys.sorted().map { path in
+      let names = walk.collisions[path]!.map { "'\($0)'" }.joined(separator: " and ")
+      return Diagnostic(
+        severity: .warning, source: path,
+        message: "Skipped: \(names) have the same path once `\\` is read as `/` and names are NFC-normalized")
+    }
   }
 
   /// Directories of the walk's Package.swift files that have no Package.resolved beside them. One the walk
