@@ -141,9 +141,12 @@ public struct SwiftPMIntegration {
         ecosystem: r.ecosystem, source: r.source, roots: r.roots, components: r.components, edges: r.edges,
         completeness: r.completeness, diagnostics: [warning] + r.diagnostics, project: r.project)
     } catch {
-      let unreadable = Diagnostic(severity: .warning, source: path, message: "Cannot read Package.resolved: \(plainDescription(error))")
-      return rootOnly(
-        packageDirectory, completeness: .incomplete(reason: reason), diagnostics: [warning, unreadable])
+      // Reported like the file loop reports a lockfile it cannot parse, as with `--no-swift`.
+      let error = Diagnostic(severity: .error, source: path, message: "Skipped: \(plainDescription(error))")
+      let r = SwiftPMResolvedCataloger().unknownResult(for: path, diagnostic: error)
+      return CatalogResult(
+        ecosystem: r.ecosystem, source: r.source, roots: r.roots, components: r.components, edges: r.edges,
+        completeness: r.completeness, diagnostics: [warning] + r.diagnostics, project: r.project)
     }
   }
 
