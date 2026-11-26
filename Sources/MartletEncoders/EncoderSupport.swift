@@ -17,10 +17,11 @@ func describe(_ completeness: Completeness) -> String {
   }
 }
 
-/// A VCS remote as it may be published. scp-style `[user@]host:path` becomes `ssh://[user@]host/path`
-/// (the same remote, as a URL), and userinfo is dropped as `removingUserinfo` drops it.
+/// A VCS remote as it may be published. Userinfo is dropped as `removingUserinfo` drops it, and then
+/// scp-style `[git@]host:path` becomes `ssh://[git@]host/path` (the same remote, as a URL). Dropping it
+/// first keeps a `user:password@` prefix from being read as the host `user`.
 func publishableVCSURL(_ url: String) -> String {
-  var url = url
+  var url = removingUserinfo(url)
   if !url.contains("://"), let colon = url.firstIndex(of: ":"), !url[..<colon].contains("/"), !url[..<colon].isEmpty {
     let path = url[url.index(after: colon)...].drop { $0 == "/" }
     url = "ssh://\(url[..<colon])/\(path)"

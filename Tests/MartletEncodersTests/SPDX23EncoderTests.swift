@@ -209,6 +209,7 @@ private func relationships(_ json: [String: Any]) -> [[String]] {
     let token = ComponentID(rawValue: "pkg:swift/github.com/o/r@1.0.0")
     let deploy = ComponentID(rawValue: "pkg:swift/github.com/o/s@1.0.0")
     let dotless = ComponentID(rawValue: "pkg:swift/gitserver/repo@1.0.0")
+    let scpSecret = ComponentID(rawValue: "pkg:swift/github.com/o/t@1.0.0")
     let json = try encode(
       document(components: [
         Component(id: https, name: "b", vcs: VCSReference(url: "https://github.com/a/b.git", revision: "abc123")),
@@ -217,6 +218,7 @@ private func relationships(_ json: [String: Any]) -> [[String]] {
         Component(id: token, name: "r", vcs: VCSReference(url: "https://user:token@github.com/o/r.git", revision: "abc")),
         Component(id: deploy, name: "s", vcs: VCSReference(url: "ssh://deploy@github.com/o/s")),
         Component(id: dotless, name: "repo", vcs: VCSReference(url: "ssh://git@gitserver/repo")),
+        Component(id: scpSecret, name: "t", vcs: VCSReference(url: "deploy:secret@github.com:o/t.git")),
       ]))
     #expect(package(named: "b", in: json)?["downloadLocation"] as? String == "git+https://github.com/a/b.git@abc123")
     #expect(package(named: "d", in: json)?["downloadLocation"] as? String == "git+ssh://git@github.com/c/d.git")
@@ -224,6 +226,7 @@ private func relationships(_ json: [String: Any]) -> [[String]] {
     // Credentials never reach the output; only `git@` survives, and only on ssh remotes.
     #expect(package(named: "r", in: json)?["downloadLocation"] as? String == "git+https://github.com/o/r.git@abc")
     #expect(package(named: "s", in: json)?["downloadLocation"] as? String == "git+ssh://github.com/o/s")
+    #expect(package(named: "t", in: json)?["downloadLocation"] as? String == "git+ssh://github.com/o/t.git")
     // spdx-tools only accepts hosts with a dotted TLD.
     #expect(package(named: "repo", in: json)?["downloadLocation"] as? String == "NOASSERTION")
   }

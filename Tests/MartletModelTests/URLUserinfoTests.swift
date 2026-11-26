@@ -9,6 +9,11 @@ import Testing
   ("ssh://git@github.com/o/r.git", "ssh://git@github.com/o/r.git"),
   ("ssh://deploy@github.com/o/r.git", "ssh://github.com/o/r.git"),
   ("git@github.com:o/r.git", "git@github.com:o/r.git"),
+  // scp-style userinfo goes too, apart from `git@`.
+  ("deploy:secret@github.com:o/r.git", "github.com:o/r.git"),
+  ("deploy@github.com:o/r.git", "github.com:o/r.git"),
+  ("dir@x/y:z", "dir@x/y:z"),
+  ("C:/a@b", "C:/a@b"),
   ("https://github.com/o/r", "https://github.com/o/r"),
   ("/abs/path", "/abs/path"),
   ("", ""),
@@ -24,7 +29,9 @@ func removingUserinfoDropsCredentials(url: String, expected: String) {
   ),
   ("fetching ssh://deploy:secret@host/r and git+ssh://git@host/r", "fetching ssh://host/r and git+ssh://host/r"),
   ("ssh://git@github.com/o/r.git stays", "ssh://git@github.com/o/r.git stays"),
-  ("no URL here; user@host:path is not one", "no URL here; user@host:path is not one"),
+  ("fatal: deploy:secret@host:o/r.git not found", "fatal: host:o/r.git not found"),
+  ("'user@host:path' and git@github.com:o/r.git", "'host:path' and git@github.com:o/r.git"),
+  ("mail me@example.com about it", "mail me@example.com about it"),
   ("(https://a:b@x)", "(https://x)"),
 ])
 func removingURLUserinfoScrubsEveryURLInText(text: String, expected: String) {
