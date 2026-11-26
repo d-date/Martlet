@@ -157,6 +157,11 @@ public struct ProcessToolRunner: ToolRunner {
       let timeout = Self.seconds(self.timeout)
       return try await outcome.wait {
         Thread.detachNewThread {
+          // Notice the exit without reaping: until `markLeaderExited` runs, the pid (and so the
+          // process group id) cannot be reused, which keeps the kills below on the right group.
+          var info = siginfo_t()
+          while waitid(P_PID, id_t(pid), &info, WEXITED | WNOWAIT) == -1 && errno == EINTR {}
+          outcome.markLeaderExited()
           var status: Int32 = 0
           while waitpid(pid, &status, 0) == -1 && errno == EINTR {}
           // Decoded by hand: the W* macros are not imported into Swift.
@@ -164,11 +169,12 @@ public struct ProcessToolRunner: ToolRunner {
           outcome.finish(signal == 0 ? .exited((status >> 8) & 0xff) : .signaled(signal))
         }
         DispatchQueue.global().asyncAfter(deadline: .now() + timeout) {
-          guard outcome.markTimedOut() else { return }
           // The whole group, so processes the tool started do not outlive the scan.
-          kill(-pid, SIGTERM)
-          // A group that ignores SIGTERM is killed after a grace period.
-          DispatchQueue.global().asyncAfter(deadline: .now() + 5) { _ = kill(-pid, SIGKILL) }
+          guard outcome.timeOutIfRunning({ _ = kill(-pid, SIGTERM) }) else { return }
+          // A tool that ignores SIGTERM is killed, with its group, after a grace period.
+          DispatchQueue.global().asyncAfter(deadline: .now() + 5) {
+            outcome.ifLeaderRunning { _ = kill(-pid, SIGKILL) }
+          }
         }
       }
     }
@@ -216,6 +222,7 @@ private final class Outcome: @unchecked Sendable {
   private var continuation: CheckedContinuation<Termination, Never>?
   private var exited: Termination?
   private var didTimeOut = false
+  private var leaderExited = false
 
   /// Runs `start` and waits for `finish`. A throwing `start` means the tool never ran.
   func wait(_ start: () throws -> Void) async throws -> Termination {
@@ -233,10 +240,27 @@ private final class Outcome: @unchecked Sendable {
   /// Records the timeout unless the tool already exited; returns whether it did.
   func markTimedOut() -> Bool {
     lock.withLock {
-      if exited != nil { return false }
+      if exited != nil || leaderExited { return false }
       didTimeOut = true
       return true
     }
+  }
+
+  /// The tool has exited but is not reaped yet; signals sent from here on would be too late.
+  func markLeaderExited() { lock.withLock { leaderExited = true } }
+
+  /// Records the timeout and runs `kill` while the tool is known not to have exited.
+  func timeOutIfRunning(_ kill: () -> Void) -> Bool {
+    lock.withLock {
+      if exited != nil || leaderExited { return false }
+      didTimeOut = true
+      kill()
+      return true
+    }
+  }
+
+  func ifLeaderRunning(_ body: () -> Void) {
+    lock.withLock { if !leaderExited { body() } }
   }
 
   func finish(_ termination: Termination) {
