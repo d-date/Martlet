@@ -50,6 +50,16 @@ private let defaultFixture: [String: String] = [
   #expect(try walked("web/*.lock") == ["examples/a.json", "keep.json", "web/examples/b.json", "x.lock"])
 }
 
+@Test func leadingSlashAnchorsGlobAtRoot() throws {
+  // Like .gitignore: a leading `/` anchors the pattern at the root, so nested matches are kept.
+  let fs = InMemoryFileSystem(["vendor/a.json": "", "web/vendor/b.json": "", "keep.json": ""])
+  func walked(_ g: String) throws -> [String] {
+    try fs.walk(excluding: ExcludeRules(directoryNames: [], globs: [g])).files.map(\.string)
+  }
+  #expect(try walked("/vendor") == ["keep.json", "web/vendor/b.json"])
+  #expect(try walked("\\vendor") == ["keep.json", "web/vendor/b.json"])
+}
+
 @Test func twoSegmentNameMatchesBySuffixOnly() throws {
   let fs = InMemoryFileSystem(["Checkouts/a": "", "Carthage/Other/b": "", "x/Carthage/Build/c": ""])
   #expect(try fs.walk(excluding: .defaults).files.map(\.string) == ["Carthage/Other/b", "Checkouts/a"])

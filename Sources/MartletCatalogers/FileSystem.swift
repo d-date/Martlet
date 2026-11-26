@@ -66,11 +66,13 @@ public struct ExcludeRules: Sendable {
     return excludesFile(path)
   }
 
-  /// Like .gitignore, a glob without `/` matches at any depth; one with `/` is anchored at the root.
+  /// Like .gitignore, a glob without `/` matches at any depth; one with `/` (leading or inner) is anchored at the root.
   private func matchesGlob(_ segments: [String]) -> Bool {
     globs.contains { glob in
+      // Checked before normalization, which drops the leading separator.
+      let anchored = glob.hasPrefix("/") || glob.hasPrefix("\\")
       var pattern = RelativePath(glob).string.split(separator: "/").map(String.init)
-      if pattern.count == 1 { pattern.insert("**", at: 0) }
+      if pattern.count == 1, !anchored { pattern.insert("**", at: 0) }
       return Glob.matches(pattern: pattern, segments: segments)
     }
   }
