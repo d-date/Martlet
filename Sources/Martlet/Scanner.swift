@@ -71,13 +71,8 @@ public struct Scanner {
     let walked = WalkedFileSystem(base: fs, walk: walk)
     var notes: [Diagnostic] = []
     for path in walk.files where !handled.contains(path) {
-      // npm installs from npm-shrinkwrap.json and ignores a package-lock.json beside it. A shrinkwrap the
-      // walk could not read still wins; its unknown section comes from `unreadableResults`.
-      if path.string.split(separator: "/").last == "package-lock.json", options.ecosystems.contains(.npm),
-        walked.exists(path.directory.appending(RelativePath("npm-shrinkwrap.json")))
-      {
-        notes.append(
-          Diagnostic(severity: .note, source: path, message: "Ignored: npm-shrinkwrap.json takes precedence"))
+      if let note = Self.shrinkwrapPrecedenceNote(path, ecosystems: options.ecosystems, walked: walked.exists) {
+        notes.append(note)
         continue
       }
       // The resolved cataloger is registered as .swiftpm but reports Xcode projects as .xcode, so it runs
@@ -110,6 +105,18 @@ public struct Scanner {
     ecosystems.union(ecosystems.contains(.xcode) ? [.swiftpm] : [])
   }
 
+  /// npm installs from npm-shrinkwrap.json and ignores a package-lock.json beside it, so the note for a
+  /// package-lock.json with a shrinkwrap the walk found, readable or not; nil for any other path. A
+  /// shrinkwrap the walk could not read still wins; its unknown section comes from `unreadableResults`.
+  static func shrinkwrapPrecedenceNote(
+    _ path: RelativePath, ecosystems: Set<Ecosystem>, walked: (RelativePath) -> Bool
+  ) -> Diagnostic? {
+    guard path.string.split(separator: "/").last == "package-lock.json", ecosystems.contains(.npm),
+      walked(path.directory.appending(RelativePath("npm-shrinkwrap.json")))
+    else { return nil }
+    return Diagnostic(severity: .note, source: path, message: "Ignored: npm-shrinkwrap.json takes precedence")
+  }
+
   /// Sections for entries the walk could not read. What an unreadable directory holds is unknown for
   /// every ecosystem scanned; an unreadable entry named like an input file, or a Package.swift without a
   /// Package.resolved in `files` or `unreadable`, is that file's unknown section and carries an error.
@@ -129,6 +136,12 @@ public struct Scanner {
             ecosystem: $0, source: path, roots: [], components: [], edges: [:], completeness: .unknown,
             project: path)
         }
+        continue
+      }
+      if let note = shrinkwrapPrecedenceNote(
+        path, ecosystems: ecosystems, walked: { files.contains($0) || unreadable.contains($0) })
+      {
+        diagnostics.append(note)
         continue
       }
       // Reported like a lockfile that cannot be read (README "Exit codes").
