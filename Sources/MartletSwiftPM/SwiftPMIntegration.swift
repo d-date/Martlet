@@ -129,25 +129,21 @@ public struct SwiftPMIntegration {
   ) -> CatalogResult {
     let path = packageDirectory.appending(RelativePath("Package.resolved"))
     var warning = Diagnostic(severity: .warning, source: path, message: message ?? reason)
-    let file: InputFile
-    do {
-      file = InputFile(path: path, data: try Data(contentsOf: url(path)))
-    } catch {
-      // Without Package.resolved the warning belongs to the manifest, the only file that exists.
-      if !FileManager.default.fileExists(atPath: url(path).path) {
-        warning = Diagnostic(
-          severity: .warning, source: packageDirectory.appending(RelativePath("Package.swift")),
-          message: warning.message)
-      }
+    // Without Package.resolved the warning belongs to the manifest, the only file that exists.
+    guard FileManager.default.fileExists(atPath: url(path).path) else {
+      warning = Diagnostic(
+        severity: .warning, source: packageDirectory.appending(RelativePath("Package.swift")),
+        message: warning.message)
       return rootOnly(packageDirectory, completeness: .incomplete(reason: reason), diagnostics: [warning])
     }
     do {
+      let file = InputFile(path: path, data: try Data(contentsOf: url(path)))
       let r = try SwiftPMResolvedCataloger().catalog(file, in: fs)
       return CatalogResult(
         ecosystem: r.ecosystem, source: r.source, roots: r.roots, components: r.components, edges: r.edges,
         completeness: r.completeness, diagnostics: [warning] + r.diagnostics, project: r.project)
     } catch {
-      // Reported like the file loop reports a lockfile it cannot parse, as with `--no-swift`.
+      // A file that cannot be read or parsed is reported like the file loop reports it, as with `--no-swift`.
       let error = Diagnostic(severity: .error, source: path, message: "Skipped: \(plainDescription(error))")
       let r = SwiftPMResolvedCataloger().unknownResult(for: path, diagnostic: error)
       return CatalogResult(
