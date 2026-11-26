@@ -133,6 +133,21 @@ private let mono = fixturesDirectory.appendingPathComponent("repos/mono").path
   #expect(!run.stderr.contains("Error Domain="), "\(run.stderr)")
 }
 
+@Test func writeFailureStillPrintsScanDiagnostics() throws {
+  let repo = try makeTemporaryDirectory()
+  defer { try? FileManager.default.removeItem(at: repo) }
+  try write(Data("// swift\n".utf8), to: "App/Package.swift", in: repo)
+  let file = repo.appendingPathComponent("not-a-directory")
+  try Data().write(to: file)
+  let run = try martlet(["scan", repo.path, "--no-swift", "-o", file.path, "--fail-on", "warning"])
+  // The write failure decides the exit code, as before; the diagnostics found by the scan are not lost.
+  #expect(run.status == 2)
+  let lines = run.stderr.split(whereSeparator: \.isNewline).map(String.init)
+  #expect(lines.count == 2, "\(run.stderr)")
+  #expect(lines.first?.hasPrefix("warning: App/Package.swift: ") == true)
+  #expect(lines.last?.hasPrefix("error: ") == true)
+}
+
 @Test func unsupportedLockfileFailsOnIncompleteOnly() throws {
   let repo = try makeTemporaryDirectory()
   defer { try? FileManager.default.removeItem(at: repo) }
