@@ -43,7 +43,7 @@ public struct Scanner {
       Diagnostic(severity: .warning, source: $0, message: "Skipped: cannot be read")
     }
     // What an unreadable directory holds is unknown for every ecosystem scanned.
-    var results: [CatalogResult] = walk.unreadable.filter(isDirectory).flatMap { directory in
+    var results: [CatalogResult] = walk.unreadable.filter { isDirectory($0, in: fs) }.flatMap { directory in
       options.ecosystems.sorted().map {
         CatalogResult(
           ecosystem: $0, source: directory, roots: [], components: [], edges: [:], completeness: .unknown,
@@ -55,7 +55,7 @@ public struct Scanner {
     let packages =
       options.useSwift && options.ecosystems.contains(.swiftpm)
       ? walk.files.filter { $0.string.split(separator: "/").last == "Package.swift" }.map(\.directory) : []
-    let integration = SwiftPMIntegration(runner: runner, root: options.root)
+    let integration = SwiftPMIntegration(runner: runner, root: options.root, fileSystem: fs)
     for package in packages {
       results.append(await integration.catalog(packageDirectory: package))
     }
@@ -101,11 +101,10 @@ public struct Scanner {
   }
 
   /// Root is excluded: an unreadable root fails the walk instead.
-  private func isDirectory(_ path: RelativePath) -> Bool {
+  private func isDirectory(_ path: RelativePath, in fs: LocalFileSystem) -> Bool {
     var isDirectory: ObjCBool = false
-    let url = options.root.appendingPathComponent(path.string)
-    return path.string != "." && FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory)
-      && isDirectory.boolValue
+    guard path.string != ".", let url = try? fs.url(path) else { return false }
+    return FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) && isDirectory.boolValue
   }
 
   static let unresolvedReason =

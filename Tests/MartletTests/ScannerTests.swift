@@ -2,6 +2,7 @@ import Foundation
 import Martlet
 import MartletCatalogers
 import MartletModel
+import MartletSwiftPM
 import Testing
 
 private let mono = fixturesDirectory.appendingPathComponent("repos/mono", isDirectory: true)
@@ -153,6 +154,55 @@ private func scan(_ options: ScanOptions) async throws -> SBOMDocument {
     #expect(doc.inventory.sections.map(\.completeness) == [.unknown])
     #expect(doc.diagnostics.map(\.severity) == [.warning])
     #expect(doc.diagnostics.first?.source == RelativePath("secret"))
+  }
+#endif
+
+#if !os(Windows)
+  /// Directory names that RelativePath rewrites: a backslash, and an NFD name (macOS-style dakuten),
+  /// which byte-exact filesystems such as ext4 do not match against its NFC form.
+  private let rawNames = ["we\\ird", "\u{30CF}\u{309A}ckage"]
+
+  @Test(arguments: rawNames)
+  func swiftPackageInARawNamedDirectoryIsRead(name: String) async throws {
+    let root = try makeTemporaryDirectory()
+    defer { try? FileManager.default.removeItem(at: root) }
+    let directory = root.appendingPathComponent(name, isDirectory: true)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    for file in ["Package.swift", "Package.resolved"] {
+      try Data(contentsOf: mono.appendingPathComponent("server/\(file)")).write(to: directory.appendingPathComponent(file))
+    }
+    let package = ComponentID.local(RelativePath(name))
+
+    // Without .build the integration reads Package.resolved itself.
+    let unresolved = try await scan(options(root, ecosystems: [.swiftpm], useSwift: true))
+    #expect(unresolved.inventory.edges[package] == [argumentParser, swiftLog])
+
+    // With .build it sees the workspace state and asks the toolchain.
+    try write(Data("{}".utf8), to: ".build/workspace-state.json", in: directory)
+    let resolved = try await Scanner(
+      options: options(root, ecosystems: [.swiftpm], useSwift: true),
+      runner: FakeRunner { _, _ in ToolOutput(status: 0, stdout: Data("hello".utf8), stderr: Data()) }
+    ).scan()
+    #expect(resolved.inventory.edges[package] == [argumentParser, swiftLog])
+    #expect(resolved.diagnostics.contains { $0.message.contains("Swift 6.4+ not found") })
+  }
+
+  @Test(arguments: rawNames)
+  func unreadableRawNamedDirectoryIsAnUnknownProject(name: String) async throws {
+    let root = try makeTemporaryDirectory()
+    let directory = root.appendingPathComponent(name, isDirectory: true)
+    defer {
+      try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: directory.path)
+      try? FileManager.default.removeItem(at: root)
+    }
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: directory.path)
+    // Running as root ignores permissions; there is nothing to test then.
+    guard (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) == nil else { return }
+
+    let doc = try await scan(options(root, ecosystems: [.npm]))
+    #expect(doc.inventory.sections.map(\.project) == [RelativePath(name)])
+    #expect(doc.inventory.sections.map(\.completeness) == [.unknown])
   }
 #endif
 
