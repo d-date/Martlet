@@ -128,11 +128,17 @@ public struct SwiftPMIntegration {
     _ packageDirectory: RelativePath, reason: String, warning message: String? = nil
   ) -> CatalogResult {
     let path = packageDirectory.appending(RelativePath("Package.resolved"))
-    let warning = Diagnostic(severity: .warning, source: path, message: message ?? reason)
+    var warning = Diagnostic(severity: .warning, source: path, message: message ?? reason)
     let file: InputFile
     do {
       file = InputFile(path: path, data: try Data(contentsOf: url(path)))
     } catch {
+      // Without Package.resolved the warning belongs to the manifest, the only file that exists.
+      if !FileManager.default.fileExists(atPath: url(path).path) {
+        warning = Diagnostic(
+          severity: .warning, source: packageDirectory.appending(RelativePath("Package.swift")),
+          message: warning.message)
+      }
       return rootOnly(packageDirectory, completeness: .incomplete(reason: reason), diagnostics: [warning])
     }
     do {

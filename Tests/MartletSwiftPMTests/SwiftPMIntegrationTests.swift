@@ -123,6 +123,14 @@ func fallsBackWhenSwiftMissing(version: String) async throws {
   #expect(r.diagnostics.contains { $0.severity == .error && $0.source == RelativePath("App/Package.resolved") })
 }
 
+@Test func missingResolvedFileWarnsOnTheManifest() async throws {
+  let root = try makeTemporaryDirectory()
+  defer { try? FileManager.default.removeItem(at: root) }
+  let r = await SwiftPMIntegration(runner: FakeRunner { _, _ in throw ToolMissing() }, root: root)
+    .catalog(packageDirectory: RelativePath("App"))
+  #expect(r.diagnostics.map(\.source) == [RelativePath("App/Package.swift")])
+}
+
 @Test func nativeFailureWithoutResolvedFileYieldsIncompleteRootOnly() async throws {
   let root = try makeTemporaryDirectory()
   defer { try? FileManager.default.removeItem(at: root) }
