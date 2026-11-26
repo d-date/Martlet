@@ -210,3 +210,61 @@ private let mono = fixturesDirectory.appendingPathComponent("repos/mono").path
   let metadata = try #require(json["metadata"] as? [String: Any])
   #expect(metadata["timestamp"] as? String == "1970-01-01T00:00:00Z")
 }
+
+#if !os(Windows)
+  /// Tools run in their own process group, so a terminal's Ctrl-C reaches only Martlet. Martlet stops
+  /// them itself, including what they started, and exits with 128 + the signal.
+  @Test(arguments: [SIGINT, SIGTERM])
+  func interruptStopsTheRunningTool(signal: Int32) async throws {
+    let repo = try makeTemporaryDirectory()
+    defer { try? FileManager.default.removeItem(at: repo) }
+    try write(Data("// swift-tools-version: 6.0\n".utf8), to: "App/Package.swift", in: repo)
+    try write(Data(#"{"pins": [], "version": 3}"#.utf8), to: "App/Package.resolved", in: repo)
+    try write(
+      Data(#"{"object": {"artifacts": [], "dependencies": [], "prebuilts": []}, "version": 7}"#.utf8),
+      to: "App/.build/workspace-state.json", in: repo)
+    // A `swift` that reports 6.4 and otherwise starts a long-running grandchild and waits for it.
+    let pidFile = repo.appendingPathComponent("grandchild.pid")
+    let tools = repo.appendingPathComponent("tools", isDirectory: true)
+    try write(
+      Data("""
+        #!/bin/sh
+        if [ "$1" = "--version" ]; then echo "Swift version 6.4.2 (swift-6.4.2-RELEASE)"; exit 0; fi
+        sleep 60 & echo $! > '\(pidFile.path)'; wait
+        """.utf8), to: "tools/swift", in: repo)
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: tools.appendingPathComponent("swift").path)
+
+    let process = Process()
+    process.executableURL = try martletBinary()
+    process.arguments = ["scan", repo.path, "--stdout", "--exclude", "tools/**"]
+    var environment = ProcessInfo.processInfo.environment
+    environment["PATH"] = tools.path + ":" + (environment["PATH"] ?? "/usr/bin:/bin")
+    process.environment = environment
+    process.standardOutput = FileHandle.nullDevice
+    process.standardError = FileHandle.nullDevice
+    try process.run()
+    var grandchild: pid_t?
+    defer {
+      if process.isRunning { kill(process.processIdentifier, SIGKILL) }
+      if let grandchild { kill(grandchild, SIGKILL) }
+    }
+    for _ in 0..<100 where grandchild == nil {
+      grandchild = (try? String(contentsOf: pidFile, encoding: .utf8))
+        .flatMap { pid_t($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
+      if grandchild == nil { try await Task.sleep(for: .milliseconds(100)) }
+    }
+    let started = try #require(grandchild, "the fake swift never started")
+
+    kill(process.processIdentifier, signal)
+    for _ in 0..<100 where process.isRunning { try await Task.sleep(for: .milliseconds(100)) }
+    #expect(!process.isRunning)
+    #expect(process.terminationReason == .exit)
+    #expect(process.terminationStatus == 128 + signal)
+    var alive = true
+    for _ in 0..<30 where alive {
+      alive = kill(started, 0) == 0
+      if alive { try await Task.sleep(for: .milliseconds(100)) }
+    }
+    #expect(!alive, "the tool's grandchild outlived the interrupt")
+  }
+#endif

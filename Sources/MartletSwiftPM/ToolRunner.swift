@@ -152,6 +152,7 @@ public struct ProcessToolRunner: ToolRunner {
       let result = posix_spawn(&spawned, executableURL.path, &actions, &attributes, argv, environ)
       if result != 0 { throw NSError(domain: NSPOSIXErrorDomain, code: Int(result)) }
       let pid = spawned
+      RunningTools.shared.insert(pid)
 
       let outcome = Outcome()
       let timeout = Self.seconds(self.timeout)
@@ -169,11 +170,14 @@ public struct ProcessToolRunner: ToolRunner {
           // After a timeout, whatever the tool started is killed while the unreaped tool still
           // reserves the group id; a grandchild that ignored SIGTERM would otherwise survive.
           if outcome.markLeaderExited() { kill(-pid, SIGKILL) }
+          RunningTools.shared.remove(pid)
           var status: Int32 = 0
           guard Self.retryingEINTR({ waitpid(pid, &status, 0) }) else {
             outcome.finish(.waitFailed(errno))
             return
           }
+          // Martlet is exiting on a signal; the scan must not go on with the stopped tool's failure.
+          if RunningTools.shared.wasInterrupted { return }
           // Decoded by hand: the W* macros are not imported into Swift.
           let signal = status & 0x7f
           outcome.finish(signal == 0 ? .exited((status >> 8) & 0xff) : .signaled(signal))
@@ -202,6 +206,28 @@ public struct ProcessToolRunner: ToolRunner {
   #endif
 
   #if !os(Windows)
+    /// Makes SIGINT and SIGTERM stop the tools this process is running, then exit with 128 + the signal.
+    /// Each tool runs in its own process group, so a terminal's Ctrl-C does not reach it. Call once,
+    /// before running tools; later calls do nothing.
+    public static func forwardTerminationSignals() {
+      _ = signalSources
+    }
+
+    private static let signalSources: [any DispatchSourceSignal & Sendable] = [SIGINT, SIGTERM].map { sig in
+      // Ignored, so the signal reaches the source instead of ending the process at once.
+      signal(sig, SIG_IGN)
+      let source = DispatchSource.makeSignalSource(signal: sig, queue: .global())
+      source.setEventHandler {
+        RunningTools.shared.interrupt()
+        // Give the tools a moment to exit and be reaped, then kill whatever is left.
+        for _ in 0..<40 where !RunningTools.shared.isEmpty { usleep(50_000) }
+        RunningTools.shared.killAll()
+        exit(128 + sig)
+      }
+      source.resume()
+      return source
+    }
+
     /// Repeats a wait call interrupted by a signal; returns whether it finally succeeded.
     private static func retryingEINTR(_ call: () -> Int32) -> Bool {
       while true {
@@ -273,6 +299,46 @@ func createPrivateFile(at url: URL) throws -> FileHandle {
     return FileHandle(fileDescriptor: fd, closeOnDealloc: true)
   #endif
 }
+
+#if !os(Windows)
+  /// The process groups of the tools running now. A group is listed from spawn until its leader has
+  /// exited but before it is reaped, so its id cannot be reused while it is listed.
+  private final class RunningTools: @unchecked Sendable {
+    static let shared = RunningTools()
+    private let lock = NSLock()
+    private var groups: Set<pid_t> = []
+    private var interrupted = false
+
+    func insert(_ pid: pid_t) {
+      lock.withLock {
+        groups.insert(pid)
+        if interrupted { _ = kill(-pid, SIGTERM) }
+      }
+    }
+
+    /// After an interrupt, also kills what the tool left in its group (a grandchild that ignored SIGTERM).
+    func remove(_ pid: pid_t) {
+      lock.withLock {
+        groups.remove(pid)
+        if interrupted { _ = kill(-pid, SIGKILL) }
+      }
+    }
+
+    var isEmpty: Bool { lock.withLock { groups.isEmpty } }
+    var wasInterrupted: Bool { lock.withLock { interrupted } }
+
+    func interrupt() {
+      lock.withLock {
+        interrupted = true
+        for pid in groups { _ = kill(-pid, SIGTERM) }
+      }
+    }
+
+    func killAll() {
+      lock.withLock { for pid in groups { _ = kill(-pid, SIGKILL) } }
+    }
+  }
+#endif
 
 private enum Termination: Sendable {
   case exited(Int32)
