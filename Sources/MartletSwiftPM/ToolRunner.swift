@@ -213,7 +213,7 @@ public struct ProcessToolRunner: ToolRunner {
       _ = signalSources
     }
 
-    private static let signalSources: [any DispatchSourceSignal & Sendable] = [SIGINT, SIGTERM].map { sig in
+    private static let signalSources = SignalSources([SIGINT, SIGTERM].map { sig in
       // Ignored, so the signal reaches the source instead of ending the process at once.
       signal(sig, SIG_IGN)
       let source = DispatchSource.makeSignalSource(signal: sig, queue: .global())
@@ -226,7 +226,7 @@ public struct ProcessToolRunner: ToolRunner {
       }
       source.resume()
       return source
-    }
+    })
 
     /// Repeats a wait call interrupted by a signal; returns whether it finally succeeded.
     private static func retryingEINTR(_ call: () -> Int32) -> Bool {
@@ -339,6 +339,13 @@ func createPrivateFile(at url: URL) throws -> FileHandle {
     }
   }
 #endif
+
+/// Keeps the signal sources alive for the process lifetime; they are never mutated after creation,
+/// but DispatchSourceSignal is not Sendable on Linux.
+private final class SignalSources: @unchecked Sendable {
+  let sources: [any DispatchSourceSignal]
+  init(_ sources: [any DispatchSourceSignal]) { self.sources = sources }
+}
 
 private enum Termination: Sendable {
   case exited(Int32)
