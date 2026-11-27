@@ -224,6 +224,21 @@ func unreadableSubdirectoryIsListedNotFatal() throws {
     #expect(result.unreadable == [RelativePath("x/a"): .collision(["a", "x\\a"], hasDirectory: true)])
   }
 
+  /// Nor is a default exclusion noted below a colliding directory, and no raw name below it is kept for
+  /// reading, whichever directory is listed first.
+  @Test func directoryCollisionDropsDefaultExclusionNotesAndRawNamesBelowIt() throws {
+    let root = try makeTempTree(["x\\a/vendor/package-lock.json": "{}", "x/a/vendor/package-lock.json": "{}", "x/a/b.json": ""])
+    defer { try? FileManager.default.removeItem(at: root) }
+    let result = try LocalFileSystem(root: root).walk(excluding: .defaults)
+    #expect(result.ambiguousDefaultExclusions.isEmpty)
+    var state = LocalFileSystem.WalkState()
+    let entries = try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)
+    LocalFileSystem(root: root).walkEntries(entries, in: RelativePath("."), rules: .defaults, state: &state)
+    #expect(state.ambiguousDefaultExclusions.isEmpty)
+    #expect(!state.raw.keys.contains { $0.string.hasPrefix("x/a/") })
+    #expect(state.raw[RelativePath("x/a")] != nil)
+  }
+
   /// The file `web\app` and the directory `web/app` collide. The walk records that one of them is a
   /// directory whichever it lists first, since what that directory holds is then unknown.
   @Test(arguments: [false, true])

@@ -269,11 +269,14 @@ public struct LocalFileSystem: ReadOnlyFileSystem {
     var skipped: [RelativePath: WalkResult.SkipReason] = [:]
     var ambiguousDefaultExclusions: [RelativePath] = []
 
-    /// Forgets `path` as a file and everything recorded below it.
+    /// Forgets `path` as a file and everything recorded below it. `path` itself stays in `raw`, so a
+    /// third entry that reads as it is still a collision.
     mutating func prune(below path: RelativePath) {
       let below = path.string + "/"
       files = files.filter { $0.key != path && !$0.key.string.hasPrefix(below) }
+      raw = raw.filter { !$0.key.string.hasPrefix(below) }
       skipped = skipped.filter { !$0.key.string.hasPrefix(below) }
+      ambiguousDefaultExclusions.removeAll { $0.string.hasPrefix(below) }
     }
   }
 
