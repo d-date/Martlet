@@ -101,7 +101,9 @@ public struct Scanner {
   /// Sections for every input the walk listed or could not read; `handled` files are reported by the
   /// Swift path instead. A file that fails, or an unreadable entry named like an input file, is kept as an
   /// unknown section of its project with the error. What an unreadable directory holds is unknown for
-  /// every ecosystem scanned; any other unreadable entry only gets a warning.
+  /// every ecosystem scanned, and so is a collision where any colliding entry is a directory (the walk
+  /// records that, since `isDirectory` sees only one of them); any other unreadable entry only gets a
+  /// warning.
   static func catalogInputs(
     _ walked: WalkedFileSystem, ecosystems: Set<Ecosystem>, handled: Set<RelativePath>,
     isDirectory: (RelativePath) -> Bool
@@ -109,8 +111,9 @@ public struct Scanner {
     var results: [CatalogResult] = []
     var diagnostics: [Diagnostic] = []
     var inputs = walked.walk.files.filter { !handled.contains($0) }
-    for path in walked.walk.unreadable.keys.sorted() where !handled.contains(path) {
-      guard isDirectory(path) else {
+    for (path, reason) in walked.walk.unreadable.sorted(by: { $0.key < $1.key }) where !handled.contains(path) {
+      let directory = if case .collision(_, let hasDirectory) = reason { hasDirectory } else { isDirectory(path) }
+      guard directory else {
         inputs.append(path)
         continue
       }
@@ -173,7 +176,7 @@ public struct Scanner {
       let reason: String
       switch walk.unreadable[path]! {
       case .unreadable: return nil
-      case .collision(let names):
+      case .collision(let names, _):
         reason = names.map { "'\($0)'" }.joined(separator: " and ")
           + " have the same path once `\\` is read as `/` and names are NFC-normalized"
       case .rejectedName(let name):

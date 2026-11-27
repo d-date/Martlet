@@ -201,8 +201,8 @@ func unreadableSubdirectoryIsListedNotFatal() throws {
     #expect(result.files.map(\.string) == ["app/other.json", "web/package.json"])
     #expect(
       result.unreadable == [
-        RelativePath("app/ios"): .collision(["app\\ios", "ios"]),
-        RelativePath("web/package-lock.json"): .collision(["package-lock.json", "web\\package-lock.json"]),
+        RelativePath("app/ios"): .collision(["app\\ios", "ios"], hasDirectory: true),
+        RelativePath("web/package-lock.json"): .collision(["package-lock.json", "web\\package-lock.json"], hasDirectory: false),
       ])
   }
 
@@ -218,7 +218,25 @@ func unreadableSubdirectoryIsListedNotFatal() throws {
     defer { try? FileManager.default.removeItem(at: root) }
     let result = try LocalFileSystem(root: root).walk(excluding: .defaults)
     #expect(result.files.isEmpty)
-    #expect(result.unreadable == [RelativePath("x/a"): .collision(["a", "x\\a"])])
+    #expect(result.unreadable == [RelativePath("x/a"): .collision(["a", "x\\a"], hasDirectory: true)])
+  }
+
+  /// The file `web\app` and the directory `web/app` collide. The walk records that one of them is a
+  /// directory whichever it lists first, since what that directory holds is then unknown.
+  @Test(arguments: [false, true])
+  func collisionRecordsADirectoryInEitherOrder(fileFirst: Bool) throws {
+    let root = try makeTempTree(["web\\app": "", "web/app/package-lock.json": "{}"])
+    defer { try? FileManager.default.removeItem(at: root) }
+    let fs = LocalFileSystem(root: root)
+    let listed = try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)
+    let web = listed.filter { $0.lastPathComponent == "web" }
+    let others = listed.filter { $0.lastPathComponent != "web" }
+    let entries = fileFirst ? others + web : web + others
+    #expect(entries.first?.lastPathComponent == (fileFirst ? "web\\app" : "web"))
+    var state = LocalFileSystem.WalkState()
+    fs.walkEntries(entries, in: RelativePath("."), rules: .defaults, state: &state)
+    #expect(state.files.isEmpty)
+    #expect(state.skipped == [RelativePath("web/app"): .collision(["app", "web\\app"], hasDirectory: true)])
   }
 
   /// A name whose `\` would make it read as `..`, `.` or an empty segment would land outside its directory

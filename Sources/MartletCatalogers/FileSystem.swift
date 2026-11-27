@@ -13,9 +13,10 @@ public struct WalkResult: Sendable, Equatable {
   public enum SkipReason: Sendable, Equatable {
     /// It could not be read, or vanished during the walk.
     case unreadable
-    /// More than one entry reads as this path; their sorted raw names. Neither entry, nor anything below
-    /// one, is listed.
-    case collision([String])
+    /// More than one entry reads as this path; their sorted raw names, and whether any of them is a
+    /// directory (not a symlink to one), whatever order they were listed in. Neither entry, nor anything
+    /// below one, is listed.
+    case collision([String], hasDirectory: Bool)
     /// The raw name would not read as a path below its directory once `\` is read as `/` (`..\evil`,
     /// `\`, `.\x`). It is skipped under its name with `\` spelled `%5C`; nothing below it is listed.
     case rejectedName(String)
@@ -278,6 +279,13 @@ public struct LocalFileSystem: ReadOnlyFileSystem {
 
   private static let keys: [URLResourceKey] = [.isSymbolicLinkKey, .isDirectoryKey, .isRegularFileKey]
 
+  /// Whether `entry` itself is a directory; a symlink is not, as the walk does not follow it.
+  private static func isDirectory(_ entry: URL) -> Bool {
+    (try? entry.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])).map {
+      $0.isDirectory == true && $0.isSymbolicLink != true
+    } ?? false
+  }
+
   private func entries(of dir: URL) throws -> [URL] {
     try FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: Self.keys, options: [])
   }
@@ -294,12 +302,17 @@ public struct LocalFileSystem: ReadOnlyFileSystem {
       if let first = state.raw[path] {
         // Another entry already reads as `path` (`a\b` beside `a/b`, or NFD beside NFC on byte-exact file
         // systems). Which one a reader would get is arbitrary, so neither is listed, nor anything below one.
-        // Whether it is a file or a directory is unknown; either rule excluding it would have skipped it.
+        // Which one the path is skipped as is unknown; either rule excluding it would have skipped it.
         state.prune(below: path)
         if !rules.excludes(path) {
           var names = [first.lastPathComponent]
-          if case .collision(let seen) = state.skipped[path] { names = seen }
-          state.skipped[path] = .collision((names + [entry.lastPathComponent]).sorted())
+          var hasDirectory = Self.isDirectory(first)
+          if case .collision(let seen, let seenDirectory) = state.skipped[path] {
+            names = seen
+            hasDirectory = seenDirectory
+          }
+          state.skipped[path] = .collision(
+            (names + [entry.lastPathComponent]).sorted(), hasDirectory: hasDirectory || Self.isDirectory(entry))
         }
         continue
       }

@@ -181,6 +181,20 @@ private func scan(_ options: ScanOptions) async throws -> SBOMDocument {
   #expect(diagnostics.map(\.source) == [RelativePath("web/README.md")])
 }
 
+/// A colliding path where one entry is a directory hides that directory's projects, so it is unknown for
+/// every ecosystem even when the entry the file system resolves the path to is the file.
+@Test func collisionWithADirectoryIsAnUnknownProject() {
+  let path = RelativePath("web/app")
+  let walk = WalkedFileSystem(
+    base: LocalFileSystem(root: URL(fileURLWithPath: "/nonexistent", isDirectory: true)),
+    walk: WalkResult(files: [], unreadable: [path: .collision(["app", "web\\app"], hasDirectory: true)]))
+  let (results, diagnostics) = Scanner.catalogInputs(
+    walk, ecosystems: [.npm, .swiftpm], handled: [], isDirectory: { _ in false })
+  #expect(results.map(\.ecosystem) == [Ecosystem.swiftpm, .npm].sorted())
+  #expect(results.allSatisfy { $0.completeness == .unknown && $0.project == path })
+  #expect(diagnostics.map(\.severity) == [.warning])
+}
+
 @Test func unreadableResolvedFileOfASwiftPackageIsLeftToTheSwiftPath() {
   // Where a single entry's attributes cannot be read (for example a Windows ACL), Package.swift can be
   // walked while Package.resolved is not; SwiftPMIntegration already reports that file for the package.
