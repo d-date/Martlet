@@ -100,13 +100,11 @@ public struct ProcessToolRunner: ToolRunner {
       }
       defer { group.cancelAll() }
       if let finished = try await group.next()! { return finished }
-      // The deadline passed: cancelling the tool's task makes Subprocess stop it.
+      // The deadline passed first: cancelling the tool's task makes Subprocess stop it. Its exit status
+      // says nothing about the timeout (a shell whose foreground child is killed can still exit 0), so
+      // wait for the teardown and report the timeout.
       group.cancelAll()
-      #if !os(Windows)
-        // A tool that exited on its own just before the deadline reports its code; a killed one, the
-        // signal. On Windows a stopped tool exits with code 0, so the deadline alone decides.
-        if case .exited(let code)?? = try? await group.next() { return .exited(code) }
-      #endif
+      _ = try? await group.next()
       throw ToolRunnerError.timedOut(timeout)
     }
     switch status {
