@@ -3,7 +3,8 @@
 /// is kept: it is the conventional account name and no secret. Anything else is returned unchanged.
 public func removingUserinfo(_ url: String) -> String {
   guard let schemeEnd = url.range(of: "://") else { return removingSCPUserinfo(url) }
-  let authorityEnd = url[schemeEnd.upperBound...].firstIndex(of: "/") ?? url.endIndex
+  // The authority ends at the path, query or fragment, any of which may hold an `@`.
+  let authorityEnd = url[schemeEnd.upperBound...].firstIndex { "/?#".contains($0) } ?? url.endIndex
   guard let at = url[schemeEnd.upperBound..<authorityEnd].lastIndex(of: "@") else { return url }
   let scheme = url[..<schemeEnd.lowerBound].lowercased()
   if scheme == "ssh", url[schemeEnd.upperBound..<at] == "git" { return url }
@@ -28,7 +29,7 @@ private func removingSCPUserinfo(_ location: String) -> String {
 /// `text` with the userinfo of every `scheme://` URL and scp-style remote in it removed as
 /// `removingUserinfo` removes it, for free text such as a tool's error output.
 public func removingURLUserinfo(in text: String) -> String {
-  text.replacing(#/[A-Za-z][A-Za-z0-9+.\-]*:\/\/[^\s\/]*/#) { removingUserinfo(String($0.output)) }
+  text.replacing(#/[A-Za-z][A-Za-z0-9+.\-]*:\/\/[^\s\/?#]*/#) { removingUserinfo(String($0.output)) }
     .replacing(#/[^\s'"()<>\[\]]+@[^\s'"()<>\[\]]+/#) { match in
       let span = String(match.output)
       return span.contains("://") ? span : removingUserinfo(span)
