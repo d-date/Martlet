@@ -66,9 +66,13 @@ import Testing
     #expect(PackageURL.npm(name: "@babel/core", version: "7.24.0").description == "pkg:npm/%40babel/core@7.24.0")
   }
 
-  @Test func npmLowercasesNameAndScope() {
-    #expect(PackageURL.npm(name: "@Babel/Core", version: nil).description == "pkg:npm/%40babel/core")
-    #expect(PackageURL.npm(name: "JSONStream", version: "1.0.0").description == "pkg:npm/jsonstream@1.0.0")
+  // npm names and scopes are case-sensitive in purl-spec; legacy packages such as JSONStream keep uppercase.
+  @Test func npmKeepsCaseOfNameAndScope() throws {
+    #expect(PackageURL.npm(name: "@Babel/Core", version: nil).description == "pkg:npm/%40Babel/Core")
+    #expect(PackageURL.npm(name: "JSONStream", version: "1.0.0").description == "pkg:npm/JSONStream@1.0.0")
+    let parsed = try PackageURL(parsing: "pkg:npm/JSONStream@1.0.0")
+    #expect(parsed.name == "JSONStream")
+    #expect(parsed != PackageURL.npm(name: "jsonstream", version: "1.0.0"))
   }
 
   @Test func swiftKeepsCase() throws {
@@ -91,12 +95,12 @@ import Testing
   @Test func parseDecodesAndNormalizes() throws {
     let p = try PackageURL(parsing: "PKG:NPM/%40Babel/Core@1.0.0%2Bx?B=2&a=1&empty=#./a//b/..")
     #expect(p.type == .npm)
-    #expect(p.namespace == "@babel")
-    #expect(p.name == "core")
+    #expect(p.namespace == "@Babel")
+    #expect(p.name == "Core")
     #expect(p.version == "1.0.0+x")
     #expect(p.qualifiers == ["b": "2", "a": "1"] as [String: String])
     #expect(p.subpath == "a/b")
-    #expect(p.description == "pkg:npm/%40babel/core@1.0.0%2Bx?a=1&b=2#a/b")
+    #expect(p.description == "pkg:npm/%40Babel/Core@1.0.0%2Bx?a=1&b=2#a/b")
   }
 
   @Test func versionSplitsOnRightmostAt() throws {

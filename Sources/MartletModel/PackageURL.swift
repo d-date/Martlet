@@ -18,8 +18,9 @@ public enum PurlError: Error, Equatable, Sendable {
 /// A Package URL (https://github.com/package-url/purl-spec) in canonical form.
 ///
 /// Normalization happens in `init`, so equal packages compare equal:
-/// npm namespace/name are lowercased, qualifier keys are lowercased, empty qualifier values
-/// and empty/`.`/`..` subpath segments are dropped. Swift names are case-sensitive.
+/// qualifier keys are lowercased, empty qualifier values and empty/`.`/`..` subpath segments are
+/// dropped. Namespaces and names keep their case: purl-spec treats both npm and Swift names as
+/// case-sensitive, and legacy npm packages such as `JSONStream` have uppercase names.
 public struct PackageURL: Hashable, Comparable, Sendable, CustomStringConvertible {
   public let type: PurlType
   /// Slash-joined namespace segments, decoded. `nil` when absent.
@@ -34,10 +35,9 @@ public struct PackageURL: Hashable, Comparable, Sendable, CustomStringConvertibl
     qualifiers: [String: String] = [:], subpath: String? = nil
   ) {
     self.type = type
-    let fold: (String) -> String = { type == .npm ? $0.lowercased() : $0 }
-    let namespaceSegments = (namespace ?? "").split(separator: "/").map { fold(String($0)) }
+    let namespaceSegments = (namespace ?? "").split(separator: "/")
     self.namespace = namespaceSegments.isEmpty ? nil : namespaceSegments.joined(separator: "/")
-    self.name = fold(name)
+    self.name = name
     self.version = version.flatMap { $0.isEmpty ? nil : $0 }
     var normalized: [String: String] = [:]
     for (key, value) in qualifiers where !value.isEmpty {
@@ -192,7 +192,7 @@ public struct PackageURL: Hashable, Comparable, Sendable, CustomStringConvertibl
     PackageURL(type: .swift, namespace: scope, name: name, version: version)
   }
 
-  /// `@scope/name` becomes namespace `@scope`, name `name`. npm names are lowercase per spec.
+  /// `@scope/name` becomes namespace `@scope`, name `name`, both with their case kept.
   public static func npm(name: String, version: String?) -> PackageURL {
     if name.hasPrefix("@"), let slash = name.firstIndex(of: "/") {
       return PackageURL(
