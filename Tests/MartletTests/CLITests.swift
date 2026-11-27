@@ -241,7 +241,8 @@ private let mono = fixturesDirectory.appendingPathComponent("repos/mono").path
     environment["PATH"] = tools.path + ":" + (environment["PATH"] ?? "/usr/bin:/bin")
     process.environment = environment
     process.standardOutput = FileHandle.nullDevice
-    process.standardError = FileHandle.nullDevice
+    let errors = Pipe()
+    process.standardError = errors
     try process.run()
     var grandchild: pid_t?
     defer {
@@ -260,6 +261,9 @@ private let mono = fixturesDirectory.appendingPathComponent("repos/mono").path
     #expect(!process.isRunning)
     #expect(process.terminationReason == .exit)
     #expect(process.terminationStatus == 128 + signal)
+    // The fallback warnings would only be about the tools Martlet killed itself.
+    let stderr = String(decoding: errors.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+    #expect(stderr.isEmpty)
     var alive = true
     for _ in 0..<30 where alive {
       alive = kill(started, 0) == 0 && !isZombie(started)

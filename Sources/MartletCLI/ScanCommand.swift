@@ -121,6 +121,8 @@ public struct ScanCommand: AsyncParsableCommand, Sendable {
     let options = ScanOptions(
       root: root, excludes: rules, useSwift: !noSwift, includeDev: includeDev, name: name)
     let document = try await Scanner(options: options, runner: runner).scan()
+    // An interrupted scan's fallbacks are about the tools Martlet stopped itself, so they are not shown.
+    try Task.checkCancellation()
     // Printed before anything is written, so a write failure does not hide them.
     for line in Self.diagnosticLines(document.diagnostics) {
       FileHandle.standardError.write(Data((line + "\n").utf8))
@@ -137,6 +139,8 @@ public struct ScanCommand: AsyncParsableCommand, Sendable {
     let outputURL = URL(fileURLWithPath: outputDir, isDirectory: true)
     if !stdout { try FileManager.default.createDirectory(at: outputURL, withIntermediateDirectories: true) }
     for spec in formats {
+      // An interrupted scan writes nothing more.
+      try Task.checkCancellation()
       let data: Data
       switch spec {
       case .cyclonedx(let version): data = try CycloneDXEncoder(version: version).encode(document, meta)
