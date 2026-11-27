@@ -262,9 +262,22 @@ private let mono = fixturesDirectory.appendingPathComponent("repos/mono").path
     #expect(process.terminationStatus == 128 + signal)
     var alive = true
     for _ in 0..<30 where alive {
-      alive = kill(started, 0) == 0
+      alive = kill(started, 0) == 0 && !isZombie(started)
       if alive { try await Task.sleep(for: .milliseconds(100)) }
     }
     #expect(!alive, "the tool's grandchild outlived the interrupt")
+  }
+
+  /// A killed process whose parent is gone may linger as a zombie when the container's init does not
+  /// reap it; it still answers `kill(pid, 0)` but is no longer running.
+  private func isZombie(_ pid: pid_t) -> Bool {
+    #if os(Linux)
+      guard let stat = try? String(contentsOfFile: "/proc/\(pid)/stat", encoding: .utf8),
+        let close = stat.lastIndex(of: ")")
+      else { return false }
+      return stat[stat.index(after: close)...].trimmingCharacters(in: .whitespaces).hasPrefix("Z")
+    #else
+      return false
+    #endif
   }
 #endif
