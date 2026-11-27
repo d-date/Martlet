@@ -133,6 +133,31 @@ private let mono = fixturesDirectory.appendingPathComponent("repos/mono").path
   #expect(!run.stderr.contains("Error Domain="), "\(run.stderr)")
 }
 
+#if !os(Windows)
+  /// `martlet scan .` writes into the checkout, where a symlink may already sit at the output name. The
+  /// output replaces the link; it is not written through it to a file outside the checkout.
+  @Test func outputReplacesASymlinkInsteadOfFollowingIt() throws {
+    let dir = try makeTemporaryDirectory()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let repo = dir.appendingPathComponent("repo")
+    try write(Data("{}".utf8), to: "package-lock.json", in: repo)
+    let outside = dir.appendingPathComponent("outside")
+    try Data("keep".utf8).write(to: outside)
+    for suffix in ["cdx.json", "spdx.json"] {
+      try FileManager.default.createSymbolicLink(
+        at: repo.appendingPathComponent("repo.\(suffix)"), withDestinationURL: outside)
+    }
+    let run = try martlet(["scan", repo.path, "--no-swift", "-f", "cyclonedx", "-f", "spdx", "-o", repo.path])
+    #expect(run.status == 0, "\(run.stderr)")
+    #expect(try Data(contentsOf: outside) == Data("keep".utf8))
+    for suffix in ["cdx.json", "spdx.json"] {
+      let output = repo.appendingPathComponent("repo.\(suffix)").path
+      let type = try FileManager.default.attributesOfItem(atPath: output)[.type] as? FileAttributeType
+      #expect(type == .typeRegular)
+    }
+  }
+#endif
+
 @Test func writeFailureStillPrintsScanDiagnostics() throws {
   let repo = try makeTemporaryDirectory()
   defer { try? FileManager.default.removeItem(at: repo) }

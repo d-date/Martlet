@@ -150,7 +150,9 @@ public struct ScanCommand: AsyncParsableCommand, Sendable {
       if stdout {
         FileHandle.standardOutput.write(data)
       } else {
-        try data.write(to: outputURL.appendingPathComponent("\(options.rootName).\(spec.fileSuffix)"))
+        // Written to a temporary file and renamed over the output, so a symlink already at the output path
+        // (as a checkout may hold where `martlet scan .` writes) is replaced, not followed out of the directory.
+        try data.write(to: outputURL.appendingPathComponent("\(options.rootName).\(spec.fileSuffix)"), options: .atomic)
       }
     }
 
