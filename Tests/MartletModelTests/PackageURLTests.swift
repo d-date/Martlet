@@ -29,6 +29,14 @@ import Testing
     ("git@git.example.com:team/my%20repo.git", nil, "pkg:swift/git.example.com/team/my%2520repo"),
     // An scp-style host need not be dotted.
     ("gitserver:team/lib.git", nil, "pkg:swift/gitserver/team/lib"),
+    // Userinfo never reaches the purl, wherever its password puts a ':' or '@'.
+    ("deploy:secret@github.com:o/r.git", "1.0.0", "pkg:swift/github.com/o/r@1.0.0"),
+    ("deploy:p@ss:word@github.com:o/r.git", nil, "pkg:swift/github.com/o/r"),
+    ("deploy@github.com:o/r.git", nil, "pkg:swift/github.com/o/r"),
+    ("https://user:pass@git.example.com/o/r", nil, "pkg:swift/git.example.com/o/r"),
+    ("https://user:p@ss@git.example.com:8443/o/r", nil, "pkg:swift/git.example.com:8443/o/r"),
+    ("ssh://user:pass@git.example.com/o/r.git", nil, "pkg:swift/git.example.com/o/r"),
+    ("ssh://deploy:secret@git.example.com:2222/o/r.git", nil, "pkg:swift/git.example.com:2222/o/r"),
   ] as [(String, String?, String)])
   func swiftFromGitURL(url: String, version: String?, expected: String) {
     #expect(PackageURL.swift(gitURL: url, version: version)?.description == expected)

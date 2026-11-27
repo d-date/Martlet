@@ -123,7 +123,7 @@ public struct PackageURL: Hashable, Comparable, Sendable, CustomStringConvertibl
   // MARK: Factories
 
   /// Builds `pkg:swift/<host>/<owner...>/<repo>` from a git remote URL.
-  /// Accepts `https://`, `http://`, `git://`, `ssh://` and scp-style `[user@]host:owner/repo`, where a
+  /// Accepts `https://`, `http://`, `git://`, `ssh://` and scp-style `[user[:password]@]host:owner/repo`, where a
   /// single-letter host is a Windows drive instead.
   /// The host is lowercased; owner and repo keep their case. A non-default port stays with the host
   /// (`host:8443`, ':' unencoded per ECMA-427), since it names another server. Returns nil when the URL
@@ -131,6 +131,8 @@ public struct PackageURL: Hashable, Comparable, Sendable, CustomStringConvertibl
   /// percent-decode to a plain segment.
   public static func swift(gitURL: String, version: String?) -> PackageURL? {
     guard !gitURL.contains("\\") else { return nil }
+    // Userinfo first: a scp-style `user:password@host:path` has a ':' before the host's.
+    let gitURL = removingUserinfo(gitURL)
     var authority: Substring
     var path: Substring
     var scheme = ""
