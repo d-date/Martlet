@@ -343,8 +343,13 @@ func detectsSwiftVersion(text: String, expected: SwiftVersion) async {
     at: first.appendingPathComponent(name, isDirectory: true), withIntermediateDirectories: true)
   try FileManager.default.createDirectory(at: second, withIntermediateDirectories: true)
   let tool = second.appendingPathComponent(name)
-  #expect(FileManager.default.createFile(atPath: tool.path, contents: Data("#!/bin/sh\n".utf8),
-    attributes: [.posixPermissions: 0o755]))
+  #if os(Windows)
+    // Windows only treats real executables as runnable, so copy the running test binary.
+    try FileManager.default.copyItem(at: try #require(Bundle.main.executableURL), to: tool)
+  #else
+    #expect(FileManager.default.createFile(atPath: tool.path, contents: Data("#!/bin/sh\n".utf8),
+      attributes: [.posixPermissions: 0o755]))
+  #endif
   let found = try ProcessToolRunner.locate("martlet-tool", searchPath: first.path + separator + second.path)
   #expect(found.standardizedFileURL.path == tool.standardizedFileURL.path)
   #expect(throws: ToolRunnerError.notFound("martlet-tool")) {
