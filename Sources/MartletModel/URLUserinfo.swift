@@ -36,3 +36,24 @@ public func removingURLUserinfo(in text: String) -> String {
       return span.contains("://") ? span : removingUserinfo(span)
     }
 }
+
+/// The `[userinfo@]host` and path of an scp-style git location `[userinfo@]host:path`, or nil when `location`
+/// is not one: it has a scheme (`://`), a `/` before the `:`, an empty host, or a single-letter host, which is
+/// a Windows drive (`C:/src`). A bracketed IPv6 host (`[::1]:path`) does not end at its own `:`. The path is
+/// not a URI, so `?`, `#` and `%` in it are ordinary characters.
+public func scpParts(_ location: String) -> (authority: Substring, path: Substring)? {
+  guard !location.contains("://"), let colon = firstIndex(of: ":", outsideBracketsIn: location[...]) else { return nil }
+  let authority = location[..<colon]
+  if authority.isEmpty || authority.contains("/") { return nil }
+  if authority.count == 1, authority.first!.isASCII, authority.first!.isLetter { return nil }
+  return (authority, location[location.index(after: colon)...])
+}
+
+/// The first `character` in `text` outside a bracketed IPv6 literal such as `[::1]`.
+func firstIndex(of character: Character, outsideBracketsIn text: Substring) -> Substring.Index? {
+  var inBrackets = false
+  return text.firstIndex { c in
+    if c == "[" { inBrackets = true } else if c == "]" { inBrackets = false }
+    return c == character && !inBrackets
+  }
+}

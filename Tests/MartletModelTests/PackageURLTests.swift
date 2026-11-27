@@ -27,6 +27,17 @@ import Testing
     ("https://git.example.com/team/repo%2Egit", nil, "pkg:swift/git.example.com/team/repo"),
     // An scp-style path is not a URI; its '%' is literal.
     ("git@git.example.com:team/my%20repo.git", nil, "pkg:swift/git.example.com/team/my%2520repo"),
+    // nor are its '?' and '#', so they are part of the name and not a query or fragment.
+    ("git@git.example.com:team/lib#tools.git", nil, "pkg:swift/git.example.com/team/lib%23tools"),
+    ("git@git.example.com:team/lib?tools.git", nil, "pkg:swift/git.example.com/team/lib%3Ftools"),
+    ("deploy:s@git.example.com:team/my repo.git", nil, "pkg:swift/git.example.com/team/my%20repo"),
+    ("git.example.com:~deploy/o/r.git", nil, "pkg:swift/git.example.com/~deploy/o/r"),
+    ("git.example.com:/srv/o/r.git", nil, "pkg:swift/git.example.com/srv/o/r"),
+    // A bracketed IPv6 host holds ':' that are neither the scp separator nor a port.
+    ("git@[::1]:o/r.git", nil, "pkg:swift/%5B::1%5D/o/r"),
+    ("deploy:s@[::1]:o/r.git", nil, "pkg:swift/%5B::1%5D/o/r"),
+    ("ssh://git@[::1]:2222/o/r.git", nil, "pkg:swift/%5B::1%5D:2222/o/r"),
+    ("https://u:p@[::1]:443/o/r.git?x#y", nil, "pkg:swift/%5B::1%5D/o/r"),
     // An scp-style host need not be dotted.
     ("gitserver:team/lib.git", nil, "pkg:swift/gitserver/team/lib"),
     // Userinfo never reaches the purl, wherever its password puts a ':' or '@'.
@@ -47,7 +58,9 @@ import Testing
     // Decoding must not add a segment, hide '..', or accept a broken escape.
     "https://h/a/b%2Fc", "https://h/a/%2E%2E/b", "https://h/a/b%zz",
     // A Windows drive, not an scp-style host.
-    "C:/src/team/repo", "c:/src/team/repo"])
+    "C:/src/team/repo", "c:/src/team/repo",
+    // A '/' before the ':' makes a local path, not an scp-style host.
+    "./team:o/r.git", "dir/x:o/r.git"])
   func swiftFromGitURLRejects(url: String) {
     #expect(PackageURL.swift(gitURL: url, version: nil) == nil)
   }
@@ -57,6 +70,11 @@ import Testing
     #expect(try PackageURL(parsing: purl.description) == purl)
     // An encoded ':' decodes to the same package.
     #expect(try PackageURL(parsing: "pkg:swift/git.example.com%3A8443/team/repo@1.0.0") == purl)
+  }
+
+  @Test func swiftIPv6HostRoundTrips() throws {
+    let purl = try #require(PackageURL.swift(gitURL: "git@[::1]:o/r.git", version: "1.0.0"))
+    #expect(try PackageURL(parsing: purl.description) == purl)
   }
 
   @Test func swiftRegistry() {
