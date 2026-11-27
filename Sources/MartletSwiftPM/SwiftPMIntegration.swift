@@ -58,7 +58,10 @@ public struct SwiftPMIntegration {
     guard FileManager.default.fileExists(atPath: url(workspaceState).path) else {
       return resolvedFallback(packageDirectory, reason: Self.unresolvedWarning)
     }
-    if let problem = checkoutProblem(packageDirectory) {
+    guard let state = readWorkspaceState(packageDirectory) else {
+      return resolvedFallback(packageDirectory, reason: Self.unreadableStateWarning)
+    }
+    if let problem = checkoutProblem(packageDirectory, state) {
       return resolvedFallback(packageDirectory, reason: problem)
     }
     guard let version = await toolchain.version(runner, cwd: root), version >= Self.minimumVersion else {
@@ -66,9 +69,13 @@ public struct SwiftPMIntegration {
     }
     // A failing tool (for example a stale checkout that --disable-automatic-resolution rejects) still
     // leaves the pins in Package.resolved.
+    let packagePath = Self.realPath(url(packageDirectory)).path
     let message: String
     do {
-      return try await native(packageDirectory)
+      guard try await rootBinaryTargetsAreDownloaded(packagePath, state) else {
+        return resolvedFallback(packageDirectory, reason: Self.missingArtifactsWarning)
+      }
+      return try await native(packageDirectory, packagePath: packagePath)
     } catch let failure as Failure {
       message = failure.message
     } catch {
@@ -87,11 +94,8 @@ public struct SwiftPMIntegration {
   /// revision together with the version or branch, so the same commit checked out on a branch does not
   /// satisfy a version pin. Local and edited packages need nothing fetched. Every remote binary artifact
   /// the state records must be on disk, or SwiftPM downloads it again.
-  private func checkoutProblem(_ packageDirectory: RelativePath) -> String? {
+  private func checkoutProblem(_ packageDirectory: RelativePath, _ state: WorkspaceState) -> String? {
     let build = packageDirectory.appending(".build")
-    guard let data = try? Data(contentsOf: url(build.appending("workspace-state.json"))),
-      let state = try? JSONDecoder().decode(WorkspaceState.self, from: data), state.version == 7
-    else { return Self.unreadableStateWarning }
 
     func isDirectory(_ path: String) -> Bool {
       var isDirectory: ObjCBool = false
@@ -136,15 +140,49 @@ public struct SwiftPMIntegration {
     return nil
   }
 
+  private func readWorkspaceState(_ packageDirectory: RelativePath) -> WorkspaceState? {
+    guard let data = try? Data(contentsOf: url(packageDirectory.appending(".build/workspace-state.json"))),
+      let state = try? JSONDecoder().decode(WorkspaceState.self, from: data), state.version == 7
+    else { return nil }
+    return state
+  }
+
+  /// Whether every remote binary target of the root manifest is downloaded: SwiftPM downloads one that
+  /// the workspace state does not record for the root from the same URL and checksum, or whose artifact
+  /// is gone, as after adding it to the manifest since the last resolve. Dependency manifests are pinned
+  /// and their checkouts checked, so only the root manifest can add one. `dump-package` evaluates the
+  /// manifest without resolving or fetching anything.
+  private func rootBinaryTargetsAreDownloaded(_ packagePath: String, _ state: WorkspaceState) async throws -> Bool {
+    struct Manifest: Decodable {
+      struct Target: Decodable { let name: String, type: String, url: String?, checksum: String? }
+      let targets: [Target]
+    }
+    let dump = try await swiftPackage(packagePath, "dump-package", [])
+    guard let manifest = try? JSONDecoder().decode(Manifest.self, from: dump) else {
+      throw Failure(message: "swift package dump-package printed a manifest Martlet cannot read")
+    }
+    return manifest.targets.allSatisfy { target in
+      guard target.type == "binary", let url = target.url else { return true }
+      return state.object.artifacts.contains {
+        $0.packageRef.kind == "root" && $0.targetName == target.name && $0.source.type == "remote"
+          && $0.source.url == url && $0.source.checksum == target.checksum
+          && FileManager.default.fileExists(atPath: $0.path)
+      }
+    }
+  }
+
   /// The parts of `.build/workspace-state.json` (version 7, written by SwiftPM 6.x) that say what is on disk.
   private struct WorkspaceState: Decodable {
     struct Object: Decodable {
       let dependencies: [Dependency]
       let artifacts: [Artifact]
     }
-    /// A binary target's artifact; `path` is absolute.
+    /// A binary target's artifact; `path` is absolute. A remote one records where it was downloaded from.
     struct Artifact: Decodable {
-      struct Source: Decodable { let type: String }
+      struct Ref: Decodable { let kind: String }
+      struct Source: Decodable { let type: String, url: String?, checksum: String? }
+      let packageRef: Ref
+      let targetName: String
       let path: String
       let source: Source
     }
@@ -181,8 +219,7 @@ public struct SwiftPMIntegration {
     }
   }
 
-  private func native(_ packageDirectory: RelativePath) async throws -> CatalogResult {
-    let packagePath = Self.realPath(url(packageDirectory)).path
+  private func native(_ packageDirectory: RelativePath, packagePath: String) async throws -> CatalogResult {
     let outputDirectory = try makePrivateTemporaryDirectory(prefix: "martlet-sbom-")
     defer { try? FileManager.default.removeItem(at: outputDirectory) }
 
