@@ -317,8 +317,10 @@ private let mono = fixturesDirectory.appendingPathComponent("repos/mono").path
     #expect(ContinuousClock.now - start < .seconds(5))
   }
 
-  /// A second Ctrl-C ends Martlet at once, as it ends any other program, without waiting out the grace.
-  @Test func secondInterruptEndsMartletAtOnce() async throws {
+  /// A second Ctrl-C ends Martlet at once, as it ends any other program, without waiting out the grace;
+  /// so does a SIGTERM after a SIGINT, or the other way round.
+  @Test(arguments: [(SIGINT, SIGINT), (SIGINT, SIGTERM), (SIGTERM, SIGINT)])
+  func secondInterruptEndsMartletAtOnce(first: Int32, second: Int32) async throws {
     let (repo, process, output) = try await startScanStuckInAWrite()
     defer {
       if process.isRunning { kill(process.processIdentifier, SIGKILL) }
@@ -326,13 +328,13 @@ private let mono = fixturesDirectory.appendingPathComponent("repos/mono").path
       try? FileManager.default.removeItem(at: repo)
     }
 
-    kill(process.processIdentifier, SIGINT)
+    kill(process.processIdentifier, first)
     try await Task.sleep(for: .milliseconds(300))
-    kill(process.processIdentifier, SIGINT)
+    kill(process.processIdentifier, second)
     for _ in 0..<100 where process.isRunning { try await Task.sleep(for: .milliseconds(100)) }
     try #require(!process.isRunning)
     #expect(process.terminationReason == .uncaughtSignal)
-    #expect(process.terminationStatus == SIGINT)
+    #expect(process.terminationStatus == second)
   }
 
   /// A killed process whose parent is gone may linger as a zombie when the container's init does not

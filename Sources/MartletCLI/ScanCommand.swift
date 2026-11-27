@@ -83,7 +83,8 @@ public struct ScanCommand: AsyncParsableCommand, Sendable {
       try await scan()
     #else
       let (signals, received) = AsyncStream.makeStream(of: Int32.self)
-      let sources = [SIGINT, SIGTERM].map { sig in
+      let handled = [SIGINT, SIGTERM]
+      let sources = handled.map { sig in
         // Ignored, so the signal reaches the source instead of ending the process at once.
         signal(sig, SIG_IGN)
         let source = DispatchSource.makeSignalSource(signal: sig, queue: .global())
@@ -95,8 +96,8 @@ public struct ScanCommand: AsyncParsableCommand, Sendable {
       let scanning = Task { try await self.scan() }
       let interruption = Task { () -> Int32? in
         guard let sig = await signals.first(where: { _ in true }) else { return nil }
-        // A second one ends the process at once.
-        signal(sig, SIG_DFL)
+        // A second one, of either kind, ends the process at once.
+        for other in handled { signal(other, SIG_DFL) }
         scanning.cancel()
         // Time for Subprocess to stop the running tool. Walking and parsing do not check for
         // cancellation, so the scan is not waited for beyond it.
