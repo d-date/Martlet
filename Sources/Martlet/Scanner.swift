@@ -62,6 +62,8 @@ public struct Scanner {
     for package in packages {
       results.append(await integration.catalog(packageDirectory: package))
     }
+    let coverage = Self.droppingCoveredPackages(results, includeDev: options.includeDev)
+    results = coverage.results
 
     // Without the toolchain a package is read from its Package.resolved; one without it still counts as a project.
     if !options.useSwift && options.ecosystems.contains(.swiftpm) {
@@ -78,7 +80,33 @@ public struct Scanner {
     return SBOMDocument(
       root: assembled.root, inventory: assembled.inventory,
       diagnostics: Self.skipWarnings(walk) + Self.defaultExclusionNotes(walk) + inputs.diagnostics
-        + assembled.diagnostics)
+        + coverage.notes + assembled.diagnostics)
+  }
+
+  /// A package the integration could only list alone for want of resolving, but that another package's
+  /// complete SwiftPM graph lists (as a path dependency), is described there in full: its section is
+  /// dropped and its warning becomes a note. Complete results are never dropped, so the outcome does not
+  /// depend on result order. A dev-only dependency covers it only with `includeDev`, since it is pruned
+  /// otherwise.
+  static func droppingCoveredPackages(
+    _ results: [CatalogResult], includeDev: Bool
+  ) -> (results: [CatalogResult], notes: [Diagnostic]) {
+    let complete = results.filter { $0.ecosystem == .swiftpm && $0.completeness == .complete }
+    var notes: [Diagnostic] = []
+    let kept = results.filter { r in
+      guard let package = SwiftPMIntegration.unresolvedPackage(r) else { return true }
+      let id = ComponentID.local(package)
+      let covering = complete.filter { other in
+        other.components.contains { $0.id == id && (includeDev || $0.scope != .optional) }
+      }
+      guard let by = covering.map(\.source).min() else { return true }
+      notes.append(
+        Diagnostic(
+          severity: .note, source: r.source,
+          message: "Not resolved locally; covered by the dependency graph of \(by.string)"))
+      return false
+    }
+    return (kept, notes.sorted { ($0.source?.string ?? "") < ($1.source?.string ?? "") })
   }
 
   /// Ecosystems whose catalogers run; see `catalogInputs`.

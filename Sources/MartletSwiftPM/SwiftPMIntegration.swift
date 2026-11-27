@@ -292,6 +292,14 @@ public struct SwiftPMIntegration {
     }
   }
 
+  /// The directory of a package `catalog` could only list alone because it has neither resolved its
+  /// dependencies locally nor a Package.resolved; nil for any other result.
+  public static func unresolvedPackage(_ r: CatalogResult) -> RelativePath? {
+    guard r.source.lastComponent == "Package.swift", r.completeness == .incomplete(reason: unresolvedWarning)
+    else { return nil }
+    return r.source.directory
+  }
+
   /// The package alone, for when its dependencies cannot be read: incomplete for `reason`, with `warning`
   /// on its manifest. A package at the scan root is named `rootName`.
   public static func packageOnly(

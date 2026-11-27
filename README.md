@@ -136,6 +136,8 @@ For npm, Martlet reads the declared license and the integrity hash from the lock
 
 By default Martlet runs `swift package generate-sbom`. That command needs the dependencies on disk at the revisions `Package.resolved` pins, so run `swift package resolve` first. If `.build` is missing, or its checkouts are missing or do not match `Package.resolved`, Martlet warns and falls back to `Package.resolved`, and marks the Swift part incomplete. If `swift` is missing or older than 6.4, the same fallback applies. `--no-swift` forces it.
 
+A local package that another package in the scan depends on by path, such as an app's `Packages/Feature`, needs no resolving of its own. When it has neither `.build` nor `Package.resolved` but the dependent's graph from Swift 6.4 is complete and lists it, Martlet gets it from that graph and prints a note instead of a warning.
+
 ### Scanning untrusted repositories
 
 `swift package dump-package`, `generate-sbom` and `show-dependencies` evaluate `Package.swift`, and a manifest is Swift code that runs on your machine. The sandbox SwiftPM applies on macOS limits what it can do, but it is still code from the repository. For a repository you do not trust, use `--no-swift`. Martlet then reads `Package.resolved` as data and runs nothing, not even `git` for the timestamp: `--timestamp auto` uses `SOURCE_DATE_EPOCH` or else 1970-01-01.

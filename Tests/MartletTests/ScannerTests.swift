@@ -726,3 +726,108 @@ private func npmLock(_ name: String) -> Data {
   #expect(notes.allSatisfy { $0.message.contains("default exclude") && $0.message.contains("--no-default-excludes") })
   #expect(doc.diagnostics.allSatisfy { $0.severity == .note })
 }
+
+/// Tests/Fixtures/swiftpm/pathdep copied under `root`, with the dependent package at `app`: it depends on
+/// `../Lib` by path.
+private func pathdepRoot(app: String) throws -> URL {
+  let root = try makeTemporaryDirectory()
+  for (from, to) in [("App", app), ("Lib", "Lib")] {
+    try FileManager.default.copyItem(
+      at: fixturesDirectory.appendingPathComponent("swiftpm/pathdep/\(from)", isDirectory: true),
+      to: root.appendingPathComponent(to, isDirectory: true))
+  }
+  return root
+}
+
+/// A Swift 6.4 toolchain whose native SBOM for the pathdep package is complete and lists `Lib`.
+private let pathdepToolchain = FakeRunner { _, args in
+  func ok(_ stdout: String) -> ToolOutput { ToolOutput(status: 0, stdout: Data(stdout.utf8), stderr: Data()) }
+  if args == ["--version"] { return ok("Swift version 6.4.2 (swift-6.4.2-RELEASE)\n") }
+  let packagePath = try #require(args.firstIndex(of: "--package-path").map { args[$0 + 1] })
+  if args.contains("dump-package") { return ok(#"{"name": "App", "targets": [{"name": "App", "type": "regular"}]}"#) }
+  if args.contains("generate-sbom") {
+    let directory = try #require(args.firstIndex(of: "--sbom-output-dir").map { args[$0 + 1] })
+    try Data(
+      """
+      {"components": [
+        {"bom-ref": "app", "name": "app", "type": "application", "version": "unknown",
+         "properties": [{"name": "swift-entity", "value": "swift-package"}]},
+        {"bom-ref": "app:app", "name": "app", "type": "application", "version": "unknown",
+         "properties": [{"name": "swift-entity", "value": "swift-product"}]},
+        {"bom-ref": "lib", "name": "lib", "type": "library", "version": "unknown",
+         "properties": [{"name": "swift-entity", "value": "swift-package"}]},
+        {"bom-ref": "lib:Lib", "name": "Lib", "type": "library", "version": "unknown",
+         "properties": [{"name": "swift-entity", "value": "swift-product"}]}],
+       "dependencies": [
+        {"ref": "app", "dependsOn": ["app:app", "lib"]},
+        {"ref": "app:app", "dependsOn": ["lib:Lib"]},
+        {"ref": "lib", "dependsOn": ["lib:Lib"]}]}
+      """.utf8
+    ).write(to: URL(fileURLWithPath: directory).appendingPathComponent("cyclonedx1-1.7-app.json"))
+    return ok("")
+  }
+  if args.contains("show-dependencies") {
+    // `Lib` sits beside the package; paths are as SwiftPM prints them, with the platform's separator.
+    let lib = String(packagePath.dropLast(URL(fileURLWithPath: packagePath).lastPathComponent.count)) + "Lib"
+    func json(_ s: String) -> String { s.replacing("\\", with: "\\\\") }
+    return ok(
+      """
+      {"identity": "app", "name": "App", "url": "\(json(packagePath))", "version": "unspecified",
+       "path": "\(json(packagePath))", "dependencies": [{"identity": "lib", "name": "Lib", "url": "\(json(lib))",
+       "version": "unspecified", "path": "\(json(lib))", "dependencies": []}]}
+      """)
+  }
+  return ToolOutput(status: 1, stdout: Data(), stderr: Data("unexpected".utf8))
+}
+
+/// A local package that another package of the scan depends on by path, as an iOS app's `Packages/Feature`
+/// is, needs no resolving of its own: the dependent's complete graph already covers it. So it gets a note
+/// instead of an incomplete section, whichever package the walk lists first.
+@Test(arguments: ["App", "Zed"])
+func pathDependencyCoveredByAnotherPackagesGraphIsNotIncomplete(app: String) async throws {
+  let root = try pathdepRoot(app: app)
+  defer { try? FileManager.default.removeItem(at: root) }
+  try markResolved(root.appendingPathComponent(app, isDirectory: true))
+  let doc = try await Scanner(options: options(root, ecosystems: [.swiftpm], useSwift: true), runner: pathdepToolchain)
+    .scan()
+  let lib = ComponentID.local(RelativePath("Lib"))
+  #expect(doc.inventory.sections.map(\.source) == [RelativePath("\(app)/Package.swift")])
+  #expect(doc.inventory.sections.map(\.completeness) == [.complete])
+  #expect(doc.inventory.edges[.local(RelativePath(app))]?.contains(lib) == true)
+  #expect(doc.diagnostics.allSatisfy { $0.severity == .note })
+  #expect(doc.diagnostics.filter { $0.source == RelativePath("Lib/Package.swift") } == [
+    Diagnostic(
+      severity: .note, source: RelativePath("Lib/Package.swift"),
+      message: "Not resolved locally; covered by the dependency graph of \(app)/Package.swift"),
+  ])
+}
+
+/// Only a complete graph covers a package: when the dependent is not resolved either, both stay incomplete.
+@Test func pathDependencyOfAnUnresolvedPackageStaysIncomplete() async throws {
+  let root = try pathdepRoot(app: "App")
+  defer { try? FileManager.default.removeItem(at: root) }
+  let doc = try await Scanner(options: options(root, ecosystems: [.swiftpm], useSwift: true), runner: pathdepToolchain)
+    .scan()
+  #expect(doc.inventory.sections.map(\.source) == [RelativePath("App/Package.swift"), RelativePath("Lib/Package.swift")])
+  #expect(doc.inventory.sections.allSatisfy { $0.completeness != .complete })
+  #expect(doc.diagnostics.filter { $0.severity == .warning }.compactMap(\.source)
+    == [RelativePath("App/Package.swift"), RelativePath("Lib/Package.swift")])
+}
+
+@Test(.enabled {
+  await SwiftToolchain.detect(runner: ProcessToolRunner()).map { $0 >= SwiftVersion(major: 6, minor: 4, patch: 0) }
+    ?? false
+})
+func pathDependencyIsCoveredWithTheRealToolchain() async throws {
+  let root = try pathdepRoot(app: "App")
+  defer { try? FileManager.default.removeItem(at: root) }
+  // Path dependencies only, so resolving needs no network.
+  let resolve = try await ProcessToolRunner().run(
+    "swift", ["package", "--package-path", root.appendingPathComponent("App").path, "resolve"], cwd: root)
+  try #require(resolve.status == 0, "\(String(decoding: resolve.stderr, as: UTF8.self))")
+  let doc = try await Scanner(
+    options: options(root, ecosystems: [.swiftpm], useSwift: true), runner: ProcessToolRunner()
+  ).scan()
+  #expect(doc.inventory.sections.map(\.completeness) == [.complete], "\(doc.diagnostics)")
+  #expect(doc.diagnostics.allSatisfy { $0.severity == .note }, "\(doc.diagnostics)")
+}
