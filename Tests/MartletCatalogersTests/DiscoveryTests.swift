@@ -67,6 +67,9 @@ private let defaultFixture: [String: String] = [
   }
   #expect(try walked("/vendor") == ["keep.json", "web/vendor/b.json"])
   #expect(try walked("\\vendor") == ["keep.json", "web/vendor/b.json"])
+  // `./` spells the root too, as when a path is completed in a shell.
+  #expect(try walked("./vendor") == ["keep.json", "web/vendor/b.json"])
+  #expect(try walked(".\\vendor") == ["keep.json", "web/vendor/b.json"])
 }
 
 @Test func trailingSlashMatchesDirectoriesAtAnyDepth() throws {

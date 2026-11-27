@@ -73,8 +73,8 @@ public struct ExcludeRules: Sendable {
     // Like .gitignore, a glob without `/` matches at any depth; one with `/` (leading or inner) is anchored
     // at the root.
     globPatterns = globs.map { glob in
-      // Checked before normalization, which drops the leading separator.
-      let anchored = glob.hasPrefix("/") || glob.hasPrefix("\\")
+      // Checked before normalization, which drops a leading separator or `./`.
+      let anchored = ["/", "\\", "./", ".\\"].contains { glob.hasPrefix($0) }
       var segments = Self.segments(RelativePath(glob))
       if segments.count == 1, !anchored { segments.insert("**", at: 0) }
       return GlobPattern(segments: segments, directoryOnly: glob.hasSuffix("/") || glob.hasSuffix("\\"))
