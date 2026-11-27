@@ -231,6 +231,20 @@ private let incomplete = Completeness.incomplete(reason: "Package.resolved has n
   #expect(r.completeness == incomplete)
 }
 
+@Test func v1LocalPathContainingSchemeSeparatorIsLocal() throws {
+  // `://` only marks a URL right after a scheme; inside a path it is just characters.
+  let r = try run(
+    "app/Package.resolved",
+    json: """
+      {"version": 1, "object": {"pins": [
+        {"package": "Odd", "repositoryURL": "vendor/a://b",
+         "state": {"branch": null, "revision": "def", "version": "1.0.0"}}
+      ]}}
+      """)
+  #expect(r.components.map(\.id).contains(.local(RelativePath("app/vendor/a://b"))))
+  #expect(r.diagnostics.isEmpty)
+}
+
 @Test func v1ScpStyleLocationWithoutUserIsRemote() throws {
   // `host:path` is an scp-style remote, dotted host or not, as PackageURL.swift(gitURL:) reads it; a
   // single letter before the colon is a Windows drive.
