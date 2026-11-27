@@ -33,6 +33,7 @@ import Testing
     ("deploy:s@git.example.com:team/my repo.git", nil, "pkg:swift/git.example.com/team/my%20repo"),
     ("git.example.com:~deploy/o/r.git", nil, "pkg:swift/git.example.com/~deploy/o/r"),
     ("git.example.com:/srv/o/r.git", nil, "pkg:swift/git.example.com/srv/o/r"),
+    ("deploy:s@git.example.com:team/a:b/r.git", nil, "pkg:swift/git.example.com/team/a:b/r"),
     // A bracketed IPv6 host holds ':' that are neither the scp separator nor a port.
     ("git@[::1]:o/r.git", nil, "pkg:swift/%5B::1%5D/o/r"),
     ("deploy:s@[::1]:o/r.git", nil, "pkg:swift/%5B::1%5D/o/r"),
