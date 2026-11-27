@@ -34,6 +34,16 @@ import Testing
   ("https://u:p@host#a@b", "https://host#a@b"),
   ("/abs/path", "/abs/path"),
   ("", ""),
+  // IPv6 hosts, `~user` and absolute scp paths, and `#`, `?`, `%` and spaces in a path.
+  ("https://u:p@[::1]:8443/o/r.git?x=a@b#c", "https://[::1]:8443/o/r.git?x=a@b#c"),
+  ("ssh://git@[::1]:2222/o/r.git", "ssh://git@[::1]:2222/o/r.git"),
+  ("ssh://deploy@[::1]/o/r.git", "ssh://[::1]/o/r.git"),
+  ("git@[::1]:o/r.git", "git@[::1]:o/r.git"),
+  ("deploy@[::1]:o/r.git", "[::1]:o/r.git"),
+  ("deploy@host:~deploy/r.git", "host:~deploy/r.git"),
+  ("deploy:s@host:/srv/r.git", "host:/srv/r.git"),
+  ("deploy@host:team/lib#a@b.git", "host:team/lib#a@b.git"),
+  ("deploy@host:team/my repo?%20.git", "host:team/my repo?%20.git"),
 ])
 func removingUserinfoDropsCredentials(url: String, expected: String) {
   #expect(removingUserinfo(url) == expected)
@@ -53,6 +63,11 @@ func removingUserinfoDropsCredentials(url: String, expected: String) {
   ("mail me@example.com about it", "mail me@example.com about it"),
   ("(https://a:b@x)", "(https://x)"),
   ("see https://host.example?ref=a@b and https://u:p@host#a@b", "see https://host.example?ref=a@b and https://host#a@b"),
+  // A bracketed IPv6 host, with or without a scheme.
+  ("fatal: 'user:pass@[::1]:o/r.git' not found", "fatal: '[::1]:o/r.git' not found"),
+  ("fatal: deploy@[fe80::1]:o/r.git and git@[::1]:o/r.git", "fatal: [fe80::1]:o/r.git and git@[::1]:o/r.git"),
+  ("at https://u:p@[::1]:8443/o/r", "at https://[::1]:8443/o/r"),
+  ("at deploy@host:~deploy/r.git and deploy@host:/srv/r#a@b", "at host:~deploy/r.git and host:/srv/r#a@b"),
 ])
 func removingURLUserinfoScrubsEveryURLInText(text: String, expected: String) {
   #expect(removingURLUserinfo(in: text) == expected)
