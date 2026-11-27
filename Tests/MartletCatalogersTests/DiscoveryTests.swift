@@ -239,6 +239,21 @@ func unreadableSubdirectoryIsListedNotFatal() throws {
     #expect(state.raw[RelativePath("x/a")] != nil)
   }
 
+  /// The root-level file `x\a\package-lock.json` reads as a path below the colliding `x/a`, so it is not
+  /// listed either, whether it is visited before or after the collision.
+  @Test(arguments: [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]])
+  func entryBelowACollisionIsNotListedInAnyOrder(order: [Int]) throws {
+    let root = try makeTempTree(["x\\a/b.json": "", "x/a/c.json": "", "x\\a\\package-lock.json": "{}"])
+    defer { try? FileManager.default.removeItem(at: root) }
+    let listed = try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)
+      .sorted { $0.lastPathComponent < $1.lastPathComponent }
+    #expect(listed.map(\.lastPathComponent) == ["x", "x\\a", "x\\a\\package-lock.json"])
+    var state = LocalFileSystem.WalkState()
+    LocalFileSystem(root: root).walkEntries(order.map { listed[$0] }, in: RelativePath("."), rules: .defaults, state: &state)
+    #expect(state.files.isEmpty)
+    #expect(state.skipped == [RelativePath("x/a"): .collision(["a", "x\\a"], hasDirectory: true)])
+  }
+
   /// The file `web\app` and the directory `web/app` collide. The walk records that one of them is a
   /// directory whichever it lists first, since what that directory holds is then unknown.
   @Test(arguments: [false, true])

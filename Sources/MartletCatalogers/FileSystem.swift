@@ -268,6 +268,19 @@ public struct LocalFileSystem: ReadOnlyFileSystem {
     var raw: [RelativePath: URL] = [:]
     var skipped: [RelativePath: WalkResult.SkipReason] = [:]
     var ambiguousDefaultExclusions: [RelativePath] = []
+    /// Paths two entries read as. Nothing below one is recorded, even an entry visited later, such as the
+    /// root-level file `x\a\b` after `x/a` collided.
+    var collisions: Set<RelativePath> = []
+
+    /// Whether a proper ancestor of `path` is a collision.
+    func isBelowCollision(_ path: RelativePath) -> Bool {
+      var ancestor = ""
+      for segment in path.string.split(separator: "/").dropLast() {
+        ancestor += ancestor.isEmpty ? String(segment) : "/" + segment
+        if collisions.contains(RelativePath(ancestor)) { return true }
+      }
+      return false
+    }
 
     /// Forgets `path` as a file and everything recorded below it. `path` itself stays in `raw`, so a
     /// third entry that reads as it is still a collision.
@@ -302,11 +315,13 @@ public struct LocalFileSystem: ReadOnlyFileSystem {
         .contains { $0.isEmpty || $0 == "." || $0 == ".." }
       // Normalized only for output and rule matching; `entry` keeps the raw on-disk name.
       let path = dir.appending(RelativePath(isRejected ? name.replacing("\\", with: "%5C") : name))
+      if state.isBelowCollision(path) { continue }
       if let first = state.raw[path] {
         // Another entry already reads as `path` (`a\b` beside `a/b`, or NFD beside NFC on byte-exact file
         // systems). Which one a reader would get is arbitrary, so neither is listed, nor anything below one.
         // Which one the path is skipped as is unknown; either rule excluding it would have skipped it.
         state.prune(below: path)
+        state.collisions.insert(path)
         if !rules.excludes(path) {
           var names = [first.lastPathComponent]
           var hasDirectory = Self.isDirectory(first)
