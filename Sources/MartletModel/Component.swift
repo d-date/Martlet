@@ -13,8 +13,10 @@ public struct ComponentID: Hashable, Comparable, Sendable {
 
   public static func purl(_ p: PackageURL) -> ComponentID { ComponentID(rawValue: p.description) }
 
+  /// `file:<path>`, with `%` and `#` in the path percent-encoded so it cannot spell the `#product:`
+  /// delimiter of `product(_:)`.
   public static func local(_ path: RelativePath) -> ComponentID {
-    ComponentID(rawValue: "file:" + path.string)
+    ComponentID(rawValue: "file:" + path.string.replacing("%", with: "%25").replacing("#", with: "%23"))
   }
 
   public func product(_ name: String) -> ComponentID {
