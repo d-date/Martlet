@@ -18,15 +18,32 @@ func describe(_ completeness: Completeness) -> String {
 }
 
 /// A VCS remote as it may be published. Userinfo is dropped as `removingUserinfo` drops it, and then
-/// scp-style `[git@]host:path` becomes `ssh://[git@]host/path` (the same remote, as a URL). Dropping it
-/// first keeps a `user:password@` prefix from being read as the host `user`.
+/// scp-style `[git@]host:path` becomes the ssh URL git reads it as: `ssh://[git@]host/~/path`, since a path
+/// not starting with `/` is in the user's home directory, `ssh://host/~user/path` for `host:~user/path`,
+/// and `ssh://host/path` for `host:/path`. The scp path is literal, so each character a URI path cannot
+/// hold, `%` included, is percent-encoded. Dropping userinfo first keeps a `user:password@` prefix from
+/// being read as the host `user`.
 func publishableVCSURL(_ url: String) -> String {
-  var url = removingUserinfo(url)
-  if !url.contains("://"), let colon = url.firstIndex(of: ":"), !url[..<colon].contains("/"), !url[..<colon].isEmpty {
-    let path = url[url.index(after: colon)...].drop { $0 == "/" }
-    url = "ssh://\(url[..<colon])/\(path)"
+  let url = removingUserinfo(url)
+  guard let (authority, path) = scpParts(url) else { return url }
+  let uriPath = path.hasPrefix("/") ? String(path) : path.hasPrefix("~") ? "/" + path : "/~/" + path
+  return removingUserinfo("ssh://\(authority)\(percentEncodingURIPath(uriPath))")
+}
+
+/// `path` with every byte outside RFC 3986's path characters (unreserved, sub-delims, `:`, `@` and `/`)
+/// percent-encoded.
+private func percentEncodingURIPath(_ path: String) -> String {
+  let allowed = Set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~!$&'()*+,;=:@/".utf8)
+  let hex = Array("0123456789ABCDEF".utf8)
+  var out: [UInt8] = []
+  for byte in path.utf8 {
+    if allowed.contains(byte) {
+      out.append(byte)
+    } else {
+      out += [UInt8(ascii: "%"), hex[Int(byte >> 4)], hex[Int(byte & 0xF)]]
+    }
   }
-  return removingUserinfo(url)
+  return String(decoding: out, as: UTF8.self)
 }
 
 // MARK: - SPDX expression check

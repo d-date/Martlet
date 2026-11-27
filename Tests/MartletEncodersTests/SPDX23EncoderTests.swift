@@ -221,12 +221,12 @@ private func relationships(_ json: [String: Any]) -> [[String]] {
         Component(id: scpSecret, name: "t", vcs: VCSReference(url: "deploy:secret@github.com:o/t.git")),
       ]))
     #expect(package(named: "b", in: json)?["downloadLocation"] as? String == "git+https://github.com/a/b.git@abc123")
-    #expect(package(named: "d", in: json)?["downloadLocation"] as? String == "git+ssh://git@github.com/c/d.git")
+    #expect(package(named: "d", in: json)?["downloadLocation"] as? String == "git+ssh://git@github.com/~/c/d.git")
     #expect(package(named: "e", in: json)?["downloadLocation"] as? String == "NOASSERTION")
     // Credentials never reach the output; only `git@` survives, and only on ssh remotes.
     #expect(package(named: "r", in: json)?["downloadLocation"] as? String == "git+https://github.com/o/r.git@abc")
     #expect(package(named: "s", in: json)?["downloadLocation"] as? String == "git+ssh://github.com/o/s")
-    #expect(package(named: "t", in: json)?["downloadLocation"] as? String == "git+ssh://github.com/o/t.git")
+    #expect(package(named: "t", in: json)?["downloadLocation"] as? String == "git+ssh://github.com/~/o/t.git")
     // spdx-tools only accepts hosts with a dotted TLD.
     #expect(package(named: "repo", in: json)?["downloadLocation"] as? String == "NOASSERTION")
   }

@@ -125,22 +125,42 @@ private func component(_ id: ComponentID, in json: [String: Any]) -> [String: An
     #expect(properties == [["name": "martlet:vcs-revision", "value": "abc123"]])
   }
 
-  /// The schema requires an IRI reference; scp-style git locations are not one.
-  @Test func scpStyleVCSLocationIsWrittenAsSSHURL() throws {
-    let id = ComponentID.purl(PackageURL.swift(gitURL: "git@github.com:a/b.git", version: "1.0.0")!)
+  /// The schema requires an IRI reference; scp-style git locations are not one. They are written as the ssh
+  /// URL git reads them as: a path not starting with `/` is in the user's home directory (`/~/`), and the
+  /// path's characters are literal, so any a URI path cannot hold, `%` included, are percent-encoded.
+  @Test(arguments: [
+    ("git@github.com:a/b.git", "ssh://git@github.com/~/a/b.git"),
+    ("github.com:/srv/a/b.git", "ssh://github.com/srv/a/b.git"),
+    ("git@github.com:~deploy/a/b.git", "ssh://git@github.com/~deploy/a/b.git"),
+    ("github.com:~/a/b.git", "ssh://github.com/~/a/b.git"),
+    ("git@[::1]:a/b.git", "ssh://git@[::1]/~/a/b.git"),
+    ("deploy@[::1]:/srv/b.git", "ssh://[::1]/srv/b.git"),
+    ("git@github.com:team/my%20repo.git", "ssh://git@github.com/~/team/my%2520repo.git"),
+    ("git@github.com:team/my repo.git", "ssh://git@github.com/~/team/my%20repo.git"),
+    ("git@github.com:team/lib#tools?.git", "ssh://git@github.com/~/team/lib%23tools%3F.git"),
+    ("git@github.com:team/caf\u{E9}.git", "ssh://git@github.com/~/team/caf%C3%A9.git"),
+    ("git@github.com:team@work/a:b+c.git", "ssh://git@github.com/~/team@work/a:b+c.git"),
+    // Not scp-style: URLs and local paths are written as they are.
+    ("ssh://git@github.com/a/b.git", "ssh://git@github.com/a/b.git"),
+    ("https://github.com/a/my%20b.git?x#y", "https://github.com/a/my%20b.git?x#y"),
+    ("/srv/a:b/c", "/srv/a:b/c"),
+  ])
+  func scpStyleVCSLocationIsWrittenAsSSHURL(location: String, published: String) throws {
+    let id = ComponentID.purl(PackageURL.swift(gitURL: "https://github.com/a/b.git", version: "1.0.0")!)
     let doc = document(components: [
-      Component(id: id, name: "b", version: "1.0.0", vcs: VCSReference(url: "git@github.com:a/b.git"))
+      Component(id: id, name: "b", version: "1.0.0", vcs: VCSReference(url: location))
     ])
     let refs = try #require(component(id, in: try encode(doc))?["externalReferences"] as? [[String: String]])
-    #expect(refs == [["type": "vcs", "url": "ssh://git@github.com/a/b.git"]])
+    #expect(refs == [["type": "vcs", "url": published]])
   }
 
   @Test(arguments: [
     ("https://user:token@github.com/o/r.git", "https://github.com/o/r.git"),
     ("https://user:p:w@github.com/team@work/r.git", "https://github.com/team@work/r.git"),
     ("ssh://deploy:p@ss@github.com/team@work/r.git", "ssh://github.com/team@work/r.git"),
-    ("deploy:secret@github.com:team@work/r.git", "ssh://github.com/team@work/r.git"),
-    ("deploy:p@ss:word@github.com:o/r.git", "ssh://github.com/o/r.git"),
+    ("deploy:secret@github.com:team@work/r.git", "ssh://github.com/~/team@work/r.git"),
+    ("deploy:p@ss:word@github.com:o/r.git", "ssh://github.com/~/o/r.git"),
+    ("deploy:secret@[::1]:/srv/r.git", "ssh://[::1]/srv/r.git"),
   ])
   func vcsCredentialsAreDropped(url: String, published: String) throws {
     let id = ComponentID.purl(PackageURL.swift(gitURL: "https://github.com/o/r.git", version: "1.0.0")!)
