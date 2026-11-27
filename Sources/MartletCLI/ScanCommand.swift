@@ -75,8 +75,9 @@ public struct ScanCommand: AsyncParsableCommand, Sendable {
 
   /// Tools run in their own process group, so a terminal's Ctrl-C reaches only Martlet. On SIGINT or
   /// SIGTERM the scan's task is cancelled, which kills the running tool's group, and Martlet exits
-  /// with 128 + the signal. On Windows, Ctrl-C reaches the tools through the shared console and
-  /// ends Martlet with them.
+  /// with 128 + the signal once the scan stops or after a short grace, whichever comes first; a second
+  /// signal ends it at once. On Windows, Ctrl-C reaches the tools through the shared console and ends
+  /// Martlet with them.
   private func scanUntilInterrupted() async throws {
     #if os(Windows)
       try await scan()
@@ -91,16 +92,23 @@ public struct ScanCommand: AsyncParsableCommand, Sendable {
         return source
       }
       defer { sources.forEach { $0.cancel() } }
-      let interruption = try await withThrowingTaskGroup(of: Int32?.self) { group in
-        group.addTask {
-          try await self.scan()
-          return nil
-        }
-        group.addTask { await signals.first { _ in true } }
-        defer { group.cancelAll() }
-        return try await group.next()!
+      let scanning = Task { try await self.scan() }
+      let interruption = Task { () -> Int32? in
+        guard let sig = await signals.first(where: { _ in true }) else { return nil }
+        // A second one ends the process at once.
+        signal(sig, SIG_DFL)
+        scanning.cancel()
+        // Time for Subprocess to stop the running tool. Walking and parsing do not check for
+        // cancellation, so the scan is not waited for beyond it.
+        try? await Task.sleep(for: .seconds(2))
+        if !Task.isCancelled { Self.exit(withError: ExitCode(128 + sig)) }
+        return sig
       }
-      if let signal = interruption { throw ExitCode(128 + signal) }
+      let result = await scanning.result
+      // Cancelling ends the wait for a signal, or the grace once one came.
+      interruption.cancel()
+      if let signal = await interruption.value { throw ExitCode(128 + signal) }
+      try result.get()
     #endif
   }
 

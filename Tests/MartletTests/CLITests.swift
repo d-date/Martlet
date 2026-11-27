@@ -268,6 +268,69 @@ private let mono = fixturesDirectory.appendingPathComponent("repos/mono").path
     #expect(!alive, "the tool's grandchild outlived the interrupt")
   }
 
+  /// Starts `martlet scan --stdout` with standard output on a pipe nobody reads, and returns once Martlet
+  /// is writing to it. The SBOM is far larger than a pipe holds, so Martlet is then stuck in a write that
+  /// no cancellation ends, as it would be in any other long step that does not check for cancellation.
+  private func startScanStuckInAWrite() async throws -> (repo: URL, process: Process, output: Pipe) {
+    let repo = try makeTemporaryDirectory()
+    let packages = (0..<2000).map { #", "node_modules/p\#($0)": {"version": "1.0.0"}"# }.joined()
+    try write(
+      Data(#"{"lockfileVersion": 3, "packages": {"": {"name": "app"}\#(packages)}}"#.utf8),
+      to: "package-lock.json", in: repo)
+
+    let process = Process()
+    let output = Pipe()
+    process.executableURL = try martletBinary()
+    process.arguments = ["scan", repo.path, "--stdout", "--no-swift"]
+    process.standardOutput = output
+    process.standardError = FileHandle.nullDevice
+    try process.run()
+    var reader = pollfd(fd: output.fileHandleForReading.fileDescriptor, events: Int16(POLLIN), revents: 0)
+    var writing = false
+    for _ in 0..<100 where !writing { writing = poll(&reader, 1, 100) > 0 }
+    if !writing { kill(process.processIdentifier, SIGKILL) }
+    try #require(writing, "martlet never wrote the SBOM")
+    return (repo, process, output)
+  }
+
+  /// A step that never checks for cancellation does not keep an interrupted Martlet running: after a
+  /// short grace for stopping tools it exits with 128 + the signal.
+  @Test(arguments: [SIGINT, SIGTERM])
+  func interruptExitsPromptlyWhileTheScanIsStuck(signal: Int32) async throws {
+    let (repo, process, output) = try await startScanStuckInAWrite()
+    defer {
+      if process.isRunning { kill(process.processIdentifier, SIGKILL) }
+      try? output.fileHandleForReading.close()
+      try? FileManager.default.removeItem(at: repo)
+    }
+
+    let start = ContinuousClock.now
+    kill(process.processIdentifier, signal)
+    for _ in 0..<100 where process.isRunning { try await Task.sleep(for: .milliseconds(100)) }
+    try #require(!process.isRunning, "martlet kept waiting for the stuck scan")
+    #expect(process.terminationReason == .exit)
+    #expect(process.terminationStatus == 128 + signal)
+    #expect(ContinuousClock.now - start < .seconds(5))
+  }
+
+  /// A second Ctrl-C ends Martlet at once, as it ends any other program, without waiting out the grace.
+  @Test func secondInterruptEndsMartletAtOnce() async throws {
+    let (repo, process, output) = try await startScanStuckInAWrite()
+    defer {
+      if process.isRunning { kill(process.processIdentifier, SIGKILL) }
+      try? output.fileHandleForReading.close()
+      try? FileManager.default.removeItem(at: repo)
+    }
+
+    kill(process.processIdentifier, SIGINT)
+    try await Task.sleep(for: .milliseconds(300))
+    kill(process.processIdentifier, SIGINT)
+    for _ in 0..<100 where process.isRunning { try await Task.sleep(for: .milliseconds(100)) }
+    try #require(!process.isRunning)
+    #expect(process.terminationReason == .uncaughtSignal)
+    #expect(process.terminationStatus == SIGINT)
+  }
+
   /// A killed process whose parent is gone may linger as a zombie when the container's init does not
   /// reap it; it still answers `kill(pid, 0)` but is no longer running.
   private func isZombie(_ pid: pid_t) -> Bool {
