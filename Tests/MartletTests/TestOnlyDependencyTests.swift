@@ -62,6 +62,9 @@ private func scanTestOnlyFixture(includeDev: Bool) async throws -> SBOMDocument 
     if args.contains("show-dependencies") {
       return ToolOutput(status: 0, stdout: Data(showDependencies.utf8), stderr: Data())
     }
+    if args.contains("dump-package") {
+      return ToolOutput(status: 0, stdout: Data(#"{"name": "App", "targets": []}"#.utf8), stderr: Data())
+    }
     return ToolOutput(status: 1, stdout: Data(), stderr: Data("unexpected \(args)".utf8))
   }
   let options = ScanOptions(root: root, useSwift: true, includeDev: includeDev)

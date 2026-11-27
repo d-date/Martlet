@@ -13,6 +13,8 @@ private let fallbackWarning = "Swift 6.4+ not found; dependency graph is incompl
 private let unresolvedWarning = "dependencies are not resolved locally; run `swift package resolve` for a complete graph"
 private let logPackage = ComponentID(rawValue: "pkg:swift/github.com/apple/swift-log@1.17.2")
 private let swift642 = "Swift version 6.4.2 (swift-6.4.2-RELEASE)\n"
+/// `swift package dump-package` for a root manifest without binary targets.
+private let plainManifest = #"{"name": "App", "targets": [{"name": "App", "type": "regular"}]}"#
 
 /// A scan root holding `App/Package.resolved` (the v3 fixture), resolved locally unless told otherwise.
 private func rootWithResolved(resolvedLocally: Bool = true) throws -> URL {
@@ -264,6 +266,7 @@ func combinesFakeToolOutputs(resolvedListed: Bool) async throws {
       return output(stderr: "warning: build-time conditionals are not evaluated\n")
     }
     if args.contains("show-dependencies") { return output(stdout: showDeps) }
+    if args.contains("dump-package") { return output(stdout: plainManifest) }
     throw ToolMissing()
   }
   let walk = WalkResult(files: resolvedListed ? [RelativePath("App/Package.resolved")] : [])
@@ -497,6 +500,7 @@ func detectsSwiftVersion(text: String, expected: SwiftVersion) async {
         return output()
       }
       if args.contains("show-dependencies") { return ToolOutput(status: 0, stdout: showDeps, stderr: Data()) }
+      if args.contains("dump-package") { return output(stdout: plainManifest) }
       throw ToolMissing()
     }
     return await SwiftPMIntegration(runner: runner, root: root, walk: walk(RelativePath("App/Package.resolved")))
@@ -584,12 +588,16 @@ private func rootWithWorkspace(
   return root
 }
 
-/// Catalogs `App`, recording every tool call; the toolchain is 6.4.2 and every `swift package` call fails.
-private func catalogLogged(_ root: URL) async -> (CatalogResult, [[String]]) {
+/// Catalogs `App`, recording every tool call; the toolchain is 6.4.2, `dump-package` answers `manifest`
+/// and every other `swift package` call fails.
+private func catalogLogged(_ root: URL, manifest: ToolOutput = output(stdout: plainManifest)) async -> (
+  CatalogResult, [[String]]
+) {
   let calls = CallLog()
   let runner = FakeRunner { _, args in
     calls.append(args)
-    return args == ["--version"] ? output(stdout: swift642) : output(1, stderr: "stop\n")
+    if args == ["--version"] { return output(stdout: swift642) }
+    return args.contains("dump-package") ? manifest : output(1, stderr: "stop\n")
   }
   let walk = WalkResult(files: [RelativePath("App/Package.resolved")])
   let r = await SwiftPMIntegration(runner: runner, root: root, walk: walk).catalog(packageDirectory: RelativePath("App"))
@@ -653,6 +661,78 @@ func remoteBinaryArtifactsMustBeOnDisk(source: String, present: Bool, runsTools:
   let (r, calls) = await catalogLogged(root)
   #expect(calls.contains { $0.contains("generate-sbom") } == runsTools)
   #expect(r.diagnostics.contains { $0.severity == .warning && $0.message == missingArtifactsWarning } == !runsTools)
+}
+
+private let binURL = "https://example.com/Bin.zip"
+private let binChecksum = "8a4b0c6f"
+
+/// A root manifest whose binary target `Bin` is remote at `url` with `checksum`, or local when `url` is nil.
+private func manifestWithBinary(url: String? = binURL, checksum: String = binChecksum) -> ToolOutput {
+  let source = url.map { #""url": "\#($0)", "checksum": "\#(checksum)""# } ?? #""path": "Bin.xcframework""#
+  return output(stdout: #"{"name": "App", "targets": [{"name": "App", "type": "regular"}, {"name": "Bin", "type": "binary", \#(source)}]}"#)
+}
+
+/// SwiftPM downloads a remote binary target of the root manifest that the workspace state does not
+/// record as downloaded from the same URL and checksum, as after adding one since the last resolve.
+/// Dependency manifests are pinned, so only the root manifest can add one.
+@Test(arguments: [
+  // Recorded and on disk: nothing to download.
+  (manifestWithBinary(), "root", "Bin", binURL, binChecksum, true, true),
+  // Added to the manifest since the last resolve.
+  (manifestWithBinary(), "root", nil, binURL, binChecksum, true, false),
+  // Recorded, but its directory is gone.
+  (manifestWithBinary(), "root", "Bin", binURL, binChecksum, false, false),
+  // The manifest now names another URL or checksum.
+  (manifestWithBinary(url: "https://example.com/Bin-2.zip"), "root", "Bin", binURL, binChecksum, true, false),
+  (manifestWithBinary(checksum: "ffff"), "root", "Bin", binURL, binChecksum, true, false),
+  // Only a dependency's target of the same name is recorded.
+  (manifestWithBinary(), "remoteSourceControl", "Bin", binURL, binChecksum, true, false),
+  // A local binary target needs no download.
+  (manifestWithBinary(url: nil), "root", nil, binURL, binChecksum, true, true),
+] as [(ToolOutput, String, String?, String, String, Bool, Bool)])
+func rootManifestRemoteBinaryTargetsMustBeDownloaded(
+  manifest: ToolOutput, kind: String, recordedTarget: String?, url: String, checksum: String, present: Bool,
+  runsTools: Bool
+) async throws {
+  let dependencies = [
+    checkout("swift-argument-parser", revision: parserRevision), checkout("swift-log", revision: logRevision),
+  ]
+  let root = try rootWithWorkspace(
+    state: workspaceState(dependencies), checkouts: ["swift-argument-parser", "swift-log"])
+  defer { try? FileManager.default.removeItem(at: root) }
+  let artifact = root.appendingPathComponent("App/.build/artifacts/app/Bin/Bin.xcframework", isDirectory: true)
+  if present { try FileManager.default.createDirectory(at: artifact, withIntermediateDirectories: true) }
+  let path = String(decoding: try JSONEncoder().encode(artifact.path), as: UTF8.self)
+  let entries = recordedTarget.map { target in
+    ["""
+      {"kind": {"xcframework": {}}, "packageRef": {"identity": "app", "kind": "\(kind)", "location": "/App", "name": "App"},
+       "path": \(path), "source": {"type": "remote", "url": "\(url)", "checksum": "\(checksum)"}, "targetName": "\(target)"}
+      """]
+  } ?? []
+  try Data(workspaceState(dependencies, artifacts: entries).utf8)
+    .write(to: root.appendingPathComponent("App/.build/workspace-state.json"))
+  let (r, calls) = await catalogLogged(root, manifest: manifest)
+  #expect(calls.filter { $0.contains("dump-package") }.allSatisfy { $0.contains("--disable-automatic-resolution") })
+  #expect(calls.contains { $0.contains("generate-sbom") } == runsTools)
+  #expect(r.diagnostics.contains { $0.severity == .warning && $0.message == missingArtifactsWarning } == !runsTools)
+}
+
+/// A root manifest that cannot be evaluated could hide a remote binary target, so no other tool runs.
+@Test(arguments: [output(1, stderr: "error: invalid manifest\n"), output(stdout: "not json")])
+func unreadableRootManifestRunsNoOtherTools(manifest: ToolOutput) async throws {
+  let dependencies = [
+    checkout("swift-argument-parser", revision: parserRevision), checkout("swift-log", revision: logRevision),
+  ]
+  let root = try rootWithWorkspace(
+    state: workspaceState(dependencies), checkouts: ["swift-argument-parser", "swift-log"])
+  defer { try? FileManager.default.removeItem(at: root) }
+  let (r, calls) = await catalogLogged(root, manifest: manifest)
+  #expect(calls.contains { $0.contains("dump-package") })
+  #expect(!calls.contains { $0.contains("generate-sbom") || $0.contains("show-dependencies") })
+  #expect(r.source == RelativePath("App/Package.resolved"))
+  #expect(r.components.contains { $0.id == logPackage })
+  #expect(r.completeness != .complete && r.completeness != .unknown)
+  #expect(r.diagnostics.contains { $0.severity == .warning && $0.message.contains("dump-package") })
 }
 
 /// A state Martlet cannot read could hide a missing checkout, so it is treated like one.

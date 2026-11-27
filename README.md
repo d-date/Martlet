@@ -138,13 +138,13 @@ By default Martlet runs `swift package generate-sbom`. That command needs the de
 
 ### Scanning untrusted repositories
 
-`swift package generate-sbom` and `show-dependencies` evaluate `Package.swift`, and a manifest is Swift code that runs on your machine. The sandbox SwiftPM applies on macOS limits what it can do, but it is still code from the repository. For a repository you do not trust, use `--no-swift`. Martlet then reads `Package.resolved` as data and runs nothing, not even `git` for the timestamp: `--timestamp auto` uses `SOURCE_DATE_EPOCH` or else 1970-01-01.
+`swift package dump-package`, `generate-sbom` and `show-dependencies` evaluate `Package.swift`, and a manifest is Swift code that runs on your machine. The sandbox SwiftPM applies on macOS limits what it can do, but it is still code from the repository. For a repository you do not trust, use `--no-swift`. Martlet then reads `Package.resolved` as data and runs nothing, not even `git` for the timestamp: `--timestamp auto` uses `SOURCE_DATE_EPOCH` or else 1970-01-01.
 
 ### No network by default
 
-Martlet makes no network requests of its own, and does not look up licenses or hashes online. For Swift it runs the local `swift` tool with `--disable-automatic-resolution`, so SwiftPM does not re-resolve. Martlet runs it only for a package whose `.build/workspace-state.json` it can read and whose checkouts match its `Package.resolved`: every pin checked out under `.build` at its pinned revision and its pinned version or branch, or downloaded at its pinned registry version, and every remote binary artifact the workspace state records present on disk. Otherwise it reads `Package.resolved` instead and warns.
+Martlet makes no network requests of its own, and does not look up licenses or hashes online. For Swift it runs the local `swift` tool with `--disable-automatic-resolution`, so SwiftPM does not re-resolve. Martlet runs it only for a package whose `.build/workspace-state.json` it can read and whose checkouts match its `Package.resolved`: every pin checked out under `.build` at its pinned revision and its pinned version or branch, or downloaded at its pinned registry version, and every remote binary artifact the workspace state records present on disk. Before `generate-sbom` it runs `swift package dump-package`, which evaluates the root `Package.swift` without resolving or fetching, and checks that the workspace state records every remote binary target of that manifest as downloaded from the same URL and checksum. Dependency manifests are pinned and their checkouts checked, so only the root manifest can add one. If any check fails, it reads `Package.resolved` instead and warns.
 
-Two gaps remain. SwiftPM can still download a remote binary target that the workspace state does not record yet (one added to a manifest since the last resolve, which Martlet cannot see without evaluating the manifest) and prebuilt artifacts that `.build` lacks, and Martlet does not compare a `Package.resolved` that the scan skips or cannot read. `--no-swift` rules out network access entirely.
+Two gaps remain. SwiftPM can still download prebuilt artifacts that `.build` lacks, and Martlet does not compare a `Package.resolved` that the scan skips or cannot read. `--no-swift` rules out network access entirely.
 
 ### purl notes
 
