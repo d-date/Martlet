@@ -27,6 +27,11 @@ import Testing
   ("dir@x/y:z", "dir@x/y:z"),
   ("C:/a@b", "C:/a@b"),
   ("https://github.com/o/r", "https://github.com/o/r"),
+  // The authority ends at the query or fragment too, so an '@' there is not userinfo.
+  ("https://host.example?ref=a@b", "https://host.example?ref=a@b"),
+  ("https://host.example#a@b", "https://host.example#a@b"),
+  ("https://u:p@host?ref=a@b", "https://host?ref=a@b"),
+  ("https://u:p@host#a@b", "https://host#a@b"),
   ("/abs/path", "/abs/path"),
   ("", ""),
 ])
@@ -47,6 +52,7 @@ func removingUserinfoDropsCredentials(url: String, expected: String) {
   ("'user@host:path' and git@github.com:o/r.git", "'host:path' and git@github.com:o/r.git"),
   ("mail me@example.com about it", "mail me@example.com about it"),
   ("(https://a:b@x)", "(https://x)"),
+  ("see https://host.example?ref=a@b and https://u:p@host#a@b", "see https://host.example?ref=a@b and https://host#a@b"),
 ])
 func removingURLUserinfoScrubsEveryURLInText(text: String, expected: String) {
   #expect(removingURLUserinfo(in: text) == expected)
