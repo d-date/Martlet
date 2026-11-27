@@ -14,7 +14,7 @@ enum TimestampOption: String, ExpressibleByArgument, CaseIterable {
   case auto, now
 }
 
-public struct ScanCommand: AsyncParsableCommand {
+public struct ScanCommand: AsyncParsableCommand, Sendable {
   public static let configuration = CommandConfiguration(
     commandName: "scan", abstract: "Scan a directory and write an SBOM.")
 
@@ -62,7 +62,7 @@ public struct ScanCommand: AsyncParsableCommand {
   /// Runtime failures (scan or write errors) exit 2, apart from --fail-on (1) and usage errors (64).
   public func run() async throws {
     do {
-      try await scan()
+      try await scanUntilInterrupted()
     } catch let code as ExitCode {
       throw code
     } catch let error as ValidationError {
@@ -73,10 +73,38 @@ public struct ScanCommand: AsyncParsableCommand {
     }
   }
 
-  private func scan() async throws {
-    #if !os(Windows)
-      ProcessToolRunner.forwardTerminationSignals()
+  /// Tools run in their own process group, so a terminal's Ctrl-C reaches only Martlet. On SIGINT or
+  /// SIGTERM the scan's task is cancelled, which kills the running tool's group, and Martlet exits
+  /// with 128 + the signal. On Windows, Ctrl-C reaches the tools through the shared console and
+  /// ends Martlet with them.
+  private func scanUntilInterrupted() async throws {
+    #if os(Windows)
+      try await scan()
+    #else
+      let (signals, received) = AsyncStream.makeStream(of: Int32.self)
+      let sources = [SIGINT, SIGTERM].map { sig in
+        // Ignored, so the signal reaches the source instead of ending the process at once.
+        signal(sig, SIG_IGN)
+        let source = DispatchSource.makeSignalSource(signal: sig, queue: .global())
+        source.setEventHandler { received.yield(sig) }
+        source.resume()
+        return source
+      }
+      defer { sources.forEach { $0.cancel() } }
+      let interruption = try await withThrowingTaskGroup(of: Int32?.self) { group in
+        group.addTask {
+          try await self.scan()
+          return nil
+        }
+        group.addTask { await signals.first { _ in true } }
+        defer { group.cancelAll() }
+        return try await group.next()!
+      }
+      if let signal = interruption { throw ExitCode(128 + signal) }
     #endif
+  }
+
+  private func scan() async throws {
     let formats = try formats()
     let root = URL(fileURLWithPath: path, isDirectory: true).standardizedFileURL
     let rules = ExcludeRules(
@@ -95,6 +123,8 @@ public struct ScanCommand: AsyncParsableCommand {
       // --no-swift promises that nothing from the repository runs, so git is not asked either.
       gitCommitTime: { noSwift ? nil : await Self.gitCommitTime(root) })
     let meta = DocumentMetadata(timestamp: time, toolVersion: martletVersion)
+    // An interrupted scan writes nothing.
+    try Task.checkCancellation()
 
     let outputURL = URL(fileURLWithPath: outputDir, isDirectory: true)
     if !stdout { try FileManager.default.createDirectory(at: outputURL, withIntermediateDirectories: true) }
