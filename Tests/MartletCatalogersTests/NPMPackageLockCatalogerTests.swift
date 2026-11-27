@@ -803,3 +803,39 @@ func entriesThatAreNotAnObjectAreMalformed(json: String, key: String) {
       """)
   #expect(r.roots == [id("@x_node_modules/y", "1.0.0")])
 }
+
+/// A dependency map that is there but not an object of strings says nothing about the dependencies, so
+/// they are unknown: a warning, and an incomplete graph rather than one that drops the edges silently. A
+/// null map is an absent one.
+@Test(arguments: [
+  // v3 install
+  (#"{"lockfileVersion": 3, "packages": {"": {"dependencies": {"a": "1.0.0"}}, "node_modules/a": {"version": "1.0.0", "dependencies": {"b": 1}}, "node_modules/b": {"version": "1.0.0"}}}"#,
+   [String: String](), "'dependencies' of 'node_modules/a'"),
+  // v3 root, every map the project's graph reads
+  (#"{"lockfileVersion": 3, "packages": {"": {"dependencies": {"a": {"x": 1}}}, "node_modules/a": {"version": "1.0.0"}}}"#,
+   [:], "'dependencies' of the project"),
+  (#"{"lockfileVersion": 3, "packages": {"": {"devDependencies": ["a"]}, "node_modules/a": {"version": "1.0.0"}}}"#,
+   [:], "'devDependencies' of the project"),
+  (#"{"lockfileVersion": 3, "packages": {"": {"optionalDependencies": "a"}, "node_modules/a": {"version": "1.0.0"}}}"#,
+   [:], "'optionalDependencies' of the project"),
+  (#"{"lockfileVersion": 3, "packages": {"": {"peerDependencies": {"a": null}}, "node_modules/a": {"version": "1.0.0"}}}"#,
+   [:], "'peerDependencies' of the project"),
+  // v1 `requires`
+  (#"{"lockfileVersion": 1, "dependencies": {"a": {"version": "1.0.0", "requires": {"b": true}}, "b": {"version": "1.0.0"}}}"#,
+   ["package.json": #"{"dependencies": {"a": "1.0.0"}}"#], "'requires' of 'node_modules/a'"),
+  // package.json beside a v1 lock
+  (#"{"lockfileVersion": 1, "dependencies": {"a": {"version": "1.0.0"}}}"#,
+   ["package.json": #"{"dependencies": ["a"]}"#], "'dependencies' of the project"),
+])
+func dependencyMapThatIsNotStringsMakesTheGraphIncomplete(json: String, files: [String: String], map: String) throws {
+  let r = try run(json: json, files: files)
+  #expect(r.completeness != .complete)
+  #expect(r.diagnostics.contains { $0.severity == .warning && $0.message.contains(map) }, "\(r.diagnostics)")
+}
+
+@Test func nullDependencyMapIsAbsent() throws {
+  let r = try run(
+    json: #"{"lockfileVersion": 3, "packages": {"": {"dependencies": {"a": "1.0.0"}, "devDependencies": null}, "node_modules/a": {"version": "1.0.0", "dependencies": null}}}"#)
+  #expect(r.completeness == .complete)
+  #expect(r.diagnostics.isEmpty)
+}
