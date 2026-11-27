@@ -138,7 +138,7 @@ public struct PackageURL: Hashable, Comparable, Sendable, CustomStringConvertibl
     var path: Substring
     var scheme = ""
 
-    if let schemeEnd = gitURL.firstRange(of: "://") {
+    if let schemeEnd = schemeSeparator(gitURL) {
       scheme = gitURL[..<schemeEnd.lowerBound].lowercased()
       let afterScheme = gitURL[schemeEnd.upperBound...]
       guard let slash = afterScheme.firstIndex(of: "/") else { return nil }

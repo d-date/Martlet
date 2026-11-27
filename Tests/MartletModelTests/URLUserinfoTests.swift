@@ -44,6 +44,9 @@ import Testing
   ("deploy:s@host:/srv/r.git", "host:/srv/r.git"),
   ("deploy@host:team/lib#a@b.git", "host:team/lib#a@b.git"),
   ("deploy@host:team/my repo?%20.git", "host:team/my repo?%20.git"),
+  // A `://` that does not follow a scheme is part of an scp path.
+  ("deploy:s@host:team/a://b.git", "host:team/a://b.git"),
+  ("git+ssh://deploy@host/r.git", "git+ssh://host/r.git"),
 ])
 func removingUserinfoDropsCredentials(url: String, expected: String) {
   #expect(removingUserinfo(url) == expected)
@@ -68,6 +71,7 @@ func removingUserinfoDropsCredentials(url: String, expected: String) {
   ("fatal: deploy@[fe80::1]:o/r.git and git@[::1]:o/r.git", "fatal: [fe80::1]:o/r.git and git@[::1]:o/r.git"),
   ("at https://u:p@[::1]:8443/o/r", "at https://[::1]:8443/o/r"),
   ("at deploy@host:~deploy/r.git and deploy@host:/srv/r#a@b", "at host:~deploy/r.git and host:/srv/r#a@b"),
+  ("fatal: deploy:s@host:team/a://b.git", "fatal: host:team/a://b.git"),
 ])
 func removingURLUserinfoScrubsEveryURLInText(text: String, expected: String) {
   #expect(removingURLUserinfo(in: text) == expected)

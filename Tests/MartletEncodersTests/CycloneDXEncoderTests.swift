@@ -161,6 +161,7 @@ private func component(_ id: ComponentID, in json: [String: Any]) -> [String: An
     ("deploy:secret@github.com:team@work/r.git", "ssh://github.com/~/team@work/r.git"),
     ("deploy:p@ss:word@github.com:o/r.git", "ssh://github.com/~/o/r.git"),
     ("deploy:secret@[::1]:/srv/r.git", "ssh://[::1]/srv/r.git"),
+    ("deploy:secret@github.com:team/a://r.git", "ssh://github.com/~/team/a://r.git"),
   ])
   func vcsCredentialsAreDropped(url: String, published: String) throws {
     let id = ComponentID.purl(PackageURL.swift(gitURL: "https://github.com/o/r.git", version: "1.0.0")!)
