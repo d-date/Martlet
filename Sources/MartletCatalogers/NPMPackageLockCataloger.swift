@@ -115,6 +115,19 @@ private struct Lock: Decodable {
   }
 }
 
+/// The `[name: spec]` map at `key`; one that is present and not null but not an object of strings is
+/// empty and its key is added to `malformed`.
+private func dependencyMap<K: CodingKey>(
+  _ c: KeyedDecodingContainer<K>, _ key: K, malformed: inout [String]
+) -> [String: String] {
+  guard c.contains(key), (try? c.decodeNil(forKey: key)) == false else { return [:] }
+  guard let map = try? c.decode([String: String].self, forKey: key) else {
+    malformed.append(key.stringValue)
+    return [:]
+  }
+  return map
+}
+
 /// One `packages` entry (v2/v3), or a v1 entry converted to the same shape.
 private struct Entry: Decodable {
   var name: String?
@@ -131,6 +144,9 @@ private struct Entry: Decodable {
   var devDependencies: [String: String] = [:]
   /// Workspace globs, relative to the lock file's directory; only the root entry has them.
   var workspaces: [String] = []
+  /// Dependency maps that are present but not objects of strings, by their key in the file; their
+  /// dependencies are unknown.
+  var malformedMaps: [String] = []
 
   private enum Keys: String, CodingKey {
     case name, version, resolved, integrity, link, dev, optional, license
@@ -156,10 +172,12 @@ private struct Entry: Decodable {
     optional = get(.optional, Bool.self) ?? false
     // Old locks may carry an object or array here; only SPDX-style strings are kept.
     license = get(.license, String.self).flatMap { $0.isEmpty ? nil : $0 }
-    dependencies = get(.dependencies, [String: String].self) ?? [:]
-    optionalDependencies = get(.optionalDependencies, [String: String].self) ?? [:]
-    peerDependencies = get(.peerDependencies, [String: String].self) ?? [:]
-    devDependencies = get(.devDependencies, [String: String].self) ?? [:]
+    var malformed: [String] = []
+    dependencies = dependencyMap(c, .dependencies, malformed: &malformed)
+    optionalDependencies = dependencyMap(c, .optionalDependencies, malformed: &malformed)
+    peerDependencies = dependencyMap(c, .peerDependencies, malformed: &malformed)
+    devDependencies = dependencyMap(c, .devDependencies, malformed: &malformed)
+    malformedMaps = malformed
     workspaces = get(.workspaces, [String].self) ?? get(.workspaces, WorkspaceObject.self)?.packages ?? []
   }
 }
@@ -172,6 +190,8 @@ private struct LegacyEntry: Decodable {
   var dev = false
   var optional = false
   var requires: [String: String] = [:]
+  /// `["requires"]` when it is present but not an object of strings.
+  var malformedMaps: [String] = []
   var dependencies: [String: Lenient<LegacyEntry>] = [:]
 
   private enum Keys: String, CodingKey {
@@ -188,7 +208,7 @@ private struct LegacyEntry: Decodable {
     integrity = get(.integrity, String.self)
     dev = get(.dev, Bool.self) ?? false
     optional = get(.optional, Bool.self) ?? false
-    requires = get(.requires, [String: String].self) ?? [:]
+    requires = dependencyMap(c, .requires, malformed: &malformedMaps)
     dependencies = get(.dependencies, [String: Lenient<LegacyEntry>].self) ?? [:]
   }
 }
@@ -213,6 +233,7 @@ extension NPMPackageLockCataloger {
       entry.dev = legacy.dev
       entry.optional = legacy.optional
       entry.dependencies = legacy.requires
+      entry.malformedMaps = legacy.malformedMaps
       entries[key] = entry
       flatten(legacy.dependencies, prefix: key + "/", into: &entries, skip: skip)
     }
@@ -313,6 +334,21 @@ private struct Graph {
       roots = Set(unreferenced.isEmpty ? topIDs : unreferenced)
     }
 
+    // Every map the graph above read: dev dependencies count for project entries only.
+    var unknownMaps: [String] = []
+    func checkMaps(_ entry: Entry, owner: String, isProject: Bool) {
+      for map in entry.malformedMaps where map != "devDependencies" || isProject {
+        unknownMaps.append("'\(map)' of \(owner)")
+      }
+    }
+    if let root { checkMaps(root, owner: "the project", isProject: true) }
+    for key in keys where key != "" && entries[key]?.link != true && (keyToID[key] != nil || isMember(key)) {
+      checkMaps(entries[key]!, owner: "'\(key)'", isProject: Self.isProject(key))
+    }
+    for map in unknownMaps { warn("Ignored \(map): not an object of version strings, so its dependencies are unknown") }
+    if !unknownMaps.isEmpty {
+      incompleteReasons.append("dependencies unknown: " + unknownMaps.joined(separator: ", "))
+    }
     if !outsideScanRoot.isEmpty {
       incompleteReasons.append("outside the scan root: " + outsideScanRoot.joined(separator: ", "))
     }
