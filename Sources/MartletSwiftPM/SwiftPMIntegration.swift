@@ -72,10 +72,12 @@ public struct SwiftPMIntegration {
     let packagePath = Self.realPath(url(packageDirectory)).path
     let message: String
     do {
-      guard try await rootBinaryTargetsAreDownloaded(packagePath, state) else {
+      // `dump-package` evaluates the manifest without resolving or fetching anything.
+      let manifest = try await swiftPackage(packagePath, "dump-package", [])
+      guard try rootBinaryTargetsAreDownloaded(manifest, state) else {
         return resolvedFallback(packageDirectory, reason: Self.missingArtifactsWarning)
       }
-      return try await native(packageDirectory, packagePath: packagePath)
+      return try await native(packageDirectory, packagePath: packagePath, manifest: manifest)
     } catch let failure as Failure {
       message = failure.message
     } catch {
@@ -150,14 +152,13 @@ public struct SwiftPMIntegration {
   /// Whether every remote binary target of the root manifest is downloaded: SwiftPM downloads one that
   /// the workspace state does not record for the root from the same URL and checksum, or whose artifact
   /// is gone, as after adding it to the manifest since the last resolve. Dependency manifests are pinned
-  /// and their checkouts checked, so only the root manifest can add one. `dump-package` evaluates the
-  /// manifest without resolving or fetching anything.
-  private func rootBinaryTargetsAreDownloaded(_ packagePath: String, _ state: WorkspaceState) async throws -> Bool {
+  /// and their checkouts checked, so only the root manifest can add one. `dump` is the root manifest as
+  /// `dump-package` prints it.
+  private func rootBinaryTargetsAreDownloaded(_ dump: Data, _ state: WorkspaceState) throws -> Bool {
     struct Manifest: Decodable {
       struct Target: Decodable { let name: String, type: String, url: String?, checksum: String? }
       let targets: [Target]
     }
-    let dump = try await swiftPackage(packagePath, "dump-package", [])
     guard let manifest = try? JSONDecoder().decode(Manifest.self, from: dump) else {
       throw Failure(message: "swift package dump-package printed a manifest Martlet cannot read")
     }
@@ -219,7 +220,9 @@ public struct SwiftPMIntegration {
     }
   }
 
-  private func native(_ packageDirectory: RelativePath, packagePath: String) async throws -> CatalogResult {
+  private func native(_ packageDirectory: RelativePath, packagePath: String, manifest: Data) async throws
+    -> CatalogResult
+  {
     let outputDirectory = try makePrivateTemporaryDirectory(prefix: "martlet-sbom-")
     defer { try? FileManager.default.removeItem(at: outputDirectory) }
 
@@ -235,7 +238,7 @@ public struct SwiftPMIntegration {
     let resolvedPath = packageDirectory.appending("Package.resolved")
     let resolved = try? walked.read(resolvedPath)
     let r = try NativeSBOMReader.read(
-      cyclonedx: cyclonedx, showDependencies: showDependencies, resolved: resolved,
+      cyclonedx: cyclonedx, showDependencies: showDependencies, resolved: resolved, packageDump: manifest,
       packageDirectory: packageDirectory, scanRoot: root.path)
     // One that is there but cannot be read is reported like a malformed one; the reader marks the graph
     // incomplete when a package needed its revision.
