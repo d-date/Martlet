@@ -72,7 +72,7 @@ Scan a directory and write a CycloneDX 1.6 file:
 martlet scan path/to/repo -o out
 ```
 
-The file name comes from the scanned directory. Scanning `repo` writes `out/repo.cdx.json`. Use `--name` to set the name of the top-level component and of the files.
+The file name comes from the scanned directory. Scanning `repo` writes `out/repo.cdx.json`. Use `--name` to set the name of the top-level component and of the files. A file or symlink already at that path is replaced; a symlink is not followed.
 
 Write more than one format in one run:
 
