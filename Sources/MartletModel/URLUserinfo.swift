@@ -11,13 +11,18 @@ public func removingUserinfo(_ url: String) -> String {
 }
 
 /// `[userinfo@]host:path` without the userinfo, unless it is `git`. The userinfo and host come before the
-/// first `/`; the host is not empty and is followed by `:`.
+/// first `/`. The userinfo ends at an `@` followed by a non-empty host free of `@` and `:` and then `:`; the
+/// path may hold `@` too (`host:team@work/repo`), and the password may hold `@` and `:`. When several `@`
+/// qualify, as in `a@b:c@d:e`, the last one wins, so a possible credential is removed rather than kept.
 private func removingSCPUserinfo(_ location: String) -> String {
   let beforePath = location.prefix { $0 != "/" }
-  guard let at = beforePath.lastIndex(of: "@"), location[..<at] != "git" else { return location }
-  let rest = beforePath[location.index(after: at)...]
-  guard let colon = rest.firstIndex(of: ":"), colon != rest.startIndex else { return location }
-  return String(location[rest.startIndex...])
+  let at = beforePath.indices.last { index in
+    guard beforePath[index] == "@" else { return false }
+    let host = beforePath[beforePath.index(after: index)...].prefix { $0 != "@" && $0 != ":" }
+    return !host.isEmpty && host.endIndex < beforePath.endIndex && beforePath[host.endIndex] == ":"
+  }
+  guard let at, location[..<at] != "git" else { return location }
+  return String(location[location.index(after: at)...])
 }
 
 /// `text` with the userinfo of every `scheme://` URL and scp-style remote in it removed as
