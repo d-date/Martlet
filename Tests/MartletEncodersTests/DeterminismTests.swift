@@ -113,7 +113,12 @@ private let epoch = DocumentMetadata(timestamp: Date(timeIntervalSince1970: 0), 
     let published = digest("https://example.com/a.git")
     #expect(digest("https://user:secret@example.com/a.git") == published)
     #expect(digest("https://token@example.com/a.git") == published)
-    #expect(digest("git@example.com:a.git") == digest("ssh://git@example.com/a.git"))
+    // An scp-style path is home-relative unless it starts with `/`, and its characters are literal.
+    #expect(digest("git@example.com:a.git") == digest("ssh://git@example.com/~/a.git"))
+    #expect(digest("git@example.com:a.git") != digest("git@example.com:/a.git"))
+    #expect(digest("git@example.com:/a.git") == digest("ssh://git@example.com/a.git"))
+    #expect(digest("git@example.com:my%20a.git") != digest("git@example.com:my a.git"))
+    #expect(digest("git@example.com:a#b.git") != digest("git@example.com:a.git"))
     #expect(digest("https://example.com/b.git") != published)
   }
 
