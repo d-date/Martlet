@@ -55,6 +55,25 @@ private func versionOnly(_ version: String) -> @Sendable (String, [String]) thro
   #expect(log.all == [["--version"]])
 }
 
+/// Cancelling the scan stops a `swift --version` that is still running instead of waiting for it.
+@Test func cancellingTheCatalogStopsTheToolchainCheck() async throws {
+  struct SlowVersionRunner: ToolRunner {
+    func run(_ executable: String, _ args: [String], cwd: URL) async throws -> ToolOutput {
+      try await Task.sleep(for: .seconds(10))
+      return output(stdout: swift642)
+    }
+  }
+  let root = try rootWithResolved()
+  defer { try? FileManager.default.removeItem(at: root) }
+  let integration = SwiftPMIntegration(runner: SlowVersionRunner(), root: root)
+  let start = ContinuousClock.now
+  let catalog = Task { await integration.catalog(packageDirectory: RelativePath("App")) }
+  try await Task.sleep(for: .milliseconds(200))
+  catalog.cancel()
+  _ = await catalog.value
+  #expect(ContinuousClock.now - start < .seconds(5))
+}
+
 /// swiftly picks the toolchain from `.swift-version` in the working directory, so the version check
 /// must run where `swift package` runs.
 @Test func detectsTheToolchainInTheDirectorySwiftPackageRunsIn() async throws {
