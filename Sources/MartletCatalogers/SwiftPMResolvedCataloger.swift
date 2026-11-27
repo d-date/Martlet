@@ -153,7 +153,7 @@ extension SwiftPMResolvedCataloger {
       let isDrive = host.count == 1 && host.first!.isASCII && host.first!.isLetter
       if !host.isEmpty, !host.contains("/"), !host.contains("\\"), !isDrive { return false }
     }
-    return !location.contains("://") && !location.contains("@")
+    return schemeSeparator(location) == nil && !location.contains("@")
   }
 
   fileprivate static func component(for pin: Pin, foundIn path: RelativePath) -> Result<Component, Skip> {

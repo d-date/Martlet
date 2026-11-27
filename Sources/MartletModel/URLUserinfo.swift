@@ -51,7 +51,7 @@ public func scpParts(_ location: String) -> (authority: Substring, path: Substri
 
 /// The `://` that ends `location`'s scheme, or nil when `location` does not start with `scheme://`. A `://`
 /// after anything else, such as in the scp-style `host:team/a://b`, is not one.
-func schemeSeparator(_ location: String) -> Range<String.Index>? {
+public func schemeSeparator(_ location: String) -> Range<String.Index>? {
   guard let separator = location.firstRange(of: "://") else { return nil }
   let scheme = location[..<separator.lowerBound]
   guard let first = scheme.first, first.isASCII, first.isLetter,
