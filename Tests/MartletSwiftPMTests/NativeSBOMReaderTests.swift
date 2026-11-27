@@ -12,7 +12,7 @@ private func readSample() throws -> CatalogResult {
   try NativeSBOMReader.read(
     cyclonedx: fixture("swiftpm/native-sample.cdx.json"),
     showDependencies: fixture("swiftpm/show-deps-sample.json"),
-    resolved: fixture("swiftpm/resolved-v3.json"), packageDirectory: RelativePath("."),
+    resolved: fixture("swiftpm/resolved-v3.json"), packageDump: nil, packageDirectory: RelativePath("."),
     scanRoot: "/FIXTURE")
 }
 
@@ -51,7 +51,7 @@ private func readSample() throws -> CatalogResult {
 @Test func revisionIsAbsentWithoutResolvedFile() throws {
   let r = try NativeSBOMReader.read(
     cyclonedx: fixture("swiftpm/native-sample.cdx.json"),
-    showDependencies: fixture("swiftpm/show-deps-sample.json"), resolved: nil,
+    showDependencies: fixture("swiftpm/show-deps-sample.json"), resolved: nil, packageDump: nil,
     packageDirectory: RelativePath("."), scanRoot: "/FIXTURE")
   let logPackage = try #require(r.components.first { $0.id == log })
   #expect(logPackage.vcs == VCSReference(url: "https://github.com/apple/swift-log", revision: nil))
@@ -90,7 +90,7 @@ func pathDependenciesAreLocalToScanRoot(scanRoot: String, separator: String) thr
   let r = try NativeSBOMReader.read(
     cyclonedx: Data(pathdepCycloneDX.utf8),
     showDependencies: Data(pathdepShowDependencies(root: base, separator: separator).utf8),
-    resolved: nil, packageDirectory: RelativePath("App"), scanRoot: scanRoot)
+    resolved: nil, packageDump: nil, packageDirectory: RelativePath("App"), scanRoot: scanRoot)
   let app = ComponentID.local(RelativePath("App"))
   let lib = ComponentID.local(RelativePath("Lib"))
   #expect(r.roots == [app])
@@ -106,7 +106,7 @@ func pathDependenciesAreLocalToScanRoot(scanRoot: String, separator: String) thr
                        "path": "/w/shared/Lib", "dependencies": []}]}
     """
   let r = try NativeSBOMReader.read(
-    cyclonedx: Data(pathdepCycloneDX.utf8), showDependencies: Data(show.utf8), resolved: nil,
+    cyclonedx: Data(pathdepCycloneDX.utf8), showDependencies: Data(show.utf8), resolved: nil, packageDump: nil,
     packageDirectory: RelativePath("App"), scanRoot: "/w/repo")
   // A `../` ID would depend on where the scan root is checked out, so the SBOM would not be reproducible.
   #expect(!r.components.contains { $0.id.rawValue.contains("..") })
@@ -118,7 +118,7 @@ func pathDependenciesAreLocalToScanRoot(scanRoot: String, separator: String) thr
 @Test func malformedNativeOutputThrows() {
   #expect(throws: (any Error).self) {
     try NativeSBOMReader.read(
-      cyclonedx: Data("{".utf8), showDependencies: Data("{}".utf8), resolved: nil,
+      cyclonedx: Data("{".utf8), showDependencies: Data("{}".utf8), resolved: nil, packageDump: nil,
       packageDirectory: RelativePath("."), scanRoot: "/")
   }
 }
@@ -128,7 +128,7 @@ func pathDependenciesAreLocalToScanRoot(scanRoot: String, separator: String) thr
   let resolved = try fixture("swiftpm/branch-pin/Package.resolved")
   let r = try NativeSBOMReader.read(
     cyclonedx: fixture("swiftpm/native-sample.cdx.json"),
-    showDependencies: fixture("swiftpm/branch-pin/show-deps.json"), resolved: resolved,
+    showDependencies: fixture("swiftpm/branch-pin/show-deps.json"), resolved: resolved, packageDump: nil,
     packageDirectory: RelativePath("."), scanRoot: "/FIXTURE")
   let revision = "c7413d967b97aae67c46452bf7645bdb7b200e8e"
   let expected = ComponentID(rawValue: "pkg:swift/github.com/apple/swift-log@\(revision)")
@@ -156,7 +156,7 @@ func pathDependenciesAreLocalToScanRoot(scanRoot: String, separator: String) thr
   bom["dependencies"] = deps
   let r = try NativeSBOMReader.read(
     cyclonedx: JSONSerialization.data(withJSONObject: bom), showDependencies: fixture("swiftpm/show-deps-sample.json"),
-    resolved: nil, packageDirectory: RelativePath("."), scanRoot: "/FIXTURE")
+    resolved: nil, packageDump: nil, packageDirectory: RelativePath("."), scanRoot: "/FIXTURE")
   guard case .incomplete = r.completeness else {
     Issue.record("expected incomplete, got \(r.completeness)")
     return
@@ -170,7 +170,7 @@ func pathDependenciesAreLocalToScanRoot(scanRoot: String, separator: String) thr
     .replacingOccurrences(of: "https://github.com/apple/swift-log", with: "https://user:secret@nowhere")
   let r = try NativeSBOMReader.read(
     cyclonedx: fixture("swiftpm/native-sample.cdx.json"), showDependencies: Data(showDeps.utf8),
-    resolved: nil, packageDirectory: RelativePath("."), scanRoot: "/FIXTURE")
+    resolved: nil, packageDump: nil, packageDirectory: RelativePath("."), scanRoot: "/FIXTURE")
   let message = try #require(r.diagnostics.first { $0.message.contains("cannot derive") }?.message)
   #expect(message.contains("'https://nowhere'"))
   #expect(!message.contains("secret"))
@@ -182,7 +182,7 @@ func pathDependenciesAreLocalToScanRoot(scanRoot: String, separator: String) thr
 func branchPinWithoutItsRevisionIsIncomplete(resolved: String?) throws {
   let r = try NativeSBOMReader.read(
     cyclonedx: fixture("swiftpm/native-sample.cdx.json"),
-    showDependencies: fixture("swiftpm/branch-pin/show-deps.json"), resolved: resolved.map { Data($0.utf8) },
+    showDependencies: fixture("swiftpm/branch-pin/show-deps.json"), resolved: resolved.map { Data($0.utf8) }, packageDump: nil,
     packageDirectory: RelativePath("."), scanRoot: "/FIXTURE")
   guard case .incomplete = r.completeness else {
     Issue.record("expected incomplete, got \(r.completeness)")

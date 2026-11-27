@@ -12,7 +12,7 @@ private func nativeDocument() throws -> SBOMDocument {
   let result = try NativeSBOMReader.read(
     cyclonedx: Data(contentsOf: swiftpm.appendingPathComponent("native-sample.cdx.json")),
     showDependencies: Data(contentsOf: swiftpm.appendingPathComponent("show-deps-sample.json")),
-    resolved: Data(contentsOf: swiftpm.appendingPathComponent("resolved-v3.json")),
+    resolved: Data(contentsOf: swiftpm.appendingPathComponent("resolved-v3.json")), packageDump: nil,
     packageDirectory: RelativePath("."), scanRoot: "/FIXTURE")
   return DocumentAssembler.assemble(results: [result], rootName: "sample", includeDev: false)
 }

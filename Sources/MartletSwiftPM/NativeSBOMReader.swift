@@ -11,13 +11,17 @@ public struct NativeSBOMError: Error, Equatable, LocalizedError {
 /// into a product-level graph.
 ///
 /// The native SBOM supplies packages, products and product edges; show-dependencies supplies each
-/// package's URL or path and version, keyed by identity (the bom-ref before `:`).
+/// package's URL or path and version, keyed by identity (the bom-ref before `:`). Neither lists targets,
+/// so `dump-package` output says which root targets the root products build.
 public enum NativeSBOMReader {
   /// - Parameters:
+  ///   - packageDump: `swift package dump-package` output for the root package, or nil. Without it, or when it
+  ///     cannot be read, only test products are marked test-only.
   ///   - packageDirectory: The root package's directory, relative to the scan root.
   ///   - scanRoot: Absolute path of the scan root, used to make path dependencies relative.
   public static func read(
-    cyclonedx: Data, showDependencies: Data, resolved: Data?, packageDirectory: RelativePath, scanRoot: String
+    cyclonedx: Data, showDependencies: Data, resolved: Data?, packageDump: Data?, packageDirectory: RelativePath,
+    scanRoot: String
   ) throws -> CatalogResult {
     let decoder = JSONDecoder()
     let bom: BOM
@@ -115,7 +119,10 @@ public enum NativeSBOMReader {
       let targets = dependsOn.compactMap { idsByRef[$0] }.filter { parents[$0] != from }
       if !targets.isEmpty { edges[from, default: []].formUnion(targets) }
     }
-    for id in testOnly(components: components, parents: parents, edges: edges, root: .local(packageDirectory)) {
+    let rootManifest = packageDump.flatMap { try? JSONDecoder().decode(RootManifest.self, from: $0) }
+    for id in testOnly(
+      components: components, parents: parents, edges: edges, root: .local(packageDirectory), manifest: rootManifest)
+    {
       components[id]?.scope = .optional
     }
     for ref in unknownRefs.sorted() {
@@ -138,9 +145,13 @@ public enum NativeSBOMReader {
   ///
   /// Reachability follows product edges: from the root package's products, split into test products and
   /// the rest. A package is used when one of its products is reached.
+  ///
+  /// The native SBOM has no targets, so a non-test target that no non-test product builds leaves no trace
+  /// there, and what it uses could look test-only. The inference runs only when `manifest` shows every
+  /// non-test root target built by a non-test root product.
   private static func testOnly(
     components: [ComponentID: Component], parents: [ComponentID: ComponentID],
-    edges: [ComponentID: Set<ComponentID>], root: ComponentID
+    edges: [ComponentID: Set<ComponentID>], root: ComponentID, manifest: RootManifest?
   ) -> Set<ComponentID> {
     let rootProducts = components.values.filter { $0.parent == root }
     func reach(_ seeds: [ComponentID]) -> Set<ComponentID> {
@@ -154,11 +165,14 @@ public enum NativeSBOMReader {
       return seen
     }
     let tests = rootProducts.filter { $0.scope == .optional }.map(\.id)
-    let nonTests = rootProducts.filter { $0.scope != .optional }.map(\.id)
-    // Plain targets that no product exposes leave no trace in the native SBOM, so what the package's own
-    // code uses is unknown; nothing is marked rather than risk dropping a dependency it uses.
-    guard !tests.isEmpty, !nonTests.isEmpty else { return [] }
-    let used = reach(nonTests)
+    let nonTests = rootProducts.filter { $0.scope != .optional }
+    // What an uncovered target uses is unknown; nothing is marked rather than risk dropping a dependency
+    // it uses.
+    guard !tests.isEmpty, let manifest, manifest.productsBuildEveryNonTestTarget(nonTests.map(\.name)) else {
+      return []
+    }
+    let nonTestIDs = nonTests.map(\.id)
+    let used = reach(nonTestIDs)
     let usedPackages = Set(used.compactMap { parents[$0] }).union([root])
     // A package only tests reach is test-only as a whole: its other products, and what only they
     // reach, are test-only too. Repeat until no new package turns up.
@@ -232,6 +246,77 @@ public enum NativeSBOMReader {
 }
 
 // MARK: - SwiftPM output shapes
+
+/// The parts of `swift package dump-package` output that say which root targets each product builds.
+struct RootManifest: Decodable {
+  struct Product: Decodable {
+    let name: String
+    let targets: [String]
+  }
+
+  struct Target: Decodable {
+    let name: String
+    /// `regular`, `executable`, `test`, `macro`, `plugin`, `system` or `binary`.
+    let type: String
+    /// Targets named by `.target` or `.byName` dependencies; `.product` ones name other packages' products.
+    let localDependencies: [String]
+
+    private enum CodingKeys: String, CodingKey { case name, type, dependencies }
+
+    init(from decoder: any Decoder) throws {
+      let container = try decoder.container(keyedBy: CodingKeys.self)
+      name = try container.decode(String.self, forKey: .name)
+      type = try container.decode(String.self, forKey: .type)
+      localDependencies = try container.decodeIfPresent([Dependency].self, forKey: .dependencies)?
+        .compactMap(\.localName) ?? []
+    }
+  }
+
+  /// One of `{"byName": [name, condition]}`, `{"target": [name, condition]}` or `{"product": [...]}`.
+  private struct Dependency: Decodable {
+    let localName: String?
+
+    private struct Key: CodingKey {
+      let stringValue: String
+      init?(stringValue: String) { self.stringValue = stringValue }
+      var intValue: Int? { nil }
+      init?(intValue: Int) { nil }
+    }
+
+    init(from decoder: any Decoder) throws {
+      let container = try decoder.container(keyedBy: Key.self)
+      guard let key = container.allKeys.first(where: { $0.stringValue == "byName" || $0.stringValue == "target" })
+      else {
+        localName = nil
+        return
+      }
+      var values = try container.nestedUnkeyedContainer(forKey: key)
+      localName = try values.decode(String.self)
+    }
+  }
+
+  let products: [Product]
+  let targets: [Target]
+
+  /// Whether the products named `productNames` build every non-test target, following local target
+  /// dependencies. A name no declared product has is the product SwiftPM synthesizes for the root
+  /// executable target of that name.
+  func productsBuildEveryNonTestTarget(_ productNames: [String]) -> Bool {
+    let targetsByName = Dictionary(targets.map { ($0.name, $0) }) { first, _ in first }
+    let productTargets = Dictionary(products.map { ($0.name, $0.targets) }) { first, _ in first }
+    var queue = productNames.flatMap { name in
+      productTargets[name] ?? (targetsByName[name]?.type == "executable" ? [name] : [])
+    }
+    var built = Set(queue)
+    while let next = queue.popLast() {
+      for dependency in targetsByName[next]?.localDependencies ?? []
+      where targetsByName[dependency] != nil && built.insert(dependency).inserted {
+        queue.append(dependency)
+      }
+    }
+    return targets.allSatisfy { $0.type == "test" || built.contains($0.name) }
+  }
+}
 
 private struct BOM: Decodable {
   struct Entry: Decodable {

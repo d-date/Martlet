@@ -39,6 +39,16 @@ private let showDependencies = """
      "url": "https://github.com/pointfreeco/swift-snapshot-testing", "version": "1.18.0", "dependencies": []}]}
   """
 
+// `swift package dump-package` for the package above: the App product builds the App target, and the test
+// target uses App and SnapshotTesting.
+private let manifest = """
+  {"name": "App", "products": [{"name": "App", "targets": ["App"], "type": {"library": ["automatic"]}}],
+   "targets": [
+    {"name": "App", "type": "regular", "dependencies": [{"product": ["Logging", "swift-log", null, null]}]},
+    {"name": "AppTests", "type": "test", "dependencies": [{"byName": ["App", null]},
+     {"product": ["SnapshotTesting", "swift-snapshot-testing", null, null]}]}]}
+  """
+
 private let app = ComponentID.local(RelativePath("App"))
 private let log = ComponentID(rawValue: "pkg:swift/github.com/apple/swift-log@1.17.2")
 private let snapshot = ComponentID(rawValue: "pkg:swift/github.com/pointfreeco/swift-snapshot-testing@1.18.0")
@@ -63,7 +73,7 @@ private func scanTestOnlyFixture(includeDev: Bool) async throws -> SBOMDocument 
       return ToolOutput(status: 0, stdout: Data(showDependencies.utf8), stderr: Data())
     }
     if args.contains("dump-package") {
-      return ToolOutput(status: 0, stdout: Data(#"{"name": "App", "targets": []}"#.utf8), stderr: Data())
+      return ToolOutput(status: 0, stdout: Data(manifest.utf8), stderr: Data())
     }
     return ToolOutput(status: 1, stdout: Data(), stderr: Data("unexpected \(args)".utf8))
   }
@@ -129,9 +139,15 @@ private let showDependenciesWithSiblingProduct = """
   """
 
 @Test func testOnlyPackageMakesAllItsProductsOptional() throws {
+  let manifest = """
+    {"name": "App", "products": [{"name": "App", "targets": ["App"], "type": {"library": ["automatic"]}}],
+     "targets": [{"name": "App", "type": "regular", "dependencies": []},
+      {"name": "AppTests", "type": "test", "dependencies": [{"target": ["App", null]},
+       {"product": ["SnapshotTesting", "swift-snapshot-testing", null, null]}]}]}
+    """
   let result = try NativeSBOMReader.read(
     cyclonedx: Data(nativeSBOMWithSiblingProduct.utf8), showDependencies: Data(showDependenciesWithSiblingProduct.utf8),
-    resolved: nil, packageDirectory: RelativePath("App"), scanRoot: "/FIXTURE")
+    resolved: nil, packageDump: Data(manifest.utf8), packageDirectory: RelativePath("App"), scanRoot: "/FIXTURE")
   let scopes = Dictionary(uniqueKeysWithValues: result.components.map { ($0.id.rawValue, $0.scope) })
   let syntax = ComponentID(rawValue: "pkg:swift/github.com/swiftlang/swift-syntax@600.0.0")
   #expect(scopes[snapshot.product("InlineSnapshotTesting").rawValue] == .optional)
@@ -166,13 +182,95 @@ private let nativeSBOMWithOnlyATestProduct = """
       {"identity": "swift-log", "name": "swift-log", "url": "https://github.com/apple/swift-log",
        "version": "1.17.2", "dependencies": []}]}
     """
+  let manifest = """
+    {"name": "App", "products": [], "targets": [
+      {"name": "App", "type": "regular", "dependencies": [{"product": ["Logging", "swift-log", null, null]}]},
+      {"name": "AppTests", "type": "test", "dependencies": [{"byName": ["App", null]}]}]}
+    """
   let result = try NativeSBOMReader.read(
     cyclonedx: Data(nativeSBOMWithOnlyATestProduct.utf8), showDependencies: Data(showDeps.utf8),
-    resolved: nil, packageDirectory: RelativePath("App"), scanRoot: "/FIXTURE")
+    resolved: nil, packageDump: Data(manifest.utf8), packageDirectory: RelativePath("App"), scanRoot: "/FIXTURE")
   let scopes = Dictionary(uniqueKeysWithValues: result.components.map { ($0.id, $0.scope) })
   // Test products are dev-only wherever they are; what they reach may be used by the plain targets too.
   #expect(scopes[app.product("AppTests")] == .optional)
   #expect(scopes[log.product("LoggingTests")] == .optional)
   #expect(scopes[log] == .required)
   #expect(scopes[log.product("Logging")] == .required)
+}
+
+// The plain-target package above with an unrelated executable product Tool added. Tool is a non-test
+// product, but it does not build App, so what App uses is still unknown.
+private let nativeSBOMWithAnUnrelatedProduct = nativeSBOMWithOnlyATestProduct
+  .replacingOccurrences(
+    of: #"{"bom-ref": "swift-log", "name""#,
+    with: #"{"bom-ref": "app:Tool", "name": "Tool", "type": "application", "scope": "required", "#
+      + #""properties": [{"name": "swift-entity", "value": "swift-product"}]}, {"bom-ref": "swift-log", "name""#)
+  .replacingOccurrences(of: #"["app:AppTests", "swift-log"]"#, with: #"["app:AppTests", "app:Tool", "swift-log"]"#)
+
+private let showDependenciesWithSwiftLog = """
+  {"identity": "app", "name": "App", "url": "/FIXTURE/App", "version": "unspecified", "dependencies": [
+    {"identity": "swift-log", "name": "swift-log", "url": "https://github.com/apple/swift-log",
+     "version": "1.17.2", "dependencies": []}]}
+  """
+
+private func scopes(native: String, manifest: String?) throws -> [ComponentID: Scope] {
+  let result = try NativeSBOMReader.read(
+    cyclonedx: Data(native.utf8), showDependencies: Data(showDependenciesWithSwiftLog.utf8), resolved: nil,
+    packageDump: manifest.map { Data($0.utf8) }, packageDirectory: RelativePath("App"), scanRoot: "/FIXTURE")
+  return Dictionary(uniqueKeysWithValues: result.components.map { ($0.id, $0.scope) })
+}
+
+/// A non-test target that no non-test product builds may use what only test products reach, so nothing
+/// beyond the test products is marked.
+@Test func nonTestTargetOutsideEveryNonTestProductMarksNothingTestOnly() throws {
+  let manifest = """
+    {"name": "App", "products": [{"name": "Tool", "targets": ["Tool"], "type": {"executable": null}}],
+     "targets": [
+      {"name": "App", "type": "regular", "dependencies": [{"product": ["Logging", "swift-log", null, null]}]},
+      {"name": "Tool", "type": "executable", "dependencies": []},
+      {"name": "AppTests", "type": "test", "dependencies": [{"byName": ["App", null]}]}]}
+    """
+  let scopes = try scopes(native: nativeSBOMWithAnUnrelatedProduct, manifest: manifest)
+  #expect(scopes[app.product("Tool")] == .required)
+  #expect(scopes[app.product("AppTests")] == .optional)
+  #expect(scopes[log] == .required)
+  #expect(scopes[log.product("Logging")] == .required)
+}
+
+/// The App product builds every non-test target: directly, through `byName` and `target` dependencies, or
+/// as the product SwiftPM synthesizes for an executable target no product names. What only the tests reach
+/// is then test-only.
+@Test(arguments: [
+  #"""
+  {"name": "App", "products": [], "targets": [{"name": "App", "type": "executable", "dependencies": []},
+   {"name": "AppTests", "type": "test", "dependencies": [{"byName": ["App", null]}]}]}
+  """#,
+  #"""
+  {"name": "App", "products": [{"name": "App", "targets": ["App"], "type": {"library": ["automatic"]}}],
+   "targets": [{"name": "App", "type": "regular", "dependencies": [{"byName": ["Core", null]}]},
+    {"name": "Core", "type": "regular", "dependencies": [{"target": ["Base", null]}]},
+    {"name": "Base", "type": "regular", "dependencies": []},
+    {"name": "AppTests", "type": "test", "dependencies": [{"byName": ["App", null]}]}]}
+  """#,
+])
+func nonTestProductsCoveringEveryTargetKeepTheInference(manifest: String) throws {
+  let result = try NativeSBOMReader.read(
+    cyclonedx: Data(nativeSBOMWithSiblingProduct.utf8), showDependencies: Data(showDependenciesWithSiblingProduct.utf8),
+    resolved: nil, packageDump: Data(manifest.utf8), packageDirectory: RelativePath("App"), scanRoot: "/FIXTURE")
+  let scopes = Dictionary(uniqueKeysWithValues: result.components.map { ($0.id, $0.scope) })
+  #expect(scopes[snapshot] == .optional)
+  #expect(scopes[app.product("App")] == .required)
+}
+
+/// Without the manifest, or with one Martlet cannot read, target coverage is unknown: only test products
+/// are optional.
+@Test(arguments: [nil, "{ not json", #"{"name": "App"}"#])
+func unknownTargetCoverageMarksNothingTestOnly(manifest: String?) throws {
+  let result = try NativeSBOMReader.read(
+    cyclonedx: Data(nativeSBOMWithSiblingProduct.utf8), showDependencies: Data(showDependenciesWithSiblingProduct.utf8),
+    resolved: nil, packageDump: manifest.map { Data($0.utf8) }, packageDirectory: RelativePath("App"), scanRoot: "/FIXTURE")
+  let scopes = Dictionary(uniqueKeysWithValues: result.components.map { ($0.id, $0.scope) })
+  #expect(scopes[app.product("AppTests")] == .optional)
+  #expect(scopes[snapshot] == .required)
+  #expect(scopes[snapshot.product("SnapshotTesting")] == .required)
 }
