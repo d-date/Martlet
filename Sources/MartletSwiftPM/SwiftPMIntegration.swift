@@ -216,7 +216,8 @@ public struct SwiftPMIntegration {
         detection = started
         return started
       }
-      return await task.value
+      // The detection is its own task, so the caller's cancellation (an interrupted scan) is passed on.
+      return await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
     }
   }
 
