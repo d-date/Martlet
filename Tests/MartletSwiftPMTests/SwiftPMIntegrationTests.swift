@@ -412,7 +412,7 @@ func detectsSwiftVersion(text: String, expected: SwiftVersion) async {
     let text = try String(contentsOf: directory.appendingPathComponent("grandchild.pid"), encoding: .utf8)
     let grandchild = try #require(pid_t(text.trimmingCharacters(in: .whitespacesAndNewlines)))
     var alive = true
-    // Well under the 5 s SIGKILL grace period for the tool itself.
+    // The group is killed together with the tool, so the grandchild is gone at once.
     for _ in 0..<20 where alive {
       alive = kill(grandchild, 0) == 0 && !isZombie(grandchild)
       if alive { try await Task.sleep(for: .milliseconds(100)) }
