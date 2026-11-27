@@ -33,6 +33,7 @@ import Testing
     ("deploy:secret@github.com:o/r.git", "1.0.0", "pkg:swift/github.com/o/r@1.0.0"),
     ("deploy:p@ss:word@github.com:o/r.git", nil, "pkg:swift/github.com/o/r"),
     ("deploy@github.com:o/r.git", nil, "pkg:swift/github.com/o/r"),
+    ("deploy:secret@github.com:team@work/r.git", nil, "pkg:swift/github.com/team%40work/r"),
     ("https://user:pass@git.example.com/o/r", nil, "pkg:swift/git.example.com/o/r"),
     ("https://user:p@ss@git.example.com:8443/o/r", nil, "pkg:swift/git.example.com:8443/o/r"),
     ("ssh://user:pass@git.example.com/o/r.git", nil, "pkg:swift/git.example.com/o/r"),

@@ -135,13 +135,18 @@ private func component(_ id: ComponentID, in json: [String: Any]) -> [String: An
     #expect(refs == [["type": "vcs", "url": "ssh://git@github.com/a/b.git"]])
   }
 
-  @Test func vcsCredentialsAreDropped() throws {
+  @Test(arguments: [
+    ("https://user:token@github.com/o/r.git", "https://github.com/o/r.git"),
+    ("https://user:p:w@github.com/team@work/r.git", "https://github.com/team@work/r.git"),
+    ("ssh://deploy:p@ss@github.com/team@work/r.git", "ssh://github.com/team@work/r.git"),
+    ("deploy:secret@github.com:team@work/r.git", "ssh://github.com/team@work/r.git"),
+    ("deploy:p@ss:word@github.com:o/r.git", "ssh://github.com/o/r.git"),
+  ])
+  func vcsCredentialsAreDropped(url: String, published: String) throws {
     let id = ComponentID.purl(PackageURL.swift(gitURL: "https://github.com/o/r.git", version: "1.0.0")!)
-    let doc = document(components: [
-      Component(id: id, name: "r", version: "1.0.0", vcs: VCSReference(url: "https://user:token@github.com/o/r.git"))
-    ])
+    let doc = document(components: [Component(id: id, name: "r", version: "1.0.0", vcs: VCSReference(url: url))])
     let refs = try #require(component(id, in: try encode(doc))?["externalReferences"] as? [[String: String]])
-    #expect(refs == [["type": "vcs", "url": "https://github.com/o/r.git"]])
+    #expect(refs == [["type": "vcs", "url": published]])
   }
 
   @Test(arguments: [
