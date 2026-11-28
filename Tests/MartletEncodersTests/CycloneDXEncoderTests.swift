@@ -379,4 +379,26 @@ private func component(_ id: ComponentID, in json: [String: Any]) -> [String: An
     #expect((byRef[empty.rawValue] == []) == listed)
     #expect(byRef[empty.rawValue] == nil || byRef[empty.rawValue] == [])
   }
+  /// A project that a complete source lists itself (as a SwiftPM root is) is not a known leaf while
+  /// another section of the same directory is incomplete.
+  @Test func projectWithProvenanceNeedsEveryProjectSectionComplete() throws {
+    let manifest = RelativePath("app/Package.swift")
+    var inventory = Inventory()
+    let root = Component(id: top, name: "repo", kind: .application)
+    inventory.insert(root)
+    inventory.merge(
+      CatalogResult(
+        ecosystem: .swiftpm, source: manifest, roots: [],
+        components: [Component(id: app, name: "app", kind: .application, foundIn: [manifest])], edges: [:],
+        completeness: .complete, project: RelativePath("app")))
+    inventory.merge(
+      CatalogResult(
+        ecosystem: .npm, source: RelativePath("app/package-lock.json"), roots: [], components: [], edges: [:],
+        completeness: .unknown))
+    inventory.addEdge(from: top, to: app)
+
+    let json = try encode(SBOMDocument(root: root, inventory: inventory, diagnostics: []))
+    let dependencies = try #require(json["dependencies"] as? [[String: Any]])
+    #expect(!dependencies.contains { $0["ref"] as? String == app.rawValue })
+  }
 }
