@@ -135,6 +135,19 @@ import Testing
     #expect(try! PackageURL(parsing: p.description) == p)
   }
 
+  /// Keys that differ only in case collide after lowercasing; the value of the smallest original key
+  /// wins, whatever order the dictionary yields them in.
+  @Test func caseCollidingQualifierKeysResolveDeterministically() {
+    for _ in 0..<50 {
+      let keys = (0..<20).map { "k\($0)" }
+      var qualifiers = Dictionary(uniqueKeysWithValues: keys.map { ($0, "v") })
+      qualifiers["A"] = "upper"
+      qualifiers["a"] = "lower"
+      let p = PackageURL(type: .npm, namespace: nil, name: "x", version: "1", qualifiers: qualifiers, subpath: nil)
+      #expect(p.qualifiers["a"] == "upper")
+    }
+  }
+
   @Test func qualifiersAreSorted() {
     let p = PackageURL(type: .npm, namespace: nil, name: "a", version: "1", qualifiers: ["z": "1", "a": "2"], subpath: nil)
     #expect(p.description == "pkg:npm/a@1?a=2&z=1")

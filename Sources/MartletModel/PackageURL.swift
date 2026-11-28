@@ -39,9 +39,11 @@ public struct PackageURL: Hashable, Comparable, Sendable, CustomStringConvertibl
     self.namespace = namespaceSegments.isEmpty ? nil : namespaceSegments.joined(separator: "/")
     self.name = name
     self.version = version.flatMap { $0.isEmpty ? nil : $0 }
+    // Keys that differ only in case collide once lowercased; the smallest original key wins, so the
+    // result does not depend on dictionary order.
     var normalized: [String: String] = [:]
-    for (key, value) in qualifiers where !value.isEmpty {
-      normalized[key.lowercased()] = value
+    for (key, value) in qualifiers.sorted(by: { $0.key < $1.key }) where !value.isEmpty {
+      normalized[key.lowercased()] = normalized[key.lowercased()] ?? value
     }
     self.qualifiers = normalized
     let subpathSegments = (subpath ?? "").split(separator: "/").map(String.init).filter {
