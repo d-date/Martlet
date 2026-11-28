@@ -158,7 +158,7 @@ import Testing
     #expect(throws: error) { try PackageURL(parsing: s) }
   }
 
-  @Test(arguments: ["pkg:npm/foo%zz", "pkg:npm/foo%4", "pkg:npm/foo%ff", "pkg:npm/a%2Fb", "pkg:npm/foo?novalue", "pkg:npm/foo?a=1&a=2", "pkg:npm/foo?=1"])
+  @Test(arguments: ["pkg:npm/foo%zz", "pkg:npm/foo%4", "pkg:npm/foo%ff", "pkg:npm/a%2Fb", "pkg:npm/foo?novalue", "pkg:npm/foo?a=1&a=2", "pkg:npm/foo?=1", "pkg:npm/foo?1arch=x64", "pkg:npm/foo?bad%20key=x", "pkg:npm/foo?a%62=1", "pkg:npm/foo?k:y=1"])
   func rejectsMalformed(s: String) {
     #expect(throws: PurlError.self) { try PackageURL(parsing: s) }
   }

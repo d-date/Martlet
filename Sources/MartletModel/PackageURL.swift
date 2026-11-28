@@ -91,6 +91,11 @@ public struct PackageURL: Hashable, Comparable, Sendable, CustomStringConvertibl
         let key = pair[..<eq].lowercased()
         let value = try PurlCoding.decode(pair[pair.index(after: eq)...])
         guard !key.isEmpty else { throw .malformed("empty qualifier key") }
+        // ECMA-427: a key starts with an ASCII letter, holds only letters, digits, '.', '-' or '_',
+        // and is never percent-encoded.
+        guard key.first!.isASCII, key.first!.isLetter,
+              key.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || ".-_".contains($0)) })
+        else { throw .malformed("invalid qualifier key: \(key)") }
         guard qualifiers[key] == nil else { throw .malformed("duplicate qualifier: \(key)") }
         qualifiers[key] = value
       }
