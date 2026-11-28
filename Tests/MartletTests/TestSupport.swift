@@ -1,3 +1,4 @@
+import Testing
 import Foundation
 import MartletCatalogers
 import MartletModel
@@ -23,10 +24,12 @@ func write(_ contents: Data, to path: String, in root: URL) throws {
   try contents.write(to: url)
 }
 
-/// A `ToolRunner` that fails every call, so a test notices if a scan starts a tool.
+/// A `ToolRunner` that fails the test on every call, so a test notices if a scan starts a tool. It
+/// records an issue as well as throwing: callers turn a runner error into a fallback result.
 struct NoToolsRunner: ToolRunner {
   struct Unexpected: Error {}
   func run(_ executable: String, _ args: [String], cwd: URL) async throws -> ToolOutput {
+    Issue.record("unexpected tool call: \(executable) \(args.joined(separator: " "))")
     throw Unexpected()
   }
 }
