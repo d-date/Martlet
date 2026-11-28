@@ -84,11 +84,22 @@ public struct ScanCommand: AsyncParsableCommand, Sendable {
     #else
       let (signals, received) = AsyncStream.makeStream(of: Int32.self)
       let handled = [SIGINT, SIGTERM]
+      // Both sources share one serial queue, so the first signal is told apart from later ones here,
+      // as it arrives, rather than after the handling task gets to run.
+      let queue = DispatchQueue(label: "martlet.signals")
+      nonisolated(unsafe) var interrupted = false
       let sources = handled.map { sig in
         // Ignored, so the signal reaches the source instead of ending the process at once.
         signal(sig, SIG_IGN)
-        let source = DispatchSource.makeSignalSource(signal: sig, queue: .global())
-        source.setEventHandler { received.yield(sig) }
+        let source = DispatchSource.makeSignalSource(signal: sig, queue: queue)
+        source.setEventHandler {
+          // A second one, of either kind, ends the process at once, also when it came before the
+          // first was handled (the source then counts both).
+          for other in handled { signal(other, SIG_DFL) }
+          if interrupted || source.data > 1 { raise(sig) }
+          interrupted = true
+          received.yield(sig)
+        }
         source.resume()
         return source
       }
@@ -96,8 +107,6 @@ public struct ScanCommand: AsyncParsableCommand, Sendable {
       let scanning = Task { try await self.scan() }
       let interruption = Task { () -> Int32? in
         guard let sig = await signals.first(where: { _ in true }) else { return nil }
-        // A second one, of either kind, ends the process at once.
-        for other in handled { signal(other, SIG_DFL) }
         scanning.cancel()
         // Time for Subprocess to stop the running tool. Walking and parsing do not check for
         // cancellation, so the scan is not waited for beyond it.

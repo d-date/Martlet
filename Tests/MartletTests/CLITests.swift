@@ -344,8 +344,9 @@ private let mono = fixturesDirectory.appendingPathComponent("repos/mono").path
 
   /// A second Ctrl-C ends Martlet at once, as it ends any other program, without waiting out the grace;
   /// so does a SIGTERM after a SIGINT, or the other way round.
-  @Test(arguments: [(SIGINT, SIGINT), (SIGINT, SIGTERM), (SIGTERM, SIGINT)])
-  func secondInterruptEndsMartletAtOnce(first: Int32, second: Int32) async throws {
+  /// A second signal sent at once, before the first is handled, counts as well.
+  @Test(arguments: [(SIGINT, SIGINT, 300), (SIGINT, SIGTERM, 300), (SIGTERM, SIGINT, 300), (SIGINT, SIGINT, 0)])
+  func secondInterruptEndsMartletAtOnce(first: Int32, second: Int32, gapMilliseconds: Int) async throws {
     let (repo, process, output) = try await startScanStuckInAWrite()
     defer {
       if process.isRunning { kill(process.processIdentifier, SIGKILL) }
@@ -354,7 +355,7 @@ private let mono = fixturesDirectory.appendingPathComponent("repos/mono").path
     }
 
     kill(process.processIdentifier, first)
-    try await Task.sleep(for: .milliseconds(300))
+    if gapMilliseconds > 0 { try await Task.sleep(for: .milliseconds(gapMilliseconds)) }
     kill(process.processIdentifier, second)
     for _ in 0..<100 where process.isRunning { try await Task.sleep(for: .milliseconds(100)) }
     try #require(!process.isRunning)
