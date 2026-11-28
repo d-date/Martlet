@@ -94,6 +94,19 @@ private func result(_ c: Component, source: String) -> CatalogResult {
     }
   }
 
+  /// URLs that differ only in credentials name one repository, so the known revision still wins.
+  @Test func credentialedURLDoesNotHideTheKnownRevision() {
+    var plain = component(id: "x", scope: .required, foundIn: "a/l", hash: nil)
+    plain.vcs = VCSReference(url: "https://github.com/o/r.git", revision: nil)
+    var credentialed = component(id: "x", scope: .required, foundIn: "b/l", hash: nil)
+    credentialed.vcs = VCSReference(url: "https://user:token@github.com/o/r.git", revision: "abc123")
+    for order in [[plain, credentialed], [credentialed, plain]] {
+      var inventory = Inventory()
+      for c in order { inventory.insert(c) }
+      #expect(inventory.components[ComponentID(rawValue: "x")]?.vcs?.revision == "abc123")
+    }
+  }
+
   @Test func explicitProjectOverridesSourceDirectory() {
     var inv = Inventory()
     let c = component(id: "x", scope: .required, foundIn: "p", hash: nil)
