@@ -79,6 +79,10 @@ func removingUserinfoDropsCredentials(url: String, expected: String) {
    #"["https://alpha.example","https://beta.example/repo"]"#),
   // A quote is valid in userinfo, so it does not end the authority.
   ("at https://u:pa'ss@host/r", "at https://host/r"),
+  // The same for an scp-style remote, while adjacent quoted remotes stay apart.
+  ("fatal: 'deploy:secret'suffix@host:o/r.git' denied", "fatal: 'host:o/r.git' denied"),
+  ("['a:s@h:o/r','b:t@k:p/q']", "['h:o/r','k:p/q']"),
+  (#"["a:s@h:o/r", "b:t@k:p/q"]"#, #"["h:o/r", "k:p/q"]"#),
 ])
 func removingURLUserinfoScrubsEveryURLInText(text: String, expected: String) {
   #expect(removingURLUserinfo(in: text) == expected)
