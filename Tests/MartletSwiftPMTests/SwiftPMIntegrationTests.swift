@@ -276,8 +276,10 @@ func combinesFakeToolOutputs(resolvedListed: Bool) async throws {
   let showDeps = try String(decoding: fixture("swiftpm/show-deps-sample.json"), as: UTF8.self)
   let runner = FakeRunner { _, args in
     if args == ["--version"] { return output(stdout: swift642) }
-    // Both commands must refuse to resolve (and so to touch the network or Package.resolved).
+    // Both commands must refuse to resolve (and so to touch the network or Package.resolved), and
+    // must not download prebuilt swift-syntax for macros.
     guard args.contains("--disable-automatic-resolution") else { return output(1, stderr: "would resolve") }
+    guard args.contains("--disable-experimental-prebuilts") else { return output(1, stderr: "would download") }
     if args.contains("generate-sbom") {
       let i = try #require(args.firstIndex(of: "--sbom-output-dir"))
       let dir = URL(fileURLWithPath: args[i + 1], isDirectory: true)
@@ -840,4 +842,68 @@ func v1PinsAreMatchedByTheirURLIdentity(matching: Bool, expectFallback: Bool) as
   defer { try? FileManager.default.removeItem(at: root) }
   let (_, calls) = await catalogLogged(root)
   #expect(calls.isEmpty == expectFallback)
+}
+
+/// A local or edited dependency's manifest is not pinned, so a remote binary target added to it after
+/// the last resolve is downloaded too. Each such manifest's remote binary targets must be recorded for
+/// that dependency and on disk.
+@Test(arguments: [
+  // A path dependency whose binary target is recorded and on disk.
+  ("fileSystem", "lib", true, true),
+  // Added to the path dependency since the last resolve.
+  ("fileSystem", nil, true, false),
+  // Recorded for another package only.
+  ("fileSystem", "other", true, false),
+  // An edited dependency is read from Packages/<subpath>.
+  ("edited", "lib", true, true),
+  ("edited", nil, true, false),
+  // A dependency manifest that cannot be evaluated runs no other tool.
+  ("fileSystem", "lib", false, false),
+] as [(String, String?, Bool, Bool)])
+func mutableDependencyRemoteBinaryTargetsMustBeDownloaded(
+  stateName: String, recordedFor: String?, manifestReadable: Bool, runsTools: Bool
+) async throws {
+  let root = try makeTemporaryDirectory()
+  defer { try? FileManager.default.removeItem(at: root) }
+  let lib = stateName == "edited"
+    ? root.appendingPathComponent("App/Packages/lib", isDirectory: true)
+    : root.appendingPathComponent("Lib", isDirectory: true)
+  let artifact = root.appendingPathComponent("App/.build/artifacts/lib/Bin/Bin.xcframework", isDirectory: true)
+  try FileManager.default.createDirectory(at: artifact, withIntermediateDirectories: true)
+  try FileManager.default.createDirectory(at: lib, withIntermediateDirectories: true)
+  func json(_ s: String) -> String { String(decoding: try! JSONEncoder().encode(s), as: UTF8.self) }
+  let state = stateName == "edited"
+    ? #"{"name": "edited", "path": null, "basedOn": null}"#
+    : #"{"name": "fileSystem", "path": \#(json(lib.path))}"#
+  let dependency = """
+    {"basedOn": null, "packageRef": {"identity": "lib", "kind": "\(stateName == "edited" ? "remoteSourceControl" : "fileSystem")",
+     "location": \(json(lib.path)), "name": "Lib"}, "state": \(state), "subpath": "lib"}
+    """
+  let entries = recordedFor.map { identity in
+    ["""
+      {"kind": {"xcframework": {}}, "packageRef": {"identity": "\(identity)", "kind": "fileSystem", "location": "/x", "name": "Lib"},
+       "path": \(json(artifact.path)), "source": {"type": "remote", "url": "\(binURL)", "checksum": "\(binChecksum)"}, "targetName": "Bin"}
+      """]
+  } ?? []
+  try FileManager.default.createDirectory(
+    at: root.appendingPathComponent("App/.build", isDirectory: true), withIntermediateDirectories: true)
+  try Data(workspaceState([dependency], artifacts: entries).utf8)
+    .write(to: root.appendingPathComponent("App/.build/workspace-state.json"))
+
+  let calls = CallLog()
+  let runner = FakeRunner { _, args in
+    calls.append(args)
+    if args == ["--version"] { return output(stdout: swift642) }
+    guard args.contains("dump-package") else { return output(1, stderr: "stop\n") }
+    let path = args[args.firstIndex(of: "--package-path")! + 1]
+    guard path.hasSuffix("/App") else {
+      return manifestReadable ? manifestWithBinary() : output(1, stderr: "error: invalid manifest\n")
+    }
+    return output(stdout: plainManifest)
+  }
+  let r = await SwiftPMIntegration(runner: runner, root: root, walk: WalkResult(files: []))
+    .catalog(packageDirectory: RelativePath("App"))
+  #expect(calls.all.contains { $0.contains("dump-package") && $0.contains { $0.hasSuffix("/lib") || $0.hasSuffix("/Lib") } })
+  #expect(calls.all.contains { $0.contains("generate-sbom") } == runsTools)
+  if !runsTools { #expect(r.diagnostics.contains { $0.severity == .warning }) }
 }

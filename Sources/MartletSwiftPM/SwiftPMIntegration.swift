@@ -74,8 +74,14 @@ public struct SwiftPMIntegration {
     do {
       // `dump-package` evaluates the manifest without resolving or fetching anything.
       let manifest = try await swiftPackage(packagePath, "dump-package", [])
-      guard try rootBinaryTargetsAreDownloaded(manifest, state) else {
+      guard try binaryTargetsAreDownloaded(manifest, state, owner: nil) else {
         return resolvedFallback(packageDirectory, reason: Self.missingArtifactsWarning)
+      }
+      for (identity, path) in mutableDependencies(state, packagePath: packagePath) {
+        let dump = try await swiftPackage(path, "dump-package", [])
+        guard try binaryTargetsAreDownloaded(dump, state, owner: identity) else {
+          return resolvedFallback(packageDirectory, reason: Self.missingArtifactsWarning)
+        }
       }
       return try await native(packageDirectory, packagePath: packagePath, manifest: manifest)
     } catch let failure as Failure {
@@ -149,12 +155,30 @@ public struct SwiftPMIntegration {
     return state
   }
 
-  /// Whether every remote binary target of the root manifest is downloaded: SwiftPM downloads one that
-  /// the workspace state does not record for the root from the same URL and checksum, or whose artifact
-  /// is gone, as after adding it to the manifest since the last resolve. Dependency manifests are pinned
-  /// and their checkouts checked, so only the root manifest can add one. `dump` is the root manifest as
-  /// `dump-package` prints it.
-  private func rootBinaryTargetsAreDownloaded(_ dump: Data, _ state: WorkspaceState) throws -> Bool {
+  /// The identity and directory of every local (path) or edited dependency. Their manifests are not
+  /// pinned, so, like the root manifest, they can gain a remote binary target after the last resolve.
+  /// An edited package without a recorded path lives in `Packages/<subpath>` of the root package.
+  private func mutableDependencies(_ state: WorkspaceState, packagePath: String) -> [(String, String)] {
+    state.object.dependencies.compactMap { dependency in
+      switch dependency.state.name {
+      case "fileSystem":
+        return dependency.state.path.map { (dependency.packageRef.identity, $0) }
+      case "edited":
+        let path = dependency.state.path
+          ?? dependency.subpath.map { URL(fileURLWithPath: packagePath).appendingPathComponent("Packages/\($0)").path }
+        return path.map { (dependency.packageRef.identity, $0) }
+      default:
+        return nil
+      }
+    }
+  }
+
+  /// Whether every remote binary target of a manifest is downloaded: SwiftPM downloads one that the
+  /// workspace state does not record for that package (`owner`, or the root when nil) from the same URL
+  /// and checksum, or whose artifact is gone, as after adding it to the manifest since the last resolve.
+  /// Pinned dependency manifests and their checkouts are checked separately, so only the root and local
+  /// or edited manifests can add one. `dump` is the manifest as `dump-package` prints it.
+  private func binaryTargetsAreDownloaded(_ dump: Data, _ state: WorkspaceState, owner: String?) throws -> Bool {
     struct Manifest: Decodable {
       struct Target: Decodable { let name: String, type: String, url: String?, checksum: String? }
       let targets: [Target]
@@ -164,10 +188,12 @@ public struct SwiftPMIntegration {
     }
     return manifest.targets.allSatisfy { target in
       guard target.type == "binary", let url = target.url else { return true }
-      return state.object.artifacts.contains {
-        $0.packageRef.kind == "root" && $0.targetName == target.name && $0.source.type == "remote"
-          && $0.source.url == url && $0.source.checksum == target.checksum
-          && FileManager.default.fileExists(atPath: $0.path)
+      return state.object.artifacts.contains { artifact in
+        let ref = artifact.packageRef
+        let ownsIt = owner.map { ref.kind != "root" && ref.identity == $0 } ?? (ref.kind == "root")
+        return ownsIt && artifact.targetName == target.name && artifact.source.type == "remote"
+          && artifact.source.url == url && artifact.source.checksum == target.checksum
+          && FileManager.default.fileExists(atPath: artifact.path)
       }
     }
   }
@@ -180,7 +206,7 @@ public struct SwiftPMIntegration {
     }
     /// A binary target's artifact; `path` is absolute. A remote one records where it was downloaded from.
     struct Artifact: Decodable {
-      struct Ref: Decodable { let kind: String }
+      struct Ref: Decodable { let identity: String, kind: String }
       struct Source: Decodable { let type: String, url: String?, checksum: String? }
       let packageRef: Ref
       let targetName: String
@@ -194,6 +220,8 @@ public struct SwiftPMIntegration {
         /// Decoded as a pin state: both hold a revision and an optional version or branch.
         let checkoutState: ResolvedPin.State?
         let version: String?
+        /// Where a local or edited package lives; nil for an edited one in the default location.
+        let path: String?
       }
       let packageRef: Ref
       let state: State
@@ -250,14 +278,17 @@ public struct SwiftPMIntegration {
     ])
   }
 
-  /// Runs `swift package --package-path <path> <subcommand> --disable-automatic-resolution <args>` and
-  /// returns stdout; a non-zero exit carries the last 20 lines of stderr, with credentials removed from
-  /// URLs. Without automatic resolution a stale checkout fails the command instead of fetching or rewriting
-  /// `Package.resolved`.
+  /// Runs `swift package --package-path <path> --disable-experimental-prebuilts <subcommand>
+  /// --disable-automatic-resolution <args>` and returns stdout; a non-zero exit carries the last 20 lines
+  /// of stderr, with credentials removed from URLs. Without automatic resolution a stale checkout fails the
+  /// command instead of fetching or rewriting `Package.resolved`; without prebuilts SwiftPM does not
+  /// download prebuilt swift-syntax for macros.
   @discardableResult
   private func swiftPackage(_ packagePath: String, _ subcommand: String, _ args: [String]) async throws -> Data {
     let output = try await runner.run(
-      "swift", ["package", "--package-path", packagePath, subcommand, "--disable-automatic-resolution"] + args,
+      "swift",
+      ["package", "--package-path", packagePath, "--disable-experimental-prebuilts", subcommand,
+       "--disable-automatic-resolution"] + args,
       cwd: root)
     guard output.status == 0 else {
       let stderr = removingURLUserinfo(in: String(decoding: output.stderr, as: UTF8.self))
