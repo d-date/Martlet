@@ -94,7 +94,7 @@ public struct ScanCommand: AsyncParsableCommand, Sendable {
         let source = DispatchSource.makeSignalSource(signal: sig, queue: queue)
         source.setEventHandler {
           // A second one, of either kind, ends the process at once, also when it came before the
-          // first was handled (the source then counts both).
+          // first was handled (where the platform counts both, the source's data says so).
           for other in handled { signal(other, SIG_DFL) }
           if interrupted || source.data > 1 { raise(sig) }
           interrupted = true
