@@ -28,9 +28,12 @@ private func removingSCPUserinfo(_ location: String) -> String {
 
 /// `text` with the userinfo of every `scheme://` URL and scp-style remote in it removed as
 /// `removingUserinfo` removes it, for free text such as a tool's error output. The host after the `@` may be
-/// a bracketed IPv6 literal (`user@[::1]:path`).
+/// a bracketed IPv6 literal (`user@[::1]:path`). A URL's authority stops where another `scheme://` starts,
+/// so adjacent URLs (`'https://a:s@x','https://b:t@y'`) are scrubbed one by one.
 public func removingURLUserinfo(in text: String) -> String {
-  text.replacing(#/[A-Za-z][A-Za-z0-9+.\-]*:\/\/[^\s\/?#]*/#) { removingUserinfo(String($0.output)) }
+  text.replacing(#/[A-Za-z][A-Za-z0-9+.\-]*:\/\/(?:(?![A-Za-z][A-Za-z0-9+.\-]*:\/\/)[^\s\/?#])*/#) {
+    removingUserinfo(String($0.output))
+  }
     .replacing(#/[^\s'"()<>\[\]]+@(?:\[[^\s'"()<>\[\]]*\][^\s'"()<>\[\]]*|[^\s'"()<>\[\]]+)/#) { match in
       let span = String(match.output)
       return schemeSeparator(span) != nil ? span : removingUserinfo(span)

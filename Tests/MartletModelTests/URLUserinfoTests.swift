@@ -72,6 +72,13 @@ func removingUserinfoDropsCredentials(url: String, expected: String) {
   ("at https://u:p@[::1]:8443/o/r", "at https://[::1]:8443/o/r"),
   ("at deploy@host:~deploy/r.git and deploy@host:/srv/r#a@b", "at host:~deploy/r.git and host:/srv/r#a@b"),
   ("fatal: deploy:s@host:team/a://b.git", "fatal: host:team/a://b.git"),
+  // Adjacent quoted URLs: one match must not run into the next URL.
+  ("['https://one:secret1@alpha.example','https://two:secret2@beta.example/repo']",
+   "['https://alpha.example','https://beta.example/repo']"),
+  (#"["https://one:secret1@alpha.example","https://two:secret2@beta.example/repo"]"#,
+   #"["https://alpha.example","https://beta.example/repo"]"#),
+  // A quote is valid in userinfo, so it does not end the authority.
+  ("at https://u:pa'ss@host/r", "at https://host/r"),
 ])
 func removingURLUserinfoScrubsEveryURLInText(text: String, expected: String) {
   #expect(removingURLUserinfo(in: text) == expected)
