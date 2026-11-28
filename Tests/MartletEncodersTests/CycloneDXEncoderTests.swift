@@ -358,4 +358,25 @@ private func component(_ id: ComponentID, in json: [String: Any]) -> [String: An
     #expect(byRef[coreProduct.rawValue] == [log.rawValue])
     #expect(byRef[log.rawValue] == [])
   }
+  /// A project with no dependencies is a known leaf when its sections are complete, although the
+  /// synthetic project component has no source of its own.
+  @Test(arguments: [(Completeness.complete, true), (.incomplete(reason: "x"), false)])
+  func projectsWithoutDependenciesAreLeavesWhenComplete(completeness: Completeness, listed: Bool) throws {
+    let empty = ComponentID.local(RelativePath("empty"))
+    var inventory = Inventory()
+    let root = Component(id: top, name: "repo", kind: .application)
+    inventory.insert(root)
+    inventory.merge(
+      CatalogResult(
+        ecosystem: .npm, source: RelativePath("empty/package-lock.json"), roots: [],
+        components: [Component(id: empty, name: "empty", kind: .application)], edges: [:],
+        completeness: completeness))
+    inventory.addEdge(from: top, to: empty)
+
+    let json = try encode(SBOMDocument(root: root, inventory: inventory, diagnostics: []))
+    let dependencies = try #require(json["dependencies"] as? [[String: Any]])
+    let byRef = Dictionary(uniqueKeysWithValues: dependencies.map { ($0["ref"] as! String, $0["dependsOn"] as! [String]) })
+    #expect((byRef[empty.rawValue] == []) == listed)
+    #expect(byRef[empty.rawValue] == nil || byRef[empty.rawValue] == [])
+  }
 }

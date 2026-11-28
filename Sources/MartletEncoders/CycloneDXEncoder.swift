@@ -40,14 +40,18 @@ public struct CycloneDXEncoder: Sendable {
 
     // CycloneDX 1.6 requires a component known to have no dependencies to be listed with an empty
     // `dependsOn`, and a missing entry means "unknown". A component without edges is known to be a leaf
-    // only when every file it was found in belongs to complete sections; a pin from a Package.resolved
-    // (incomplete) or a component with no recorded source (such as a synthetic project) stays unlisted.
-    // A package with nested products is not a leaf either: SwiftPM records its dependencies on the products.
+    // only when every file it was found in belongs to complete sections, or, for a project directory
+    // (which has no source of its own), when all of its sections are complete. A pin from a
+    // Package.resolved (incomplete) or a component with no recorded source stays unlisted. A package
+    // with nested products is not a leaf either: SwiftPM records its dependencies on the products.
     let partialSources = Set(inventory.sections.filter { $0.completeness != .complete }.map(\.source))
     let completeSources = Set(inventory.sections.map(\.source)).subtracting(partialSources)
     let knownLeaves = inventory.components.values.filter { c in
-      inventory.edges[c.id, default: []].isEmpty && children[c.id] == nil && !c.foundIn.isEmpty
-        && c.foundIn.isSubset(of: completeSources)
+      guard inventory.edges[c.id, default: []].isEmpty, children[c.id] == nil else { return false }
+      if let sections = projectSections[c.id], c.foundIn.isEmpty {
+        return sections.allSatisfy { $0.completeness == .complete }
+      }
+      return !c.foundIn.isEmpty && c.foundIn.isSubset(of: completeSources)
     }.map(\.id)
     let dependencies =
       inventory.edges.compactMap { from, to in
