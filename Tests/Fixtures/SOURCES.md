@@ -1,0 +1,25 @@
+# Fixture sources
+
+Fixtures under `swiftpm/` are described below: v1 and v2 are real files copied unmodified from public repositories; v3 is generated. Every fixture under `npm/` is a real lockfile copied unmodified.
+
+| Fixture | Repo | Commit | License |
+| --- | --- | --- | --- |
+| `swiftpm/resolved-v1.json` | https://github.com/realm/SwiftLint (`Package.resolved`) | `54ccc39e72244e8f62095a3d539584bc44aadd54` (2022-10-05) | MIT |
+| `swiftpm/resolved-v2.json` | https://github.com/realm/SwiftLint (`Package.resolved`) | `42e7fb19e6be886787a3dff134d44cbfa64e67bf` (2026-11-20) | MIT |
+| `swiftpm/resolved-v3.json` | Output of `swift package resolve` on a two-dependency scratch package (swift-argument-parser, swift-log), Swift 6.x; no upstream repo | n/a | n/a |
+| `swiftpm/native-sample.cdx.json` | Unmodified output of `swift package generate-sbom --sbom-spec cyclonedx` (Swift 6.4.2) on the same scratch package | n/a | n/a |
+| `swiftpm/show-deps-sample.json` | `swift package show-dependencies --format json` (Swift 6.4.2) on the same scratch package; its absolute directory is replaced with `/FIXTURE` | n/a | n/a |
+| `swiftpm/branch-pin/{Package.resolved,show-deps.json}` | Derived from `resolved-v3.json` and `show-deps-sample.json`: swift-log is turned into a branch pin (`branch: main`, no version) and its show-dependencies version into `unspecified` | n/a | n/a |
+| `swiftpm/pathdep/{App,Lib}` | Two scratch packages: `App` (executable product `app`) depends on `../Lib` by path. Used by the real-toolchain test, which copies them to a temp directory first | n/a | n/a |
+| `npm/lock-v1.json` | https://github.com/http-party/node-http-proxy (`package-lock.json`, lockfileVersion 1) | `9b96cd725127a024dabebec6c7ea8c807272223d` (2020-05-17) | MIT (see its `LICENSE`) |
+| `npm/lock-v2.json` | https://github.com/microsoft/vscode-extension-samples (`package-lock.json`, lockfileVersion 2) | `7c8d5ea5c0d231617240ea6e681479b193667d3f` (2025-07-24) | MIT |
+| `npm/lock-v3.json` | https://github.com/tj/commander.js (`package-lock.json`, lockfileVersion 3) | `a5a7dc084d4d2b7932e85ca049c5204e50a2c721` (2026-11-07) | MIT |
+| `npm/lock-v3-workspaces.json` | https://github.com/modelcontextprotocol/servers (`package-lock.json`, lockfileVersion 3; npm workspaces `src/*` with four `link: true` entries and 16 packages installed at two or three versions) | `a4a2e2434edf6476762e23c10099ae4931f62519` (2026-11-18) | MIT and Apache-2.0 (the project is mid-transition; see its `LICENSE`) |
+| `npm/lock-v1.package.json` | https://github.com/http-party/node-http-proxy (`package.json`, the manifest beside `lock-v1.json`; renamed so it is not picked up as a real manifest) | `9b96cd725127a024dabebec6c7ea8c807272223d` (2020-05-17) | MIT |
+| `repos/mono/` | Hand-made monorepo for the scanner tests. `server/Package.resolved` is a copy of `swiftpm/resolved-v3.json`; `ios/App.xcodeproj/.../Package.resolved` is one pin from `swiftpm/resolved-v2.json` in v3 form (its `originHash` is a placeholder); `web/package-lock.json` is a v3 lock for `web/package.json` (direct `lodash@4.17.20`, dev `is-number@7.0.0`) with integrities from the npm registry, accepted by `npm ls --package-lock-only` | n/a | n/a |
+
+Notes:
+- v1 includes a pin with `"version": null` (revision only), used to check the revision fallback.
+- v2 includes a prerelease version (`605.0.0-prerelease-2026-09-15`).
+- Tests load fixtures through `fixture(_:)` in `Tests/MartletCatalogersTests/TestSupport.swift` (resolved via `#filePath`).
+- npm fixtures: `lock-v1.json` has sha1 integrities and nested `dependencies`; `lock-v2.json` has aliased installs (`string-width-cjs`); `lock-v3-workspaces.json` supplies both the workspace-link and the multiple-versions tests (no hand-written lock was needed).

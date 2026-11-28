@@ -1,0 +1,108 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# CI only reads the repository; a narrow token limits what a compromised step could do.
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      # setup-swift has no 6.4 entry, so install the toolchain with swift.org's swiftly.
+      - name: Install Swift 6.4
+        run: |
+          curl -sSfL -o swiftly.pkg https://download.swift.org/swiftly/darwin/swiftly.pkg
+          installer -pkg swiftly.pkg -target CurrentUserHomeDirectory
+          ~/.swiftly/bin/swiftly init --quiet-shell-followup --assume-yes --skip-install
+          . ~/.swiftly/env.sh
+          swiftly install 6.4 --use --assume-yes
+          echo "$HOME/.swiftly/bin" >> "$GITHUB_PATH"
+      - run: swift --version
+      - run: swift build
+      - run: swift test
+
+  linux:
+    runs-on: ubuntu-24.04
+    container: swift:6.4
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - run: swift build
+      - run: swift test
+
+  windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: compnerd/gha-setup-swift@9ff1ee4c44888c5817fc14d1b257ac8cabb4935f # v0.5.1
+        with:
+          swift-version: swift-6.4.3-release
+          swift-build: 6.4.3-RELEASE
+      - run: swift build
+      - run: swift test
+
+  validate:
+    runs-on: ubuntu-24.04
+    container: swift:6.4
+    defaults:
+      run:
+        shell: bash
+    env:
+      SOURCE_DATE_EPOCH: "1700000000"
+      DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: "1"
+      CYCLONEDX_CLI_VERSION: v0.27.2
+      SPDX_TOOLS_VERSION: 0.8.5
+      GRYPE_VERSION: v0.122.1
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Install validator prerequisites
+        run: apt-get update && apt-get install -y --no-install-recommends curl jq python3-venv ca-certificates
+      - run: swift build -c release
+
+      - name: Generate SBOMs
+        run: |
+          .build/release/martlet scan Tests/Fixtures/repos/mono --no-swift \
+            -f cyclonedx -f spdx -o out
+          ls out
+
+      - name: Determinism
+        run: |
+          .build/release/martlet scan Tests/Fixtures/repos/mono --no-swift \
+            -f cyclonedx -f spdx -o out-again
+          cmp out/mono.cdx.json out-again/mono.cdx.json
+          cmp out/mono.spdx.json out-again/mono.spdx.json
+
+      - name: Validate CycloneDX 1.6 with cyclonedx-cli
+        run: |
+          curl -sSfL -o cyclonedx \
+            "https://github.com/CycloneDX/cyclonedx-cli/releases/download/${CYCLONEDX_CLI_VERSION}/cyclonedx-linux-x64"
+          echo "5e1595542a6367378a3944bbd3008caab3de65d572345361d3b9597b1dbbaaa0  cyclonedx" | sha256sum -c -
+          chmod +x cyclonedx
+          ./cyclonedx validate --input-file out/mono.cdx.json \
+            --input-version v1_6 --fail-on-errors
+
+      - name: Validate SPDX 2.3 with spdx-tools
+        run: |
+          python3 -m venv .venv-spdx
+          .venv-spdx/bin/pip install "spdx-tools==${SPDX_TOOLS_VERSION}"
+          .venv-spdx/bin/pyspdxtools -i out/mono.spdx.json
+
+      - name: Match known vulnerabilities with Grype
+        run: |
+          curl -sSfL -o grype.tar.gz \
+            "https://github.com/anchore/grype/releases/download/${GRYPE_VERSION}/grype_${GRYPE_VERSION#v}_linux_amd64.tar.gz"
+          echo "f1ba7e2917ee1395618de20a98da0aa7c0fb1788927797651047c50502a37538  grype.tar.gz" | sha256sum -c -
+          mkdir grype-bin
+          tar -xzf grype.tar.gz -C grype-bin grype
+          # The vulnerability database is fetched live, so results can change over time.
+          # lodash@4.17.20 is pinned in the fixture on purpose (CVE-2021-23337).
+          grype-bin/grype sbom:out/mono.cdx.json -o json > grype.json
+          jq -e '[.matches[]
+            | select(.artifact.name == "lodash" and .artifact.version == "4.17.20")
+            | ([.vulnerability.id] + [.relatedVulnerabilities[]?.id])[]
+            | select(. == "CVE-2021-23337" or . == "GHSA-35jh-r3h4-6jhm")] | length > 0' grype.json

@@ -1,0 +1,235 @@
+import Foundation
+import MartletCatalogers
+import MartletModel
+import MartletSwiftPM
+
+public struct ScanOptions: Sendable {
+  public var root: URL
+  public var excludes: ExcludeRules
+  public var ecosystems: Set<Ecosystem>
+  /// Catalog SwiftPM packages through the toolchain instead of reading their `Package.resolved`.
+  public var useSwift: Bool
+  public var includeDev: Bool
+  /// Name of the top-level component; defaults to the root directory's name.
+  public var name: String?
+
+  public init(
+    root: URL, excludes: ExcludeRules = .defaults, ecosystems: Set<Ecosystem> = Set(Ecosystem.allCases),
+    useSwift: Bool = true, includeDev: Bool = false, name: String? = nil
+  ) {
+    self.root = root
+    self.excludes = excludes
+    self.ecosystems = ecosystems
+    self.useSwift = useSwift
+    self.includeDev = includeDev
+    self.name = name
+  }
+
+  /// The top-level component's name: `name`, else the root directory's name, else `sbom` for a filesystem root.
+  public var rootName: String { name ?? Self.directoryName(root) }
+
+  static func directoryName(_ url: URL) -> String {
+    let last = url.standardizedFileURL.lastPathComponent
+    return last.isEmpty || last == "/" ? "sbom" : last
+  }
+}
+
+/// Walks a repository, catalogs every input it finds and assembles one document.
+public struct Scanner {
+  private let options: ScanOptions
+  private let runner: any ToolRunner
+
+  public init(options: ScanOptions, runner: some ToolRunner) {
+    self.options = options
+    self.runner = runner
+  }
+
+  public func scan() async throws -> SBOMDocument {
+    let fs = LocalFileSystem(root: options.root)
+    let walk = try fs.walk(excluding: options.excludes)
+    let walked = WalkedFileSystem(base: fs, walk: walk)
+
+    let packages =
+      options.useSwift && options.ecosystems.contains(.swiftpm)
+      ? walk.files.filter { $0.lastComponent == "Package.swift" }.map(\.directory) : []
+    // The integration reads these itself when it falls back.
+    let handled = Set(packages.map { $0.appending("Package.resolved") })
+
+    let inputs = Self.catalogInputs(
+      walked, ecosystems: options.ecosystems, handled: handled, isDirectory: { isDirectory($0, in: fs) })
+    var results = inputs.results
+    let integration = SwiftPMIntegration(runner: runner, root: options.root, walked: walked)
+    for package in packages {
+      results.append(await integration.catalog(packageDirectory: package))
+    }
+    let coverage = Self.droppingCoveredPackages(results, includeDev: options.includeDev)
+    results = coverage.results
+
+    // Without the toolchain a package is read from its Package.resolved; one without it still counts as a project.
+    if !options.useSwift && options.ecosystems.contains(.swiftpm) {
+      results += Self.manifestsWithoutResolvedFile(walked).map {
+        SwiftPMIntegration.packageOnly(
+          $0, rootName: ScanOptions.directoryName(options.root), reason: Self.unresolvedReason,
+          warning: Self.unresolvedReason)
+      }
+    }
+
+    let assembled = DocumentAssembler.assemble(
+      results: results, rootName: options.rootName,
+      includeDev: options.includeDev)
+    return SBOMDocument(
+      root: assembled.root, inventory: assembled.inventory,
+      diagnostics: Self.skipWarnings(walk) + Self.defaultExclusionNotes(walk) + inputs.diagnostics
+        + coverage.notes + assembled.diagnostics)
+  }
+
+  /// A package the integration could only list alone for want of resolving, but that another package's
+  /// complete SwiftPM graph lists (as a path dependency), is described there in full: its section is
+  /// dropped and its warning becomes a note. Complete results are never dropped, so the outcome does not
+  /// depend on result order. A dev-only dependency covers it only with `includeDev`, since it is pruned
+  /// otherwise.
+  static func droppingCoveredPackages(
+    _ results: [CatalogResult], includeDev: Bool
+  ) -> (results: [CatalogResult], notes: [Diagnostic]) {
+    let complete = results.filter { $0.ecosystem == .swiftpm && $0.completeness == .complete }
+    var notes: [Diagnostic] = []
+    let kept = results.filter { r in
+      guard let package = SwiftPMIntegration.unresolvedPackage(r) else { return true }
+      let id = ComponentID.local(package)
+      let covering = complete.filter { other in
+        other.components.contains { $0.id == id && (includeDev || $0.scope != .optional) }
+      }
+      guard let by = covering.map(\.source).min() else { return true }
+      notes.append(
+        Diagnostic(
+          severity: .note, source: r.source,
+          message: "Not resolved locally; covered by the dependency graph of \(by.string)"))
+      return false
+    }
+    return (kept, notes.sorted { ($0.source?.string ?? "") < ($1.source?.string ?? "") })
+  }
+
+  /// Ecosystems whose catalogers run; see `catalogInputs`.
+  private static func selectable(_ ecosystems: Set<Ecosystem>) -> Set<Ecosystem> {
+    ecosystems.union(ecosystems.contains(.xcode) ? [.swiftpm] : [])
+  }
+
+  /// npm installs from npm-shrinkwrap.json and ignores a package-lock.json beside it, so the note for a
+  /// package-lock.json with a shrinkwrap the walk found, readable or not; nil for any other path. A
+  /// shrinkwrap the walk could not read still wins with its unknown section.
+  static func shrinkwrapPrecedenceNote(
+    _ path: RelativePath, ecosystems: Set<Ecosystem>, walked: (RelativePath) -> Bool
+  ) -> Diagnostic? {
+    guard path.lastComponent == "package-lock.json", ecosystems.contains(.npm),
+      walked(path.directory.appending("npm-shrinkwrap.json"))
+    else { return nil }
+    return Diagnostic(severity: .note, source: path, message: "Ignored: npm-shrinkwrap.json takes precedence")
+  }
+
+  /// Sections for every input the walk listed or could not read; `handled` files are reported by the
+  /// Swift path instead. A file that fails, or an unreadable entry named like an input file, is kept as an
+  /// unknown section of its project with the error. What an unreadable directory holds is unknown for
+  /// every ecosystem scanned, and so is a collision where any colliding entry is a directory (the walk
+  /// records that, since `isDirectory` sees only one of them); any other unreadable entry only gets a
+  /// warning.
+  static func catalogInputs(
+    _ walked: WalkedFileSystem, ecosystems: Set<Ecosystem>, handled: Set<RelativePath>,
+    isDirectory: (RelativePath) -> Bool
+  ) -> (results: [CatalogResult], diagnostics: [Diagnostic]) {
+    var results: [CatalogResult] = []
+    var diagnostics: [Diagnostic] = []
+    var inputs = walked.walk.files.filter { !handled.contains($0) }
+    for (path, reason) in walked.walk.unreadable.sorted(by: { $0.key < $1.key }) where !handled.contains(path) {
+      let directory = if case .collision(_, let hasDirectory) = reason { hasDirectory } else { isDirectory(path) }
+      guard directory else {
+        inputs.append(path)
+        continue
+      }
+      diagnostics.append(.skipped(Diagnostic.cannotBeRead, severity: .warning, source: path))
+      results += ecosystems.sorted().map { .unknown(ecosystem: $0, source: path, project: path) }
+    }
+    for path in inputs.sorted() {
+      if let note = shrinkwrapPrecedenceNote(path, ecosystems: ecosystems, walked: walked.exists) {
+        diagnostics.append(note)
+        continue
+      }
+      let readable = walked.status(path) == .file
+      // The resolved cataloger is registered as .swiftpm but reports Xcode projects as .xcode, so it runs
+      // for either, and results are filtered on their own ecosystem.
+      let catalogers = CatalogerRegistry.catalogers(for: path, enabled: selectable(ecosystems))
+      var found: [CatalogResult] = []
+      if !catalogers.isEmpty {
+        // An unreadable entry is reported like a lockfile that cannot be read (README "Exit codes").
+        let data: Result<Data, any Error> = readable ? Result { try walked.read(path) } : .failure(CannotBeRead())
+        found = catalogers.map { cataloger in
+          do {
+            return try cataloger.catalog(InputFile(path: path, data: data.get()), in: walked)
+          } catch {
+            return cataloger.unknownResult(for: path, diagnostic: .skipped(error, source: path))
+          }
+        }.filter { ecosystems.contains($0.ecosystem) }
+      }
+      if !readable {
+        // A package is a project even when its manifest cannot be read. A Package.resolved beside it,
+        // readable or not, already gives the package its section.
+        if path.lastComponent == "Package.swift", ecosystems.contains(.swiftpm),
+          !walked.exists(path.directory.appending("Package.resolved"))
+        {
+          found.append(.unknown(ecosystem: .swiftpm, source: path, diagnostics: [.skipped(CannotBeRead(), source: path)]))
+        }
+        if found.isEmpty { diagnostics.append(.skipped(Diagnostic.cannotBeRead, severity: .warning, source: path)) }
+      }
+      results += found
+    }
+    return (results, diagnostics)
+  }
+
+  private struct CannotBeRead: LocalizedError {
+    var errorDescription: String? { Diagnostic.cannotBeRead }
+  }
+
+  /// A note for each directory skipped by a default name that can also hold a real project.
+  static func defaultExclusionNotes(_ walk: WalkResult) -> [Diagnostic] {
+    walk.ambiguousDefaultExclusions.map {
+      Diagnostic(
+        severity: .note, source: $0,
+        message: "Skipped by the default exclude '\($0.lastComponent)'; to scan it, pass --no-default-excludes and "
+          + "--exclude for the directories that should stay skipped (such as node_modules and .build)")
+    }
+  }
+
+  /// Why each colliding path or rejected name is also reported as one that cannot be read.
+  static func skipWarnings(_ walk: WalkResult) -> [Diagnostic] {
+    walk.unreadable.keys.sorted().compactMap { path in
+      let reason: String
+      switch walk.unreadable[path]! {
+      case .unreadable: return nil
+      case .collision(let names, _):
+        reason = names.map { "'\($0)'" }.joined(separator: " and ")
+          + " have the same path once `\\` is read as `/` and names are NFC-normalized"
+      case .rejectedName(let name):
+        reason = "'\(name)' does not read as a path below its directory once `\\` is read as `/`"
+      }
+      return .skipped(reason, severity: .warning, source: path)
+    }
+  }
+
+  /// Directories of the walk's Package.swift files that have no Package.resolved beside them. One the walk
+  /// could not read is reported as an unknown section by `catalogInputs` instead.
+  static func manifestsWithoutResolvedFile(_ walked: WalkedFileSystem) -> [RelativePath] {
+    walked.walk.files.filter { $0.lastComponent == "Package.swift" }.map(\.directory)
+      .filter { !walked.exists($0.appending("Package.resolved")) }
+  }
+
+  /// Root is excluded: an unreadable root fails the walk instead.
+  private func isDirectory(_ path: RelativePath, in fs: LocalFileSystem) -> Bool {
+    var isDirectory: ObjCBool = false
+    guard path.string != ".", let url = try? fs.url(path) else { return false }
+    return FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) && isDirectory.boolValue
+  }
+
+  /// The package may have no dependencies, and then it never gets a Package.resolved; Martlet cannot tell
+  /// without evaluating the manifest, so it stays incomplete either way.
+  static let unresolvedReason =
+    "Package.swift without Package.resolved: its dependencies are unknown. A package with no dependencies has none to resolve; otherwise resolve them or run with Swift 6.4"
+}

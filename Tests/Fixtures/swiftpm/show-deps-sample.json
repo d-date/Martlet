@@ -1,0 +1,39 @@
+{
+  "identity": "sample",
+  "name": "Sample",
+  "url": "/FIXTURE",
+  "version": "unspecified",
+  "path": "/FIXTURE",
+  "traits": [
+    "default"
+  ],
+  "dependencies": [
+    {
+      "identity": "swift-argument-parser",
+      "name": "swift-argument-parser",
+      "url": "https://github.com/apple/swift-argument-parser",
+      "version": "1.8.2",
+      "path": "/FIXTURE/.build/checkouts/swift-argument-parser",
+      "traits": [
+        "default"
+      ],
+      "dependencies": [
+
+      ]
+    },
+    {
+      "identity": "swift-log",
+      "name": "swift-log",
+      "url": "https://github.com/apple/swift-log",
+      "version": "1.17.2",
+      "path": "/FIXTURE/.build/checkouts/swift-log",
+      "traits": [
+        "default"
+      ],
+      "dependencies": [
+
+      ]
+    }
+  ]
+}
+

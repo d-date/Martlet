@@ -1,0 +1,221 @@
+{
+  "$schema" : "http://cyclonedx.org/schema/bom-1.7.schema.json",
+  "bomFormat" : "CycloneDX",
+  "components" : [
+    {
+      "bom-ref" : "sample",
+      "externalReferences" : [
+
+      ],
+      "name" : "sample",
+      "pedigree" : {
+
+      },
+      "properties" : [
+        {
+          "name" : "swift-entity",
+          "value" : "swift-package"
+        }
+      ],
+      "purl" : "pkg:swift/sample",
+      "scope" : "required",
+      "type" : "application",
+      "version" : "unknown"
+    },
+    {
+      "bom-ref" : "sample:App",
+      "externalReferences" : [
+
+      ],
+      "name" : "App",
+      "pedigree" : {
+
+      },
+      "properties" : [
+        {
+          "name" : "swift-entity",
+          "value" : "swift-product"
+        }
+      ],
+      "purl" : "pkg:swift/sample/sample:App",
+      "scope" : "required",
+      "type" : "application",
+      "version" : "unknown"
+    },
+    {
+      "bom-ref" : "swift-argument-parser",
+      "externalReferences" : [
+
+      ],
+      "name" : "swift-argument-parser",
+      "pedigree" : {
+        "commits" : [
+          {
+            "uid" : "6a52f3251125d74daf04fcbd5e6f08a75d074382",
+            "url" : "https://github.com/apple/swift-argument-parser"
+          }
+        ]
+      },
+      "properties" : [
+        {
+          "name" : "swift-entity",
+          "value" : "swift-package"
+        }
+      ],
+      "purl" : "pkg:swift/github.com/apple/swift-argument-parser@1.8.2",
+      "scope" : "required",
+      "type" : "application",
+      "version" : "1.8.2"
+    },
+    {
+      "bom-ref" : "swift-argument-parser:ArgumentParser",
+      "externalReferences" : [
+
+      ],
+      "name" : "ArgumentParser",
+      "pedigree" : {
+        "commits" : [
+          {
+            "uid" : "6a52f3251125d74daf04fcbd5e6f08a75d074382",
+            "url" : "https://github.com/apple/swift-argument-parser"
+          }
+        ]
+      },
+      "properties" : [
+        {
+          "name" : "swift-entity",
+          "value" : "swift-product"
+        }
+      ],
+      "purl" : "pkg:swift/github.com/apple/swift-argument-parser:ArgumentParser@1.8.2",
+      "scope" : "required",
+      "type" : "library",
+      "version" : "1.8.2"
+    },
+    {
+      "bom-ref" : "swift-log",
+      "externalReferences" : [
+
+      ],
+      "name" : "swift-log",
+      "pedigree" : {
+        "commits" : [
+          {
+            "uid" : "c7413d967b97aae67c46452bf7645bdb7b200e8e",
+            "url" : "https://github.com/apple/swift-log"
+          }
+        ]
+      },
+      "properties" : [
+        {
+          "name" : "swift-entity",
+          "value" : "swift-package"
+        }
+      ],
+      "purl" : "pkg:swift/github.com/apple/swift-log@1.17.2",
+      "scope" : "required",
+      "type" : "library",
+      "version" : "1.17.2"
+    },
+    {
+      "bom-ref" : "swift-log:Logging",
+      "externalReferences" : [
+
+      ],
+      "name" : "Logging",
+      "pedigree" : {
+        "commits" : [
+          {
+            "uid" : "c7413d967b97aae67c46452bf7645bdb7b200e8e",
+            "url" : "https://github.com/apple/swift-log"
+          }
+        ]
+      },
+      "properties" : [
+        {
+          "name" : "swift-entity",
+          "value" : "swift-product"
+        }
+      ],
+      "purl" : "pkg:swift/github.com/apple/swift-log:Logging@1.17.2",
+      "scope" : "required",
+      "type" : "library",
+      "version" : "1.17.2"
+    }
+  ],
+  "dependencies" : [
+    {
+      "dependsOn" : [
+        "sample:App",
+        "swift-argument-parser",
+        "swift-log"
+      ],
+      "ref" : "sample"
+    },
+    {
+      "dependsOn" : [
+        "swift-argument-parser:ArgumentParser",
+        "swift-log:Logging"
+      ],
+      "ref" : "sample:App"
+    },
+    {
+      "dependsOn" : [
+        "swift-argument-parser:ArgumentParser"
+      ],
+      "ref" : "swift-argument-parser"
+    },
+    {
+      "dependsOn" : [
+        "swift-log:Logging"
+      ],
+      "ref" : "swift-log"
+    }
+  ],
+  "metadata" : {
+    "component" : {
+      "bom-ref" : "sample",
+      "externalReferences" : [
+
+      ],
+      "name" : "sample",
+      "pedigree" : {
+
+      },
+      "properties" : [
+        {
+          "name" : "swift-entity",
+          "value" : "swift-package"
+        }
+      ],
+      "purl" : "pkg:swift/sample",
+      "scope" : "required",
+      "type" : "application",
+      "version" : "unknown"
+    },
+    "timestamp" : "2026-11-24T15:38:05Z",
+    "tools" : {
+      "components" : [
+        {
+          "bom-ref" : "urn:uuid:471528ad-6ff6-4e09-a8f6-d922b04ee1b8",
+          "licenses" : [
+            {
+              "license" : {
+                "id" : "Apache-2.0",
+                "url" : "http://swift.org/LICENSE.txt"
+              }
+            }
+          ],
+          "name" : "swift-package-manager",
+          "purl" : "pkg:swift/github.com/swiftlang/swift-package-manager@6.4.2",
+          "scope" : "excluded",
+          "type" : "application",
+          "version" : "6.4.2"
+        }
+      ]
+    }
+  },
+  "serialNumber" : "urn:uuid:9188b3b7-019f-44b1-a742-71695a7bddf4",
+  "specVersion" : "1.7",
+  "version" : 1
+}
