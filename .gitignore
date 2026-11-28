@@ -1,3 +1,5 @@
 .build/
 .swiftpm/
 out/
+docs/superpowers/
+.superpowers/

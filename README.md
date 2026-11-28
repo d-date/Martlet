@@ -158,7 +158,7 @@ Two gaps remain. SwiftPM can still download prebuilt artifacts that `.build` lac
 
 ## Roadmap
 
-These ecosystems are planned and not yet implemented. The list follows the design in [`docs/superpowers/specs/2026-11-25-swift-sbom-design.md`](docs/superpowers/specs/2026-11-25-swift-sbom-design.md).
+These ecosystems are planned and not yet implemented.
 
 - CocoaPods (`Podfile.lock`)
 - Carthage (`Cartfile.resolved`)
