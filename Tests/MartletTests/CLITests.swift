@@ -5,6 +5,9 @@ import Testing
 @Test func parsesFormats() throws {
   #expect(try FormatSpec(argument: "cyclonedx") == .cyclonedx(.v1_6))
   #expect(try FormatSpec(argument: "cyclonedx@1.6") == .cyclonedx(.v1_6))
+  #expect(try FormatSpec(argument: "cyclonedx@1.5") == .cyclonedx(.v1_5))
+  #expect(try FormatSpec(argument: "cyclonedx@1.7") == .cyclonedx(.v1_7))
+  #expect(throws: (any Error).self) { try FormatSpec(argument: "cyclonedx@1.4") }
   #expect(try FormatSpec(argument: "spdx") == .spdx23)
   #expect(try FormatSpec(argument: "spdx@2.3") == .spdx23)
   #expect(throws: (any Error).self) { try FormatSpec(argument: "spdx@3.0.1") }
@@ -104,6 +107,26 @@ private let mono = fixturesDirectory.appendingPathComponent("repos/mono").path
   #expect(file.status == usageError)
   // A directory is accepted, with --no-swift too: it is only read.
   #expect(try martlet(["scan", mono, "--no-swift", "--stdout", "--source-packages", mono + "/web"]).status == 0)
+}
+
+/// Every CycloneDX version is written to `<name>.cdx.json`, so two in one run would overwrite each other.
+@Test func rejectsTwoCycloneDXVersions() throws {
+  let out = try makeTemporaryDirectory()
+  defer { try? FileManager.default.removeItem(at: out) }
+  let run = try martlet(["scan", mono, "--no-swift", "-f", "cyclonedx@1.5", "-f", "cyclonedx@1.7", "-o", out.path])
+  #expect(run.status == usageError)
+  #expect(run.stderr.contains("only one CycloneDX version per run: 1.5, 1.7"))
+  // The same version twice is one format.
+  #expect(try martlet(["scan", mono, "--no-swift", "-f", "cyclonedx", "-f", "cyclonedx@1.6", "-o", out.path]).status == 0)
+}
+
+@Test func scanWritesCycloneDX17() throws {
+  let out = try makeTemporaryDirectory()
+  defer { try? FileManager.default.removeItem(at: out) }
+  let run = try martlet(["scan", mono, "--no-swift", "-f", "cyclonedx@1.7", "-o", out.path])
+  #expect(run.status == 0, "\(run.stderr)")
+  let golden = fixturesDirectory.appendingPathComponent("golden/mono.cdx17.json")
+  #expect(try Data(contentsOf: out.appendingPathComponent("mono.cdx.json")) == Data(contentsOf: golden))
 }
 
 @Test func stdoutRequiresSingleFormat() throws {

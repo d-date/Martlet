@@ -21,7 +21,7 @@ public struct ScanCommand: AsyncParsableCommand, Sendable {
   @Argument(help: "Directory to scan.") var path: String = "."
   @Option(
     name: [.short, .long],
-    help: "Output format: cyclonedx[@1.6] or spdx[@2.3]. Repeatable; default cyclonedx.")
+    help: "Output format: cyclonedx[@1.5|@1.6|@1.7] or spdx[@2.3]. Repeatable; default cyclonedx (1.6).")
   var format: [String] = []
   @Option(name: [.short, .customLong("output-dir")], help: "Directory the files are written to.")
   var outputDir: String = "."
@@ -60,6 +60,12 @@ public struct ScanCommand: AsyncParsableCommand, Sendable {
     let formats = try formats()
     if stdout && formats.count != 1 {
       throw ValidationError("--stdout needs exactly one format")
+    }
+    // Every CycloneDX version is written to the same file name.
+    let cycloneDX = formats.compactMap { if case .cyclonedx(let version) = $0 { version } else { nil } }
+    if cycloneDX.count > 1 {
+      throw ValidationError(
+        "only one CycloneDX version per run: \(cycloneDX.sorted().map(\.rawValue).joined(separator: ", "))")
     }
     if let name, name.isEmpty || name.contains("/") || name.contains("\\") || name == "." || name == ".." {
       throw ValidationError("--name must be a plain file name: \(name)")

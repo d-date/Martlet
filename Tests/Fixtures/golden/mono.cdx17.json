@@ -1,0 +1,202 @@
+{
+  "$schema" : "http://cyclonedx.org/schema/bom-1.7.schema.json",
+  "bomFormat" : "CycloneDX",
+  "components" : [
+    {
+      "bom-ref" : "file:ios",
+      "name" : "ios",
+      "properties" : [
+        {
+          "name" : "martlet:completeness:xcode",
+          "value" : "incomplete: Package.resolved has no dependency graph"
+        }
+      ],
+      "type" : "application"
+    },
+    {
+      "bom-ref" : "file:server",
+      "name" : "server",
+      "properties" : [
+        {
+          "name" : "martlet:completeness:swiftpm",
+          "value" : "incomplete: Package.resolved has no dependency graph"
+        }
+      ],
+      "type" : "application"
+    },
+    {
+      "bom-ref" : "file:web",
+      "name" : "web",
+      "properties" : [
+        {
+          "name" : "martlet:completeness:npm",
+          "value" : "complete"
+        }
+      ],
+      "type" : "application"
+    },
+    {
+      "bom-ref" : "pkg:npm/lodash@4.17.20",
+      "hashes" : [
+        {
+          "alg" : "SHA-512",
+          "content" : "3e585d15c8a594e20d7de57b362ea81754c011acb2641a19f1b72c8531ea39825896bab344ae616a0a5a824cb9a381df0b3cddd534645cf305aba70a93dac698"
+        }
+      ],
+      "licenses" : [
+        {
+          "expression" : "MIT"
+        }
+      ],
+      "name" : "lodash",
+      "purl" : "pkg:npm/lodash@4.17.20",
+      "scope" : "required",
+      "type" : "library",
+      "version" : "4.17.20"
+    },
+    {
+      "bom-ref" : "pkg:swift/github.com/apple/swift-argument-parser@1.8.2",
+      "externalReferences" : [
+        {
+          "type" : "vcs",
+          "url" : "https://github.com/apple/swift-argument-parser"
+        }
+      ],
+      "name" : "swift-argument-parser",
+      "properties" : [
+        {
+          "name" : "martlet:vcs-revision",
+          "value" : "6a52f3251125d74daf04fcbd5e6f08a75d074382"
+        }
+      ],
+      "purl" : "pkg:swift/github.com/apple/swift-argument-parser@1.8.2",
+      "scope" : "required",
+      "type" : "library",
+      "version" : "1.8.2"
+    },
+    {
+      "bom-ref" : "pkg:swift/github.com/apple/swift-log@1.17.2",
+      "externalReferences" : [
+        {
+          "type" : "vcs",
+          "url" : "https://github.com/apple/swift-log"
+        }
+      ],
+      "name" : "swift-log",
+      "properties" : [
+        {
+          "name" : "martlet:vcs-revision",
+          "value" : "c7413d967b97aae67c46452bf7645bdb7b200e8e"
+        }
+      ],
+      "purl" : "pkg:swift/github.com/apple/swift-log@1.17.2",
+      "scope" : "required",
+      "type" : "library",
+      "version" : "1.17.2"
+    },
+    {
+      "bom-ref" : "pkg:swift/github.com/krzyzanowskim/CryptoSwift@1.10.0",
+      "externalReferences" : [
+        {
+          "type" : "vcs",
+          "url" : "https://github.com/krzyzanowskim/CryptoSwift.git"
+        }
+      ],
+      "name" : "CryptoSwift",
+      "properties" : [
+        {
+          "name" : "martlet:vcs-revision",
+          "value" : "f2a627b84c1ff96f21ac2fcb623ab36142dd5512"
+        }
+      ],
+      "purl" : "pkg:swift/github.com/krzyzanowskim/CryptoSwift@1.10.0",
+      "scope" : "required",
+      "type" : "library",
+      "version" : "1.10.0"
+    }
+  ],
+  "compositions" : [
+    {
+      "aggregate" : "incomplete",
+      "assemblies" : [
+        "file:ios"
+      ],
+      "dependencies" : [
+        "file:ios"
+      ]
+    },
+    {
+      "aggregate" : "incomplete",
+      "assemblies" : [
+        "file:server"
+      ],
+      "dependencies" : [
+        "file:server"
+      ]
+    },
+    {
+      "aggregate" : "complete",
+      "assemblies" : [
+        "file:web"
+      ],
+      "dependencies" : [
+        "file:web"
+      ]
+    }
+  ],
+  "dependencies" : [
+    {
+      "dependsOn" : [
+        "file:ios",
+        "file:server",
+        "file:web"
+      ],
+      "ref" : "file:."
+    },
+    {
+      "dependsOn" : [
+        "pkg:swift/github.com/krzyzanowskim/CryptoSwift@1.10.0"
+      ],
+      "ref" : "file:ios"
+    },
+    {
+      "dependsOn" : [
+        "pkg:swift/github.com/apple/swift-argument-parser@1.8.2",
+        "pkg:swift/github.com/apple/swift-log@1.17.2"
+      ],
+      "ref" : "file:server"
+    },
+    {
+      "dependsOn" : [
+        "pkg:npm/lodash@4.17.20"
+      ],
+      "ref" : "file:web"
+    },
+    {
+      "dependsOn" : [
+
+      ],
+      "ref" : "pkg:npm/lodash@4.17.20"
+    }
+  ],
+  "metadata" : {
+    "component" : {
+      "bom-ref" : "file:.",
+      "name" : "mono",
+      "type" : "application"
+    },
+    "timestamp" : "1970-01-01T00:00:00Z",
+    "tools" : {
+      "components" : [
+        {
+          "name" : "martlet",
+          "type" : "application",
+          "version" : "0.1.0"
+        }
+      ]
+    }
+  },
+  "serialNumber" : "urn:uuid:340161b8-4cc3-5dc5-ad80-de14a192f10c",
+  "specVersion" : "1.7",
+  "version" : 1
+}

@@ -6,10 +6,16 @@ public enum FormatSpec: Hashable, Sendable {
   case cyclonedx(CycloneDXVersion)
   case spdx23
 
-  /// Accepts `cyclonedx`, `cyclonedx@1.6`, `spdx` and `spdx@2.3`; anything else is a usage error.
+  /// Accepts `cyclonedx` (1.6), `cyclonedx@<1.5|1.6|1.7>`, `spdx` and `spdx@2.3`; anything else is a
+  /// usage error.
   public init(argument: String) throws {
     switch argument {
-    case "cyclonedx", "cyclonedx@1.6": self = .cyclonedx(.v1_6)
+    case "cyclonedx": self = .cyclonedx(.v1_6)
+    case _ where argument.hasPrefix("cyclonedx@"):
+      guard let version = CycloneDXVersion(rawValue: String(argument.dropFirst("cyclonedx@".count))) else {
+        throw ValidationError("unsupported format: \(argument)")
+      }
+      self = .cyclonedx(version)
     case "spdx", "spdx@2.3": self = .spdx23
     default: throw ValidationError("unsupported format: \(argument)")
     }

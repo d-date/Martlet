@@ -28,6 +28,14 @@ private func expectGolden(
   try await expectGolden("mono.cdx.json") { try CycloneDXEncoder().encode($0, meta) }
 }
 
+@Test func cdx15MatchesGolden() async throws {
+  try await expectGolden("mono.cdx15.json") { try CycloneDXEncoder(version: .v1_5).encode($0, meta) }
+}
+
+@Test func cdx17MatchesGolden() async throws {
+  try await expectGolden("mono.cdx17.json") { try CycloneDXEncoder(version: .v1_7).encode($0, meta) }
+}
+
 @Test func spdxMatchesGolden() async throws {
   try await expectGolden("mono.spdx.json") { try SPDX23Encoder().encode($0, meta) }
 }
