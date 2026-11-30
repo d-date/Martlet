@@ -894,5 +894,7 @@ private func scanSplit(_ options: ScanOptions) async throws -> SplitScan {
 @Test func splitOfAnEmptyTreeHasNoDocuments() async throws {
   let root = try makeTemporaryDirectory()
   defer { try? FileManager.default.removeItem(at: root) }
-  #expect(try await scanSplit(options(root)).documents.isEmpty)
+  let split = try await scanSplit(options(root))
+  #expect(split.documents.isEmpty)
+  #expect(split.diagnostics.map(\.severity) == [.warning])
 }

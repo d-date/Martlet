@@ -164,6 +164,21 @@ private let mono = fixturesDirectory.appendingPathComponent("repos/mono").path
   #expect(root?["bom-ref"] as? String == "file:web")
 }
 
+@Test func splitOfATreeWithNoProjectWarns() throws {
+  let repo = try makeTemporaryDirectory()
+  let out = try makeTemporaryDirectory()
+  defer {
+    try? FileManager.default.removeItem(at: repo)
+    try? FileManager.default.removeItem(at: out)
+  }
+  // Nothing is written, so the run says so instead of succeeding silently.
+  let run = try martlet(["scan", repo.path, "--no-swift", "--split", "-o", out.path])
+  #expect(run.status == 0, "\(run.stderr)")
+  #expect(run.stderr.hasPrefix("warning: "), "\(run.stderr)")
+  #expect(try FileManager.default.contentsOfDirectory(atPath: out.path).isEmpty)
+  #expect(try martlet(["scan", repo.path, "--no-swift", "--split", "-o", out.path, "--fail-on", "warning"]).status == 1)
+}
+
 @Test func splitRejectsStdout() throws {
   let run = try martlet(["scan", mono, "--no-swift", "--split", "--stdout"])
   #expect(run.status == usageError)

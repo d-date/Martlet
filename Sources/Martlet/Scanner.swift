@@ -83,8 +83,13 @@ public struct Scanner {
           results: byProject[project]!, rootName: project == RelativePath(".") ? options.rootName : project.lastComponent,
           includeDev: options.includeDev, top: project))
     }
+    // With no project there is no file to write, which a caller would otherwise not notice.
+    let empty =
+      documents.isEmpty
+      ? [Diagnostic(severity: .warning, source: RelativePath("."), message: "No project found, so no SBOM is written")]
+      : []
     return SplitScan(
-      documents: documents, diagnostics: collected.diagnostics + documents.flatMap(\.document.diagnostics))
+      documents: documents, diagnostics: collected.diagnostics + documents.flatMap(\.document.diagnostics) + empty)
   }
 
   /// Every result with its licenses, after packages another graph covers are dropped, and the
