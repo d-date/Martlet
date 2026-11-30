@@ -3,3 +3,5 @@
 out/
 docs/superpowers/
 .superpowers/
+!Tests/Fixtures/repos/licensed/server/.build/
+!Tests/Fixtures/repos/licensed/web/node_modules/

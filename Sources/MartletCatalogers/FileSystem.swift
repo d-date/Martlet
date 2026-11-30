@@ -261,19 +261,15 @@ public struct LocalFileSystem: ReadOnlyFileSystem {
       ambiguousDefaultExclusions: state.ambiguousDefaultExclusions.sorted())
   }
 
-  /// Names of the regular files (not symlinks) directly in `dir`, sorted. Empty when `dir` or any of its
-  /// ancestors below the root is a symlink or not a directory, cannot be read, or is an unsafe path.
-  /// Works below excluded directories such as `.build` and `node_modules`.
-  public func regularFiles(in dir: RelativePath) -> [String] {
+  /// Names of the entries directly in `dir`, of any type (symlinks, directories and FIFOs included, so a
+  /// caller can report one it will not read), sorted. Empty when `dir` or any of its ancestors below the
+  /// root is a symlink or not a directory, cannot be read, or is an unsafe path. Works below excluded
+  /// directories such as `.build` and `node_modules`.
+  public func entryNames(in dir: RelativePath) -> [String] {
     guard let dirURL = try? realDirectory(dir),
-      let entries = try? FileManager.default.contentsOfDirectory(
-        at: dirURL, includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey], options: [])
+      let entries = try? FileManager.default.contentsOfDirectory(at: dirURL, includingPropertiesForKeys: nil, options: [])
     else { return [] }
-    return entries.filter { entry in
-      (try? entry.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])).map {
-        $0.isRegularFile == true && $0.isSymbolicLink != true
-      } ?? false
-    }.map(\.lastPathComponent).sorted()
+    return entries.map(\.lastPathComponent).sorted()
   }
 
   /// The contents of the regular file `p`, at most `maxBytes` long. Throws when `p` or an ancestor below

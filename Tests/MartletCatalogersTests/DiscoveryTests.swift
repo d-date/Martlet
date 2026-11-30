@@ -336,7 +336,7 @@ private struct StubCataloger: Cataloger {
   defer { try? FileManager.default.removeItem(at: root) }
   let fs = LocalFileSystem(root: root)
   #expect(try fs.walk(excluding: .defaults).files.map(\.string) == ["Package.resolved"])
-  #expect(fs.regularFiles(in: RelativePath(".build/checkouts/x")) == ["LICENSE"])
+  #expect(fs.entryNames(in: RelativePath(".build/checkouts/x")) == ["LICENSE"])
   #expect(try fs.readRegularFile(RelativePath(".build/checkouts/x/LICENSE"), maxBytes: 100) == Data("MIT".utf8))
 }
 
@@ -344,20 +344,23 @@ private struct StubCataloger: Cataloger {
   let root = try makeTempTree(["d/LICENSE": "x"])
   defer { try? FileManager.default.removeItem(at: root) }
   let fs = LocalFileSystem(root: root)
-  #expect(fs.regularFiles(in: RelativePath("missing")).isEmpty)
-  #expect(fs.regularFiles(in: RelativePath("d/LICENSE")).isEmpty)
-  #expect(fs.regularFiles(in: RelativePath("../d")).isEmpty)
+  #expect(fs.entryNames(in: RelativePath("missing")).isEmpty)
+  #expect(fs.entryNames(in: RelativePath("d/LICENSE")).isEmpty)
+  #expect(fs.entryNames(in: RelativePath("../d")).isEmpty)
   #expect(throws: FileSystemError.self) { try fs.readRegularFile(RelativePath("d"), maxBytes: 100) }
   #expect(throws: FileSystemError.self) { try fs.readRegularFile(RelativePath("d/missing"), maxBytes: 100) }
 }
 
 #if !os(Windows)
-  @Test func listsOnlyRegularFiles() throws {
+  @Test func listsEntriesOfEveryType() throws {
     let root = try makeTempTree(["d/LICENSE": "x", "d/sub/inner": "y"])
     defer { try? FileManager.default.removeItem(at: root) }
     try FileManager.default.createSymbolicLink(
       at: root.appendingPathComponent("d/link"), withDestinationURL: root.appendingPathComponent("d/LICENSE"))
-    #expect(LocalFileSystem(root: root).regularFiles(in: RelativePath("d")) == ["LICENSE"])
+    let fs = LocalFileSystem(root: root)
+    #expect(fs.entryNames(in: RelativePath("d")) == ["LICENSE", "link", "sub"])
+    // Listing a symlink does not make it readable.
+    #expect(throws: FileSystemError.self) { try fs.readRegularFile(RelativePath("d/link"), maxBytes: 100) }
   }
 
   @Test func refusesSymlinkedFile() throws {
@@ -380,7 +383,7 @@ private struct StubCataloger: Cataloger {
     try FileManager.default.createSymbolicLink(at: root.appendingPathComponent("a/.build"), withDestinationURL: elsewhere)
     let fs = LocalFileSystem(root: root)
     _ = try fs.walk(excluding: .defaults)
-    #expect(fs.regularFiles(in: RelativePath("a/.build/x")).isEmpty)
+    #expect(fs.entryNames(in: RelativePath("a/.build/x")).isEmpty)
     #expect(throws: FileSystemError.self) { try fs.readRegularFile(RelativePath("a/.build/x/LICENSE"), maxBytes: 100) }
   }
 
@@ -390,7 +393,7 @@ private struct StubCataloger: Cataloger {
     defer { try? FileManager.default.removeItem(at: root) }
     #expect(mkfifo(root.appendingPathComponent("LICENSE").path, 0o644) == 0)
     let fs = LocalFileSystem(root: root)
-    #expect(fs.regularFiles(in: RelativePath(".")).isEmpty)
+    #expect(fs.entryNames(in: RelativePath(".")) == ["LICENSE"])
     #expect(throws: FileSystemError.self) { try fs.readRegularFile(RelativePath("LICENSE"), maxBytes: 100) }
   }
 #endif

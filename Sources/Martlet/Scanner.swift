@@ -66,6 +66,12 @@ public struct Scanner {
     for package in packages {
       results.append(await integration.catalog(packageDirectory: package))
     }
+    // `fs` is the instance that walked, so paths resolve to the raw names the walk saw.
+    let sourcePackages = options.sourcePackages.map { LocalFileSystem(root: $0) }
+    results = results.map {
+      LicenseEnricher.enrich(
+        SwiftCheckouts.locate($0, in: fs, sourcePackages: sourcePackages), in: fs, sourcePackages: sourcePackages)
+    }
     let coverage = Self.droppingCoveredPackages(results, includeDev: options.includeDev)
     results = coverage.results
 
