@@ -17,6 +17,7 @@ let package = Package(
   ],
   targets: [
     .target(name: "MartletModel"),
+    .target(name: "MartletLicenses"),
     .target(name: "MartletCatalogers", dependencies: ["MartletModel"]),
     .target(
       name: "MartletSwiftPM",
@@ -32,12 +33,12 @@ let package = Package(
     .target(
       name: "MartletEncoders",
       dependencies: [
-        "MartletModel",
+        "MartletModel", "MartletLicenses",
         .product(name: "Crypto", package: "swift-crypto"),
       ]),
     .target(
       name: "Martlet",
-      dependencies: ["MartletModel", "MartletCatalogers", "MartletSwiftPM", "MartletEncoders"]),
+      dependencies: ["MartletModel", "MartletLicenses", "MartletCatalogers", "MartletSwiftPM", "MartletEncoders"]),
     .target(
       name: "MartletCLI",
       dependencies: [
@@ -47,6 +48,7 @@ let package = Package(
     // Target is not named "martlet": that collides with the "Martlet" library directory on case-insensitive filesystems.
     .executableTarget(name: "MartletExecutable", dependencies: ["MartletCLI"]),
     .testTarget(name: "MartletModelTests", dependencies: ["MartletModel"]),
+    .testTarget(name: "MartletLicensesTests", dependencies: ["MartletLicenses"]),
     .testTarget(
       name: "MartletCatalogersTests", dependencies: ["MartletCatalogers", "MartletModel"]),
     .testTarget(

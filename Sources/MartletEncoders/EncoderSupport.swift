@@ -1,3 +1,4 @@
+import MartletLicenses
 import MartletModel
 
 // Helpers shared by the encoders.
