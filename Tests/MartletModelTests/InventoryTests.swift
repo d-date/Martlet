@@ -132,3 +132,19 @@ private func result(_ c: Component, source: String) -> CatalogResult {
     #expect(inv.sections.isEmpty)
   }
 }
+
+@Test func catalogResultKeepsPackageDirectoriesWithDiagnostics() {
+  let id = ComponentID(rawValue: "pkg:npm/a@1")
+  let directories = [id: RelativePath("web/node_modules/a")]
+  let r = CatalogResult(
+    ecosystem: .npm, source: RelativePath("web/package-lock.json"), roots: [id],
+    components: [Component(id: id, name: "a")], edges: [:], completeness: .complete,
+    packageDirectories: directories)
+  let note = Diagnostic(severity: .note, source: RelativePath("web/package-lock.json"), message: "n")
+  #expect(r.adding(diagnostics: [note]).packageDirectories == directories)
+  #expect(r.prepending(diagnostics: [note]).packageDirectories == directories)
+  #expect(r.replacing(components: []).packageDirectories == directories)
+  #expect(r.replacing(components: []).components.isEmpty)
+  #expect(r.replacing(packageDirectories: [:]).packageDirectories.isEmpty)
+  #expect(r.replacing(packageDirectories: [:]).components.map(\.id) == [id])
+}

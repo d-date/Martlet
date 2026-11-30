@@ -56,6 +56,6 @@ public enum DocumentAssembler {
     return CatalogResult(
       ecosystem: r.ecosystem, source: r.source, roots: r.roots.filter { !dropped.contains($0) },
       components: components, edges: edges, completeness: r.completeness, diagnostics: r.diagnostics,
-      project: r.project)
+      project: r.project, packageDirectories: r.packageDirectories.filter { !dropped.contains($0.key) })
   }
 }

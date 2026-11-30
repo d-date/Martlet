@@ -42,13 +42,18 @@ public struct CatalogResult: Sendable {
   public let diagnostics: [Diagnostic]
   /// Project directory this result belongs to; `nil` means the directory containing `source`.
   public let project: RelativePath?
+  /// Where each component's files should be, relative to the scan root, so its license file can be read.
+  /// Recorded without I/O; the directory may not exist. `Inventory.merge` does not read it.
+  public let packageDirectories: [ComponentID: RelativePath]
 
   public init(
     ecosystem: Ecosystem, source: RelativePath, roots: [ComponentID], components: [Component],
     edges: [ComponentID: Set<ComponentID>], completeness: Completeness,
-    diagnostics: [Diagnostic] = [], project: RelativePath? = nil
+    diagnostics: [Diagnostic] = [], project: RelativePath? = nil,
+    packageDirectories: [ComponentID: RelativePath] = [:]
   ) {
     self.project = project
+    self.packageDirectories = packageDirectories
     self.ecosystem = ecosystem
     self.source = source
     self.roots = roots
@@ -76,10 +81,22 @@ public struct CatalogResult: Sendable {
     replacing(diagnostics: more + diagnostics)
   }
 
+  public func replacing(components: [Component]) -> CatalogResult {
+    CatalogResult(
+      ecosystem: ecosystem, source: source, roots: roots, components: components, edges: edges,
+      completeness: completeness, diagnostics: diagnostics, project: project, packageDirectories: packageDirectories)
+  }
+
+  public func replacing(packageDirectories: [ComponentID: RelativePath]) -> CatalogResult {
+    CatalogResult(
+      ecosystem: ecosystem, source: source, roots: roots, components: components, edges: edges,
+      completeness: completeness, diagnostics: diagnostics, project: project, packageDirectories: packageDirectories)
+  }
+
   private func replacing(diagnostics: [Diagnostic]) -> CatalogResult {
     CatalogResult(
       ecosystem: ecosystem, source: source, roots: roots, components: components, edges: edges,
-      completeness: completeness, diagnostics: diagnostics, project: project)
+      completeness: completeness, diagnostics: diagnostics, project: project, packageDirectories: packageDirectories)
   }
 }
 
