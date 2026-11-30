@@ -69,6 +69,12 @@ func identicalTemplatesAreAmbiguous(file: String) throws {
 
 // Each SPDX text has a variable whose pattern spells punctuation (Apache-1.1 `name\(s\)`, BlueOak
 // `\[Notices\]\(\#notices\)`, CC-BY-4.0 `-{1,2}`) or a `.+` blank filled with underscores (MPL-1.1).
+// MPL-2.0-no-copyleft-exception has MPL-2.0's text (the notice that differs is in each source file), so
+// it is not bundled and MPL-2.0's text concludes MPL-2.0.
+@Test func mpl20TextIsMPL20() throws {
+  #expect(LicenseMatcher.identify(try licenseFixture("MPL-2.0.txt")) == "MPL-2.0")
+}
+
 @Test(arguments: ["Apache-1.1", "BlueOak-1.0.0", "CC-BY-4.0", "MPL-1.1"])
 func identifiesTextsWhoseVariablesSpellPunctuation(id: String) throws {
   #expect(LicenseMatcher.identify(try licenseFixture("\(id).txt")) == id)

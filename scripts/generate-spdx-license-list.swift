@@ -18,15 +18,17 @@ let equivalentWordsURL = "https://raw.githubusercontent.com/spdx/license-list-XM
 let equivalentWordsSHA256 = "05cbd81aa7c6d8881891b49e812a972c10a137f6c017405fcb049d2619585e96"
 let maxTemplateFileBytes = 800_000
 
-// Licenses and exceptions whose templates are bundled. Edit these and rerun to change the set.
+// Licenses and exceptions whose templates are bundled. Edit these and rerun to change the set. The plan's
+// list less MPL-2.0-no-copyleft-exception: its text is MPL-2.0's, so bundling both would leave MPL-2.0
+// never concluded, and spdx-tools rejects the ID (see rejectedBySPDXTools).
 let curatedLicenseIDs: [String] = [
   "0BSD", "AFL-3.0", "AGPL-3.0-only", "AGPL-3.0-or-later", "Apache-1.1", "Apache-2.0", "Artistic-2.0",
   "BlueOak-1.0.0", "BSD-1-Clause", "BSD-2-Clause", "BSD-2-Clause-Patent", "BSD-3-Clause", "BSD-3-Clause-Clear",
   "BSD-4-Clause", "BSL-1.0", "CC-BY-3.0", "CC-BY-4.0", "CC-BY-SA-4.0", "CC0-1.0", "CDDL-1.0", "CDDL-1.1", "curl",
   "ECL-2.0", "EPL-1.0", "EPL-2.0", "EUPL-1.2", "GPL-2.0-only", "GPL-2.0-or-later", "GPL-3.0-only",
   "GPL-3.0-or-later", "HPND", "ISC", "JSON", "LGPL-2.0-only", "LGPL-2.0-or-later", "LGPL-2.1-only",
-  "LGPL-2.1-or-later", "LGPL-3.0-only", "LGPL-3.0-or-later", "MIT", "MIT-0", "MPL-1.1", "MPL-2.0",
-  "MPL-2.0-no-copyleft-exception", "MS-PL", "MS-RL", "NCSA", "OFL-1.1", "OpenSSL", "PostgreSQL", "PSF-2.0",
+  "LGPL-2.1-or-later", "LGPL-3.0-only", "LGPL-3.0-or-later", "MIT", "MIT-0", "MPL-1.1", "MPL-2.0", "MS-PL",
+  "MS-RL", "NCSA", "OFL-1.1", "OpenSSL", "PostgreSQL", "PSF-2.0",
   "Python-2.0", "Ruby", "Unicode-3.0", "Unicode-DFS-2016", "Unlicense", "UPL-1.0", "WTFPL", "X11", "Zlib",
 ].sorted()
 let curatedExceptionIDs: [String] = [

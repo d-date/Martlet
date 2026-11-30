@@ -7,7 +7,9 @@ import Testing
 @Test func bundlesTheCuratedTemplates() {
   let licenses = templateRecords(licenseTemplateSource)
   let exceptions = templateRecords(exceptionTemplateSource)
-  #expect(licenses.count == 60)  // the curated license list (plan R3)
+  // The curated license list (plan R3) without MPL-2.0-no-copyleft-exception, whose text is MPL-2.0's.
+  #expect(licenses.count == 59)
+  #expect(!licenses.contains { $0.id == "MPL-2.0-no-copyleft-exception" })
   #expect(exceptions.count == 5)
   #expect(licenses.map(\.id) == licenses.map(\.id).sorted())
   #expect(licenses.contains { $0.id == "MIT" } && exceptions.contains { $0.id == "Swift-exception" })
