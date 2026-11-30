@@ -5,9 +5,10 @@ import MartletEncoders
 public enum FormatSpec: Hashable, Sendable {
   case cyclonedx(CycloneDXVersion)
   case spdx23
+  case spdx3
 
-  /// Accepts `cyclonedx` (1.6), `cyclonedx@<1.5|1.6|1.7>`, `spdx` and `spdx@2.3`; anything else is a
-  /// usage error.
+  /// Accepts `cyclonedx` (1.6), `cyclonedx@<1.5|1.6|1.7>`, `spdx` (2.3), `spdx@2.3` and `spdx@3.0.1`;
+  /// anything else is a usage error.
   public init(argument: String) throws {
     switch argument {
     case "cyclonedx": self = .cyclonedx(.v1_6)
@@ -17,6 +18,7 @@ public enum FormatSpec: Hashable, Sendable {
       }
       self = .cyclonedx(version)
     case "spdx", "spdx@2.3": self = .spdx23
+    case "spdx@3.0.1": self = .spdx3
     default: throw ValidationError("unsupported format: \(argument)")
     }
   }
@@ -25,6 +27,7 @@ public enum FormatSpec: Hashable, Sendable {
     switch self {
     case .cyclonedx: "cdx.json"
     case .spdx23: "spdx.json"
+    case .spdx3: "spdx3.json"
     }
   }
 }

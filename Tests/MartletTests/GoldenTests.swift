@@ -40,6 +40,10 @@ private func expectGolden(
   try await expectGolden("mono.spdx.json") { try SPDX23Encoder().encode($0, meta) }
 }
 
+@Test func spdx3MatchesGolden() async throws {
+  try await expectGolden("mono.spdx3.json") { try SPDX3Encoder().encode($0, meta) }
+}
+
 /// The licensed fixture with every dev dependency, so both npm packages are in it.
 private func expectLicensedGolden(_ name: String, encode: (SBOMDocument) throws -> Data) async throws {
   let root = try licensedFixture()
@@ -49,4 +53,8 @@ private func expectLicensedGolden(_ name: String, encode: (SBOMDocument) throws 
 
 @Test func licensedMatchesGolden() async throws {
   try await expectLicensedGolden("licensed.cdx.json") { try CycloneDXEncoder().encode($0, meta) }
+}
+
+@Test func licensedSpdx3MatchesGolden() async throws {
+  try await expectLicensedGolden("licensed.spdx3.json") { try SPDX3Encoder().encode($0, meta) }
 }

@@ -10,7 +10,8 @@ import Testing
   #expect(throws: (any Error).self) { try FormatSpec(argument: "cyclonedx@1.4") }
   #expect(try FormatSpec(argument: "spdx") == .spdx23)
   #expect(try FormatSpec(argument: "spdx@2.3") == .spdx23)
-  #expect(throws: (any Error).self) { try FormatSpec(argument: "spdx@3.0.1") }
+  #expect(try FormatSpec(argument: "spdx@3.0.1") == .spdx3)
+  #expect(throws: (any Error).self) { try FormatSpec(argument: "spdx@3.0") }
 }
 
 /// swift-argument-parser's exit code for invalid usage: EX_USAGE on POSIX, ERROR_BAD_ARGUMENTS on Windows.
@@ -94,9 +95,9 @@ private let mono = fixturesDirectory.appendingPathComponent("repos/mono").path
 }
 
 @Test func rejectsUnsupportedFormat() throws {
-  let run = try martlet(["scan", mono, "--no-swift", "-f", "spdx@3.0.1"])
+  let run = try martlet(["scan", mono, "--no-swift", "-f", "spdx@3.0"])
   #expect(run.status == usageError)
-  #expect(run.stderr.contains("unsupported format: spdx@3.0.1"))
+  #expect(run.stderr.contains("unsupported format: spdx@3.0"))
 }
 
 @Test func sourcePackagesMustBeADirectory() throws {
@@ -127,6 +128,26 @@ private let mono = fixturesDirectory.appendingPathComponent("repos/mono").path
   #expect(run.status == 0, "\(run.stderr)")
   let golden = fixturesDirectory.appendingPathComponent("golden/mono.cdx17.json")
   #expect(try Data(contentsOf: out.appendingPathComponent("mono.cdx.json")) == Data(contentsOf: golden))
+}
+
+@Test func scanWritesSpdx3File() throws {
+  let out = try makeTemporaryDirectory()
+  defer { try? FileManager.default.removeItem(at: out) }
+  let run = try martlet(["scan", mono, "--no-swift", "-f", "spdx@3.0.1", "-o", out.path])
+  #expect(run.status == 0, "\(run.stderr)")
+  let golden = fixturesDirectory.appendingPathComponent("golden/mono.spdx3.json")
+  #expect(try Data(contentsOf: out.appendingPathComponent("mono.spdx3.json")) == Data(contentsOf: golden))
+}
+
+/// SPDX 2.3 and 3.0.1 have different file names, so one run can write both.
+@Test func spdx23AndSpdx3CanRunTogether() throws {
+  let out = try makeTemporaryDirectory()
+  defer { try? FileManager.default.removeItem(at: out) }
+  let run = try martlet(["scan", mono, "--no-swift", "-f", "spdx", "-f", "spdx@3.0.1", "-o", out.path])
+  #expect(run.status == 0, "\(run.stderr)")
+  let golden = fixturesDirectory.appendingPathComponent("golden")
+  #expect(try Data(contentsOf: out.appendingPathComponent("mono.spdx.json")) == Data(contentsOf: golden.appendingPathComponent("mono.spdx.json")))
+  #expect(try Data(contentsOf: out.appendingPathComponent("mono.spdx3.json")) == Data(contentsOf: golden.appendingPathComponent("mono.spdx3.json")))
 }
 
 @Test func stdoutRequiresSingleFormat() throws {
