@@ -31,7 +31,6 @@ public struct Diagnostic: Sendable, Equatable {
   public static let cannotBeRead = "cannot be read"
 }
 
-/// What one cataloger found in one input file.
 /// Where a component's files should be: a directory relative to the scan root, or to the SourcePackages
 /// directory given with `--source-packages` (Xcode's package checkouts, outside the scan root).
 public enum PackageLocation: Hashable, Sendable {
@@ -39,6 +38,7 @@ public enum PackageLocation: Hashable, Sendable {
   case sourcePackages(RelativePath)
 }
 
+/// What one cataloger found in one input file.
 public struct CatalogResult: Sendable {
   public let ecosystem: Ecosystem
   public let source: RelativePath
