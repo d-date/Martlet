@@ -166,3 +166,28 @@ func otherNamesAreNotRead(_ name: String) throws {
   let without = try await Scanner(options: ScanOptions(root: mono, useSwift: false), runner: NoToolsRunner()).scan()
   #expect(without.inventory.components[cryptoSwift]?.license == nil)
 }
+
+@Test func copiesThatConcludeDifferentLicensesConcludeNothing() async throws {
+  let root = try makeTemporaryDirectory()
+  defer { try? FileManager.default.removeItem(at: root) }
+  let lock = try Data(contentsOf: fixturesDirectory.appendingPathComponent("repos/licensed/web/package-lock.json"))
+  let mit = try Data(contentsOf: licenses.appendingPathComponent("Yams.LICENSE"))
+  let apache = try Data(contentsOf: licenses.appendingPathComponent("swift-nio.LICENSE.txt"))
+  for (project, license) in [("a", mit), ("b", apache), ("c", mit)] {
+    try write(lock, to: "\(project)/package-lock.json", in: root)
+    try write(license, to: "\(project)/node_modules/is-number/LICENSE", in: root)
+  }
+  let isNumber = ComponentID(rawValue: "pkg:npm/is-number@7.0.0")
+  let scanner = Scanner(options: ScanOptions(root: root, useSwift: false, includeDev: true), runner: NoToolsRunner())
+
+  // Two installs of one version disagree, so neither is trusted; the declared license stays.
+  let doc = try await scanner.scan()
+  #expect(doc.inventory.components[isNumber]?.license == LicenseInfo(declared: "MIT", concluded: nil))
+  #expect(doc.diagnostics.contains { $0.severity == .note && $0.message.contains(isNumber.rawValue) })
+
+  // Each project on its own has one install, so its document still concludes.
+  let split = try await scanner.scanSplit()
+  #expect(split.documents.map { $0.document.inventory.components[isNumber]?.license?.concluded } == [
+    "MIT", "Apache-2.0", "MIT",
+  ])
+}
