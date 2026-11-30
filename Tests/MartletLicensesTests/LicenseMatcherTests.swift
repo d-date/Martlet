@@ -23,9 +23,7 @@ func identifiesRealLicenseFiles(file: String, expected: String) throws {
   #expect(LicenseMatcher.identify(try licenseFixture("LegibleError.LICENSE")) == nil)
 }
 
-// GPL-2.0-only and -or-later have the same template text. GPL-3.0-or-later's template spells a URL in a
-// regex that never matches punctuation-free words, so only GPL-3.0-only matches its text; the text alone
-// cannot tell the two apart, so that is ambiguous too.
+// An `-only` / `-or-later` pair shares the license text, so its text matches both templates.
 @Test(arguments: ["GPL-2.0-only.txt", "GPL-3.0-or-later.txt"])
 func identicalTemplatesAreAmbiguous(file: String) throws {
   #expect(LicenseMatcher.identify(try licenseFixture(file)) == nil)
@@ -67,6 +65,26 @@ func identicalTemplatesAreAmbiguous(file: String) throws {
   #expect(t.matches(LicenseText.words("hello world is ok", stripLeadingCopyright: false)))
   #expect(t.matches(LicenseText.words("Title. Hello, big world are ok", stripLeadingCopyright: false)))
   #expect(!t.matches(LicenseText.words("hello world was ok", stripLeadingCopyright: false)))
+}
+
+// Each SPDX text has a variable whose pattern spells punctuation (Apache-1.1 `name\(s\)`, BlueOak
+// `\[Notices\]\(\#notices\)`, CC-BY-4.0 `-{1,2}`) or a `.+` blank filled with underscores (MPL-1.1).
+@Test(arguments: ["Apache-1.1", "BlueOak-1.0.0", "CC-BY-4.0", "MPL-1.1"])
+func identifiesTextsWhoseVariablesSpellPunctuation(id: String) throws {
+  #expect(LicenseMatcher.identify(try licenseFixture("\(id).txt")) == id)
+}
+
+@Test func variablePatternsIgnorePunctuationLikeTheText() {
+  func matches(_ pattern: String, _ text: String) -> Bool {
+    LicenseTemplate(id: "T", source: #"a <<var;name="v";original="";match=""# + pattern + #"">> b"#)
+      .matches(LicenseText.words(text, stripLeadingCopyright: false))
+  }
+  #expect(matches(#"name\(s\)|name"#, "a name(s) b"))
+  #expect(matches("-{1,2}", "a -- b"))
+  #expect(matches(#":[ \t]{1,10}wiki\.example\.org/For_licensors|\."#, "a: wiki.example.org/For_licensors b"))
+  #expect(matches(".+", "a ____ b"))
+  #expect(matches("GNU GENERAL PUBLIC LICENSE|", "a GNU General Public Licence b"))
+  #expect(!matches(#"name\(s\)|name"#, "a title b"))
 }
 
 @Test func equivalentWordsAreFolded() {

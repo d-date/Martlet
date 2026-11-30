@@ -3,11 +3,15 @@
 /// The template's `<<beginOptional>>` / `<<endOptional>>` sections may be skipped, and each
 /// `<<var;...;match="regex">>` consumes zero or more words whose space-joined text the regex matches.
 /// Everything else must appear word for word, in order, with nothing before or after it.
+///
+/// A variable sees the same punctuation-free words as the rest of the template, so its pattern is read
+/// that way too: punctuation and whitespace in it match a word break or nothing, its words are folded like
+/// the text's, and no variable demands a minimum length (a blank such as `[___]` leaves no words).
 struct LicenseTemplate: Sendable {
   // Regex<AnyRegexOutput> is not Sendable, but a compiled regex is never mutated after init.
   enum Pattern: @unchecked Sendable {
-    /// `.+`, `.*` and `.{m,n}`: any words whose joined length is within the bounds.
-    case wildcard(minChars: Int, maxChars: Int)
+    /// `.+`, `.*` and `.{m,n}`: any words whose joined length is at most `maxChars`.
+    case wildcard(maxChars: Int)
     case regex(Regex<AnyRegexOutput>)
     /// A pattern `Regex` cannot compile; it matches nothing.
     case never
@@ -96,9 +100,9 @@ struct LicenseTemplate: Sendable {
       switch pattern {
       case .never:
         return []
-      case .wildcard(let minChars, let maxChars):
+      case .wildcard(let maxChars):
         if length > maxChars { return spans }
-        if length >= minChars { spans.append(k) }
+        spans.append(k)
       case .regex(let regex):
         if length > maxRegexInputChars { return spans }
         if (try? regex.wholeMatch(in: joined)) != nil { spans.append(k) }
@@ -199,19 +203,149 @@ private struct TemplateParser {
   }
 
   private mutating func pattern(_ match: String?) -> LicenseTemplate.Pattern {
-    guard let match else { return .wildcard(minChars: 0, maxChars: .max) }
-    switch match {
-    case ".+": return .wildcard(minChars: 1, maxChars: .max)
-    case ".*": return .wildcard(minChars: 0, maxChars: .max)
-    default: break
+    guard let match, match != ".+", match != ".*" else { return .wildcard(maxChars: .max) }
+    if let bounds = try? #/\.\{\d+,(\d+)\}/#.wholeMatch(in: match), let max = Int(bounds.1) {
+      return .wildcard(maxChars: max)
     }
-    if let bounds = try? #/\.\{(\d+),(\d+)\}/#.wholeMatch(in: match), let min = Int(bounds.1), let max = Int(bounds.2) {
-      return .wildcard(minChars: min, maxChars: max)
-    }
-    guard let regex = try? Regex(match).ignoresCase() else {
+    guard let regex = try? Regex(WordPattern.rewrite(match)).ignoresCase() else {
       uncompilableVariables += 1
       return .never
     }
     return .regex(regex)
+  }
+}
+
+/// Rewrites a variable's regex to run on the space-joined words `LicenseText.words` makes, the way that
+/// function rewrites text: letters and digits are kept, folded like the text's words when they form a
+/// whole word; whitespace, punctuation and escaped punctuation (`\s`, `\.`, `[ \t]`, `-`, `,`) become
+/// an optional space, since the text keeps at most a word break for them; `&` reads as `and` and `©` as
+/// `c`. Groups, alternation, quantifiers, `.` and classes holding letters or digits are kept as written.
+enum WordPattern {
+  private enum Token: Equatable {
+    case letter(Character)
+    case separator
+    /// Kept as written: a group, `|`, `.`, an anchor, `\d`-style escape or a class with word characters.
+    case structure(String)
+    case quantifier(String)
+
+    var isQuantifier: Bool {
+      if case .quantifier = self { return true }
+      return false
+    }
+  }
+
+  static func rewrite(_ pattern: String) -> String {
+    let tokens = tokenize(Array(pattern))
+    var out = ""
+    var i = 0
+    while i < tokens.count {
+      guard case .letter = tokens[i] else {
+        switch tokens[i] {
+        case .separator:
+          // The text never has two spaces in a row, so a run of separators, however quantified, is one
+          // optional space. Collapsing it also keeps `\s+.+\s+` from backtracking exponentially.
+          while i + 1 < tokens.count, tokens[i + 1] == .separator || tokens[i + 1].isQuantifier { i += 1 }
+          out += " ?"
+        case .structure(let s), .quantifier(let s): out += s
+        case .letter: break
+        }
+        i += 1
+        continue
+      }
+      var end = i
+      var run = ""
+      while end < tokens.count, case .letter(let c) = tokens[end] {
+        run.append(c)
+        end += 1
+      }
+      // Fold only a whole word: one no quantifier, class or escape reaches into. A quantified separator
+      // still opens a word; a quantified group does not.
+      let before = tokens[..<i].last { !$0.isQuantifier }
+      let opensWord =
+        i == 0 || [.structure("("), .structure("(?:"), .structure("|")].contains(tokens[i - 1]) || before == .separator
+      let closesWord = end == tokens.count || [.separator, .structure(")"), .structure("|")].contains(tokens[end])
+      out += opensWord && closesWord ? LicenseText.folding([run]).joined(separator: " ") : run
+      i = end
+    }
+    return out
+  }
+
+  private static func tokenize(_ p: [Character]) -> [Token] {
+    var tokens: [Token] = []
+    var i = 0
+    while i < p.count {
+      let c = p[i]
+      switch c {
+      case "\\":
+        guard i + 1 < p.count else { return tokens + [.separator] }
+        let e = p[i + 1]
+        tokens.append(isSpaceEscape(e) || !(e.isLetter || e.isNumber) ? .separator : .structure("\\\(e)"))
+        i += 2
+      case "[":
+        var j = i + 1
+        if j < p.count, p[j] == "^" { j += 1 }
+        if j < p.count, p[j] == "]" { j += 1 }
+        while j < p.count, p[j] != "]" { j += p[j] == "\\" ? 2 : 1 }
+        let body = Array(p[(i + 1)..<min(j, p.count)])
+        let whole = String(p[i...min(j, p.count - 1)])
+        tokens.append(body.first != "^" && !hasWordCharacter(body) ? .separator : .structure(whole))
+        i = j + 1
+      case "(":
+        if p[i...].starts(with: "(?:") {
+          tokens.append(.structure("(?:"))
+          i += 3
+        } else {
+          tokens.append(.structure("("))
+          i += 1
+        }
+      case ")", "|", ".", "^", "$":
+        tokens.append(.structure(String(c)))
+        i += 1
+      case "?", "*", "+":
+        var q = String(c)
+        if i + 1 < p.count, p[i + 1] == "?" || p[i + 1] == "+" {
+          q.append(p[i + 1])
+          i += 1
+        }
+        tokens.append(.quantifier(q))
+        i += 1
+      case "{":
+        let close = p[i...].firstIndex(of: "}")
+        if let close, p[(i + 1)..<close].allSatisfy({ $0.isASCII && ($0.isNumber || $0 == ",") }), close > i + 1 {
+          tokens.append(.quantifier(String(p[i...close])))
+          i = close + 1
+        } else {
+          tokens.append(.separator)
+          i += 1
+        }
+      case "&":
+        tokens += [.separator, .letter("a"), .letter("n"), .letter("d"), .separator]
+        i += 1
+      case "©":
+        tokens += [.separator, .letter("c"), .separator]
+        i += 1
+      default:
+        tokens.append(c.isLetter || c.isNumber ? .letter(Character(c.lowercased())) : .separator)
+        i += 1
+      }
+    }
+    return tokens
+  }
+
+  /// `\s`, `\t`, `\n`, `\r` and `\f`: whitespace, which the text keeps only as a word break.
+  private static func isSpaceEscape(_ e: Character) -> Bool { "stnrf".contains(e) }
+
+  private static func hasWordCharacter(_ body: [Character]) -> Bool {
+    var i = 0
+    while i < body.count {
+      if body[i] == "\\" {
+        if i + 1 < body.count, body[i + 1].isLetter || body[i + 1].isNumber, !isSpaceEscape(body[i + 1]) { return true }
+        i += 2
+      } else {
+        if body[i].isLetter || body[i].isNumber { return true }
+        i += 1
+      }
+    }
+    return false
   }
 }

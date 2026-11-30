@@ -23,6 +23,10 @@ Fixtures under `swiftpm/` are described below: v1 and v2 are real files copied u
 | `licenses/LegibleError.LICENSE` | https://github.com/mxcl/LegibleError (`LICENSE`; an Unlicense variant titled "Unlicense (Public Domain)") | `bc596702d7ff618c3f90ba480eeb48b3e83a2fbe` | Unlicense |
 | `licenses/GPL-2.0-only.txt` | https://github.com/spdx/license-list-data (`text/GPL-2.0-only.txt`, from the v3.27.0 tarball whose SHA-256 the generator pins) | tag `v3.27.0` | GPL-2.0 text (verbatim copying permitted) |
 | `licenses/GPL-3.0-or-later.txt` | https://github.com/spdx/license-list-data (`text/GPL-3.0-or-later.txt`, same tarball) | tag `v3.27.0` | GPL-3.0 text (verbatim copying permitted) |
+| `licenses/Apache-1.1.txt` | https://github.com/spdx/license-list-data (`text/Apache-1.1.txt`, same tarball) | tag `v3.27.0` | Apache-1.1 |
+| `licenses/BlueOak-1.0.0.txt` | https://github.com/spdx/license-list-data (`text/BlueOak-1.0.0.txt`, same tarball) | tag `v3.27.0` | BlueOak-1.0.0 |
+| `licenses/CC-BY-4.0.txt` | https://github.com/spdx/license-list-data (`text/CC-BY-4.0.txt`, same tarball) | tag `v3.27.0` | CC-BY-4.0 |
+| `licenses/MPL-1.1.txt` | https://github.com/spdx/license-list-data (`text/MPL-1.1.txt`, same tarball) | tag `v3.27.0` | MPL-1.1 |
 | `repos/mono/` | Hand-made monorepo for the scanner tests. `server/Package.resolved` is a copy of `swiftpm/resolved-v3.json`; `ios/App.xcodeproj/.../Package.resolved` is one pin from `swiftpm/resolved-v2.json` in v3 form (its `originHash` is a placeholder); `web/package-lock.json` is a v3 lock for `web/package.json` (direct `lodash@4.17.20`, dev `is-number@7.0.0`) with integrities from the npm registry, accepted by `npm ls --package-lock-only` | n/a | n/a |
 
 Notes:
