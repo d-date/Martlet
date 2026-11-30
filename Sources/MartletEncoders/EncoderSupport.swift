@@ -65,14 +65,31 @@ func urlSafe(_ name: String) -> String {
 }
 
 /// Maps each raw value to `prefix` + the value with every character outside `[A-Za-z0-9.-]` replaced by
-/// `-`. When several values map to the same id (ignoring case), each of them gets `-` + the first 8 hex
-/// digits of the SHA-256 of its raw value. If a suffixed id still equals another id, every suffix
-/// grows to 16 digits. If even that collides, raw values are taken in sorted order and each id already
-/// taken gets `-2`, `-3`, ... appended until it is free.
+/// `-`, made unique by `disambiguated`.
 func spdxIdentifiers(prefix: String, for raws: [String]) -> [String: String] {
-  func sanitized(_ raw: String) -> String {
+  disambiguated(raws) { raw in
     prefix + String(raw.map { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "." || $0 == "-") ? $0 : "-" })
   }
+}
+
+/// The output file name stem of each `--split` project: its path segments joined with `-`, every
+/// character outside `[A-Za-z0-9._-]` replaced by `_`, and `root` for the scan root; made unique by
+/// `disambiguated` over the path strings, so equal input gives equal names whatever the order.
+public func outputSlugs(_ projects: [RelativePath]) -> [RelativePath: String] {
+  let slugs = disambiguated(projects.map(\.string)) { path in
+    guard path != "." else { return "root" }
+    return path.split(separator: "/").map { segment in
+      String(segment.map { $0.isASCII && ($0.isLetter || $0.isNumber || "._-".contains($0)) ? $0 : "_" })
+    }.joined(separator: "-")
+  }
+  return Dictionary(uniqueKeysWithValues: Set(projects).map { ($0, slugs[$0.string]!) })
+}
+
+/// Maps each raw value to `sanitized(raw)`. When several values map to the same name (ignoring case),
+/// each of them gets `-` + the first 8 hex digits of the SHA-256 of its raw value. If a suffixed name
+/// still equals another name, every suffix grows to 16 digits. If even that collides, raw values are
+/// taken in sorted order and each name already taken gets `-2`, `-3`, ... appended until it is free.
+private func disambiguated(_ raws: [String], _ sanitized: (String) -> String) -> [String: String] {
   func digest(_ raw: String, hexDigits: Int) -> String {
     SHA256.hash(data: Data(raw.utf8)).prefix(hexDigits / 2).map { String(format: "%02x", $0) }.joined()
   }

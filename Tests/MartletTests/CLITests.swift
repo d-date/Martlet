@@ -150,6 +150,33 @@ private let mono = fixturesDirectory.appendingPathComponent("repos/mono").path
   #expect(try Data(contentsOf: out.appendingPathComponent("mono.spdx3.json")) == Data(contentsOf: golden.appendingPathComponent("mono.spdx3.json")))
 }
 
+@Test func splitWritesOneFilePerProject() throws {
+  let out = try makeTemporaryDirectory()
+  defer { try? FileManager.default.removeItem(at: out) }
+  let run = try martlet(["scan", mono, "--no-swift", "--split", "-f", "cyclonedx", "-f", "spdx@3.0.1", "-o", out.path])
+  #expect(run.status == 0, "\(run.stderr)")
+  let files = try FileManager.default.contentsOfDirectory(atPath: out.path).sorted()
+  #expect(files == [
+    "ios.cdx.json", "ios.spdx3.json", "server.cdx.json", "server.spdx3.json", "web.cdx.json", "web.spdx3.json",
+  ])
+  let web = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: out.appendingPathComponent("web.cdx.json"))) as? [String: Any])
+  let root = (web["metadata"] as? [String: Any])?["component"] as? [String: Any]
+  #expect(root?["bom-ref"] as? String == "file:web")
+}
+
+@Test func splitRejectsStdout() throws {
+  let run = try martlet(["scan", mono, "--no-swift", "--split", "--stdout"])
+  #expect(run.status == usageError)
+  #expect(run.stderr.contains("--split"))
+}
+
+@Test func splitFailsOnAnyIncompleteProject() throws {
+  let out = try makeTemporaryDirectory()
+  defer { try? FileManager.default.removeItem(at: out) }
+  #expect(try martlet(["scan", mono, "--no-swift", "--split", "-o", out.path, "--fail-on", "incomplete"]).status == 1)
+  #expect(try martlet(["scan", mono, "--no-swift", "--split", "-o", out.path]).status == 0)
+}
+
 @Test func stdoutRequiresSingleFormat() throws {
   let run = try martlet(["scan", mono, "--no-swift", "--stdout", "-f", "cyclonedx", "-f", "spdx"])
   #expect(run.status == usageError)

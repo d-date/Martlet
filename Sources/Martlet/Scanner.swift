@@ -38,7 +38,20 @@ public struct ScanOptions: Sendable {
   }
 }
 
-/// Walks a repository, catalogs every input it finds and assembles one document.
+/// One project's document from `Scanner.scanSplit()`.
+public struct ProjectDocument: Sendable {
+  public let project: RelativePath
+  public let document: SBOMDocument
+}
+
+/// What `Scanner.scanSplit()` found: one document per project, in project order, and every diagnostic
+/// of the scan (each document's `diagnostics` holds only its own project's).
+public struct SplitScan: Sendable {
+  public let documents: [ProjectDocument]
+  public let diagnostics: [Diagnostic]
+}
+
+/// Walks a repository, catalogs every input it finds and assembles one document, or one per project.
 public struct Scanner {
   private let options: ScanOptions
   private let runner: any ToolRunner
@@ -49,6 +62,34 @@ public struct Scanner {
   }
 
   public func scan() async throws -> SBOMDocument {
+    let collected = try await collect()
+    let assembled = DocumentAssembler.assemble(
+      results: collected.results, rootName: options.rootName, includeDev: options.includeDev)
+    return SBOMDocument(
+      root: assembled.root, inventory: assembled.inventory,
+      diagnostics: collected.diagnostics + assembled.diagnostics)
+  }
+
+  /// One document per project, each assembled from that project's results alone, so it is the same
+  /// whatever else the tree holds. The scan root's project is named like `scan()`'s top level; any other
+  /// is named after its directory unless a result names it (a SwiftPM root package).
+  public func scanSplit() async throws -> SplitScan {
+    let collected = try await collect()
+    let byProject = Dictionary(grouping: collected.results) { $0.project ?? $0.source.directory }
+    let documents = byProject.keys.sorted().map { project in
+      ProjectDocument(
+        project: project,
+        document: DocumentAssembler.assemble(
+          results: byProject[project]!, rootName: project == RelativePath(".") ? options.rootName : project.lastComponent,
+          includeDev: options.includeDev, top: project))
+    }
+    return SplitScan(
+      documents: documents, diagnostics: collected.diagnostics + documents.flatMap(\.document.diagnostics))
+  }
+
+  /// Every result with its licenses, after packages another graph covers are dropped, and the
+  /// diagnostics that belong to no result.
+  private func collect() async throws -> (results: [CatalogResult], diagnostics: [Diagnostic]) {
     let fs = LocalFileSystem(root: options.root)
     let walk = try fs.walk(excluding: options.excludes)
     let walked = WalkedFileSystem(base: fs, walk: walk)
@@ -83,14 +124,9 @@ public struct Scanner {
           warning: Self.unresolvedReason)
       }
     }
-
-    let assembled = DocumentAssembler.assemble(
-      results: results, rootName: options.rootName,
-      includeDev: options.includeDev)
-    return SBOMDocument(
-      root: assembled.root, inventory: assembled.inventory,
-      diagnostics: Self.skipWarnings(walk) + Self.defaultExclusionNotes(walk) + inputs.diagnostics
-        + coverage.notes + assembled.diagnostics)
+    return (
+      results, Self.skipWarnings(walk) + Self.defaultExclusionNotes(walk) + inputs.diagnostics + coverage.notes
+    )
   }
 
   /// A package the integration could only list alone for want of resolving, but that another package's
