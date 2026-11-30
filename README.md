@@ -161,6 +161,11 @@ martlet scan . --source-packages ../SourcePackages
 
 `--source-packages` only reads files, so it works with `--no-swift`.
 
+A license file names a license only when its whole text matches exactly one bundled SPDX template. Case, punctuation, whitespace, SPDX's equivalent words and the copyright lines before the text are ignored. Two kinds of text cannot name a single license:
+
+- GPL, LGPL and AGPL texts conclude nothing. The `-only` and `-or-later` variants share the license text; the choice is made in each source file's notice.
+- An MPL-2.0 text concludes `MPL-2.0`. `MPL-2.0-no-copyleft-exception` has the same text, and its marker ("Incompatible With Secondary Licenses") sits in the source notices, so it is not bundled. A package that uses it is reported as `MPL-2.0`.
+
 ### purl notes
 
 - Git dependencies become `pkg:swift/<host>/<owner>/<repo>@<version>`. The `.git` suffix and trailing slashes are removed and the case is kept. A non-default port stays with the host, as in `pkg:swift/git.example.com:8443/team/repo`, because it names a different server.
