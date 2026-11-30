@@ -12,12 +12,16 @@ public struct ScanOptions: Sendable {
   public var includeDev: Bool
   /// Name of the top-level component; defaults to the root directory's name.
   public var name: String?
+  /// Xcode's SourcePackages directory (`checkouts/` and `workspace-state.json`), read for the license
+  /// files of Xcode projects' packages. Never found automatically.
+  public var sourcePackages: URL?
 
   public init(
     root: URL, excludes: ExcludeRules = .defaults, ecosystems: Set<Ecosystem> = Set(Ecosystem.allCases),
-    useSwift: Bool = true, includeDev: Bool = false, name: String? = nil
+    useSwift: Bool = true, includeDev: Bool = false, name: String? = nil, sourcePackages: URL? = nil
   ) {
     self.root = root
+    self.sourcePackages = sourcePackages
     self.excludes = excludes
     self.ecosystems = ecosystems
     self.useSwift = useSwift

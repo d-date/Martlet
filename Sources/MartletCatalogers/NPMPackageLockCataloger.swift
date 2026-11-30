@@ -366,7 +366,7 @@ private struct Graph {
       ecosystem: .npm, source: source, roots: roots.sorted(),
       components: components.values.sorted { $0.id < $1.id }, edges: edges,
       completeness: incompleteReasons.isEmpty ? .complete : .incomplete(reason: incompleteReasons.joined(separator: "; ")),
-      diagnostics: diagnostics, packageDirectories: directories)
+      diagnostics: diagnostics, packageDirectories: directories.mapValues(PackageLocation.scan))
   }
 
   private mutating func addRoots(

@@ -148,6 +148,19 @@ Martlet makes no network requests of its own, and does not look up licenses or h
 
 One gap remains. Martlet does not compare a `Package.resolved` that the scan skips or cannot read. `--no-swift` rules out network access entirely.
 
+### Where license files are read
+
+Martlet reads license files from dependencies already on disk and never downloads them. A Swift package's dependency is read from `<package>/.build/checkouts/<name>` only when `.build/workspace-state.json` records that checkout at the revision `Package.resolved` pins and the checkout's `.git/HEAD` is a detached HEAD at that same commit. A stale checkout, a branch HEAD (`ref: ...`) or a `.git` file (a linked worktree) is not read, so an old version's license is never attached to the pinned one.
+
+Xcode keeps package checkouts outside the repository, in DerivedData, so for an Xcode project Martlet reads them only from a directory you name with `--source-packages`. It does not search DerivedData, which can hold stale copies. Pass the directory that holds `checkouts/` and `workspace-state.json`; the same revision and `.git/HEAD` checks apply. Resolving into a known directory outside the scanned tree makes this repeatable (inside it, the scan would also catalog the checkouts as projects):
+
+```sh
+xcodebuild -resolvePackageDependencies -project App.xcodeproj -clonedSourcePackagesDirPath ../SourcePackages
+martlet scan . --source-packages ../SourcePackages
+```
+
+`--source-packages` only reads files, so it works with `--no-swift`.
+
 ### purl notes
 
 - Git dependencies become `pkg:swift/<host>/<owner>/<repo>@<version>`. The `.git` suffix and trailing slashes are removed and the case is kept. A non-default port stays with the host, as in `pkg:swift/git.example.com:8443/team/repo`, because it names a different server.

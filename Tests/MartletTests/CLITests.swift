@@ -96,6 +96,16 @@ private let mono = fixturesDirectory.appendingPathComponent("repos/mono").path
   #expect(run.stderr.contains("unsupported format: spdx@3.0.1"))
 }
 
+@Test func sourcePackagesMustBeADirectory() throws {
+  let missing = try martlet(["scan", mono, "--no-swift", "--stdout", "--source-packages", mono + "/missing"])
+  #expect(missing.status == usageError)
+  #expect(missing.stderr.contains("--source-packages"))
+  let file = try martlet(["scan", mono, "--no-swift", "--stdout", "--source-packages", mono + "/web/package.json"])
+  #expect(file.status == usageError)
+  // A directory is accepted, with --no-swift too: it is only read.
+  #expect(try martlet(["scan", mono, "--no-swift", "--stdout", "--source-packages", mono + "/web"]).status == 0)
+}
+
 @Test func stdoutRequiresSingleFormat() throws {
   let run = try martlet(["scan", mono, "--no-swift", "--stdout", "-f", "cyclonedx", "-f", "spdx"])
   #expect(run.status == usageError)

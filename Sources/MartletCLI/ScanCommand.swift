@@ -36,6 +36,13 @@ public struct ScanCommand: AsyncParsableCommand, Sendable {
   var timestamp: TimestampOption = .auto
   @Option(help: "Exit with 1 when the scan is incomplete or has warnings or errors: none, incomplete, warning.")
   var failOn: FailOn = .none
+  @Option(
+    help: ArgumentHelp(
+      "Xcode SourcePackages directory to read package license files from.",
+      discussion: "The directory holding checkouts/ and workspace-state.json, such as the one given to "
+        + "xcodebuild -clonedSourcePackagesDirPath. It is only read, so it works with --no-swift.",
+      valueName: "dir"))
+  var sourcePackages: String?
 
   public init() {}
 
@@ -56,6 +63,11 @@ public struct ScanCommand: AsyncParsableCommand, Sendable {
     }
     if let name, name.isEmpty || name.contains("/") || name.contains("\\") || name == "." || name == ".." {
       throw ValidationError("--name must be a plain file name: \(name)")
+    }
+    if let sourcePackages {
+      var isDirectory: ObjCBool = false
+      guard FileManager.default.fileExists(atPath: sourcePackages, isDirectory: &isDirectory), isDirectory.boolValue
+      else { throw ValidationError("--source-packages must be a directory: \(sourcePackages)") }
     }
   }
 
@@ -129,7 +141,8 @@ public struct ScanCommand: AsyncParsableCommand, Sendable {
       directoryNames: noDefaultExcludes ? [] : ExcludeRules.defaults.directoryNames, globs: exclude)
     let runner = ProcessToolRunner(timeout: .seconds(300))
     let options = ScanOptions(
-      root: root, excludes: rules, useSwift: !noSwift, includeDev: includeDev, name: name)
+      root: root, excludes: rules, useSwift: !noSwift, includeDev: includeDev, name: name,
+      sourcePackages: sourcePackages.map { URL(fileURLWithPath: $0, isDirectory: true).standardizedFileURL })
     let document = try await Scanner(options: options, runner: runner).scan()
     // An interrupted scan's fallbacks are about the tools Martlet stopped itself, so they are not shown.
     try Task.checkCancellation()

@@ -135,7 +135,7 @@ private func result(_ c: Component, source: String) -> CatalogResult {
 
 @Test func catalogResultKeepsPackageDirectoriesWithDiagnostics() {
   let id = ComponentID(rawValue: "pkg:npm/a@1")
-  let directories = [id: RelativePath("web/node_modules/a")]
+  let directories: [ComponentID: PackageLocation] = [id: .scan(RelativePath("web/node_modules/a"))]
   let r = CatalogResult(
     ecosystem: .npm, source: RelativePath("web/package-lock.json"), roots: [id],
     components: [Component(id: id, name: "a")], edges: [:], completeness: .complete,

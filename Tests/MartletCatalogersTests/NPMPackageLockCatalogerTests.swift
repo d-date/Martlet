@@ -447,10 +447,10 @@ private func version(of name: String, in r: CatalogResult) -> String? {
 @Test func recordsInstallDirectories() throws {
   let r = try run(try fixture("npm/lock-v3-workspaces.json"), path: "apps/x/package-lock.json")
   // Top-level install, a nested install of another version, and a workspace member.
-  #expect(r.packageDirectories[id("ajv", "8.20.0")] == RelativePath("apps/x/node_modules/ajv"))
-  #expect(r.packageDirectories[id("ajv", "6.15.0")] == RelativePath("apps/x/node_modules/eslint/node_modules/ajv"))
+  #expect(r.packageDirectories[id("ajv", "8.20.0")] == .scan(RelativePath("apps/x/node_modules/ajv")))
+  #expect(r.packageDirectories[id("ajv", "6.15.0")] == .scan(RelativePath("apps/x/node_modules/eslint/node_modules/ajv")))
   #expect(
-    r.packageDirectories[.local(RelativePath("apps/x/src/memory"))] == RelativePath("apps/x/src/memory"))
+    r.packageDirectories[.local(RelativePath("apps/x/src/memory"))] == .scan(RelativePath("apps/x/src/memory")))
   // Every component has its directory, and nothing else does.
   #expect(Set(r.packageDirectories.keys) == Set(r.components.map(\.id)))
 }
@@ -466,9 +466,9 @@ private func version(of name: String, in r: CatalogResult) -> String? {
         "lib/node_modules/a": {"version": "1.0.0"}
       }}
       """, path: "web/package-lock.json")
-  #expect(r.packageDirectories[.local(RelativePath("web/lib"))] == RelativePath("web/lib"))
+  #expect(r.packageDirectories[.local(RelativePath("web/lib"))] == .scan(RelativePath("web/lib")))
   // The same package installed twice: the smaller path.
-  #expect(r.packageDirectories[id("a", "1.0.0")] == RelativePath("web/lib/node_modules/a"))
+  #expect(r.packageDirectories[id("a", "1.0.0")] == .scan(RelativePath("web/lib/node_modules/a")))
   #expect(r.packageDirectories.count == 2)
 }
 
