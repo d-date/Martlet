@@ -261,6 +261,58 @@ public struct LocalFileSystem: ReadOnlyFileSystem {
       ambiguousDefaultExclusions: state.ambiguousDefaultExclusions.sorted())
   }
 
+  /// Names of the entries directly in `dir`, of any type (symlinks, directories and FIFOs included, so a
+  /// caller can report one it will not read), sorted. Empty when `dir` or any of its ancestors below the
+  /// root is a symlink or not a directory, cannot be read, or is an unsafe path. Works below excluded
+  /// directories such as `.build` and `node_modules`.
+  public func entryNames(in dir: RelativePath) -> [String] {
+    guard let dirURL = try? realDirectory(dir),
+      let entries = try? FileManager.default.contentsOfDirectory(at: dirURL, includingPropertiesForKeys: nil, options: [])
+    else { return [] }
+    return entries.map(\.lastPathComponent).sorted()
+  }
+
+  /// The contents of the regular file `p`, at most `maxBytes` long. Throws when `p` or an ancestor below
+  /// the root is a symlink, `p` is not a regular file (a directory, FIFO or device), or it is longer.
+  /// At most `maxBytes + 1` bytes are read, so a file that grows while read cannot make it unbounded.
+  public func readRegularFile(_ p: RelativePath, maxBytes: Int) throws -> Data {
+    let parent = p.string.split(separator: "/").dropLast().joined(separator: "/")
+    let dir = try realDirectory(RelativePath(parent.isEmpty ? "." : parent))
+    let file = dir.appendingPathComponent(try url(p).lastPathComponent)
+    guard let values = try? Self.freshValues(file), values.isSymbolicLink != true, values.isRegularFile == true
+    else { throw FileSystemError(message: "Not a regular file: \(p.string)") }
+    let handle = try FileHandle(forReadingFrom: file)
+    defer { try? handle.close() }
+    let data = try handle.read(upToCount: maxBytes + 1) ?? Data()
+    guard data.count <= maxBytes else {
+      throw FileSystemError(message: "Larger than \(maxBytes) bytes: \(p.string)")
+    }
+    return data
+  }
+
+  /// The on-disk URL of the directory `dir`, checked one level at a time from the root: each level must
+  /// be a directory and not a symlink.
+  private func realDirectory(_ dir: RelativePath) throws -> URL {
+    if dir.string == "." { return root }
+    let segments = dir.string.split(separator: "/")
+    var current = root
+    for count in 1...segments.count {
+      let prefix = RelativePath(segments.prefix(count).joined(separator: "/"))
+      // The raw on-disk name of this level, as `url(_:)` resolves it.
+      current = current.appendingPathComponent(try url(prefix).lastPathComponent, isDirectory: true)
+      guard let values = try? Self.freshValues(current), values.isSymbolicLink != true, values.isDirectory == true
+      else { throw FileSystemError(message: "Not a directory: \(prefix.string)") }
+    }
+    return current
+  }
+
+  /// Resource values read from disk now, not ones an earlier call cached in the URL.
+  private static func freshValues(_ url: URL) throws -> URLResourceValues {
+    var url = url
+    url.removeAllCachedResourceValues()
+    return try url.resourceValues(forKeys: [.isSymbolicLinkKey, .isDirectoryKey, .isRegularFileKey])
+  }
+
   /// What a walk has found so far.
   struct WalkState {
     var files: [RelativePath: URL] = [:]

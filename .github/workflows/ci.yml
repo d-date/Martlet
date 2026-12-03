@@ -55,8 +55,9 @@ jobs:
     env:
       SOURCE_DATE_EPOCH: "1700000000"
       DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: "1"
-      CYCLONEDX_CLI_VERSION: v0.27.2
+      CYCLONEDX_CLI_VERSION: v0.33.1
       SPDX_TOOLS_VERSION: 0.8.5
+      CHECK_JSONSCHEMA_VERSION: 0.39.0
       GRYPE_VERSION: v0.122.1
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -64,33 +65,77 @@ jobs:
         run: apt-get update && apt-get install -y --no-install-recommends curl jq python3-venv ca-certificates
       - run: swift build -c release
 
+      # Git cannot track the checkouts' .git/HEAD, so the licensed fixture gets them in a copy, as
+      # licensedFixture() in Tests/MartletTests/TestSupport.swift does.
+      - name: Prepare the licensed fixture
+        run: |
+          mkdir -p work
+          cp -R Tests/Fixtures/repos/licensed work/licensed
+          checkouts=work/licensed/server/.build/checkouts
+          mkdir -p "$checkouts/swift-argument-parser/.git" "$checkouts/swift-log/.git"
+          echo 6a52f3251125d74daf04fcbd5e6f08a75d074382 > "$checkouts/swift-argument-parser/.git/HEAD"
+          echo 0000000000000000000000000000000000000001 > "$checkouts/swift-log/.git/HEAD"
+
+      # Each fixture in every format, one directory per CycloneDX version (they share a file name), and
+      # mono once more with --split. Written twice for the determinism check.
       - name: Generate SBOMs
         run: |
-          .build/release/martlet scan Tests/Fixtures/repos/mono --no-swift \
-            -f cyclonedx -f spdx -o out
-          ls out
+          generate() {
+            local dest=$1
+            for args in "mono Tests/Fixtures/repos/mono" "licensed work/licensed --include-dev" \
+              "mono-split Tests/Fixtures/repos/mono --split"; do
+              set -- $args
+              local name=$1 path=$2
+              shift 2
+              .build/release/martlet scan "$path" --no-swift "$@" -f cyclonedx@1.5 -o "$dest/$name/cdx15"
+              .build/release/martlet scan "$path" --no-swift "$@" -f cyclonedx -o "$dest/$name/cdx16"
+              .build/release/martlet scan "$path" --no-swift "$@" \
+                -f cyclonedx@1.7 -f spdx -f spdx@3.0.1 -o "$dest/$name/rest"
+            done
+          }
+          generate out
+          generate out-again
+          find out -type f | sort
 
       - name: Determinism
-        run: |
-          .build/release/martlet scan Tests/Fixtures/repos/mono --no-swift \
-            -f cyclonedx -f spdx -o out-again
-          cmp out/mono.cdx.json out-again/mono.cdx.json
-          cmp out/mono.spdx.json out-again/mono.spdx.json
+        run: diff -r out out-again
 
-      - name: Validate CycloneDX 1.6 with cyclonedx-cli
+      - name: Validate CycloneDX 1.5, 1.6 and 1.7 with cyclonedx-cli
         run: |
           curl -sSfL -o cyclonedx \
             "https://github.com/CycloneDX/cyclonedx-cli/releases/download/${CYCLONEDX_CLI_VERSION}/cyclonedx-linux-x64"
-          echo "5e1595542a6367378a3944bbd3008caab3de65d572345361d3b9597b1dbbaaa0  cyclonedx" | sha256sum -c -
+          echo "bfc8b2538da86fe239bc53658bbb63c1c8c510a293c1e6891aa5bea5d3c58746  cyclonedx" | sha256sum -c -
           chmod +x cyclonedx
-          ./cyclonedx validate --input-file out/mono.cdx.json \
-            --input-version v1_6 --fail-on-errors
+          for pair in cdx15:v1_5 cdx16:v1_6 rest:v1_7; do
+            files=(out/*/"${pair%%:*}"/*.cdx.json)
+            test -e "${files[0]}"
+            for f in "${files[@]}"; do
+              echo "$f"
+              ./cyclonedx validate --input-file "$f" --input-version "${pair#*:}" --fail-on-errors
+            done
+          done
 
       - name: Validate SPDX 2.3 with spdx-tools
         run: |
           python3 -m venv .venv-spdx
           .venv-spdx/bin/pip install "spdx-tools==${SPDX_TOOLS_VERSION}"
-          .venv-spdx/bin/pyspdxtools -i out/mono.spdx.json
+          files=(out/*/rest/*.spdx.json)
+          test -e "${files[0]}"
+          for f in "${files[@]}"; do
+            echo "$f"
+            .venv-spdx/bin/pyspdxtools -i "$f"
+          done
+
+      # The schema is pinned by hash, so a change on spdx.org shows up here instead of silently.
+      - name: Validate SPDX 3.0.1 with the official JSON Schema
+        run: |
+          curl -sSfL -o spdx-json-schema.json https://spdx.org/schema/3.0.1/spdx-json-schema.json
+          echo "582c64e809d5b3ef9bd0c4de13a32391b47b0284a3e8d199569fb96f649234b1  spdx-json-schema.json" | sha256sum -c -
+          python3 -m venv .venv-jsonschema
+          .venv-jsonschema/bin/pip install "check-jsonschema==${CHECK_JSONSCHEMA_VERSION}"
+          files=(out/*/rest/*.spdx3.json)
+          test -e "${files[0]}"
+          .venv-jsonschema/bin/check-jsonschema --schemafile spdx-json-schema.json "${files[@]}"
 
       - name: Match known vulnerabilities with Grype
         run: |
@@ -101,7 +146,7 @@ jobs:
           tar -xzf grype.tar.gz -C grype-bin grype
           # The vulnerability database is fetched live, so results can change over time.
           # lodash@4.17.20 is pinned in the fixture on purpose (CVE-2021-23337).
-          grype-bin/grype sbom:out/mono.cdx.json -o json > grype.json
+          grype-bin/grype sbom:out/mono/cdx16/mono.cdx.json -o json > grype.json
           jq -e '[.matches[]
             | select(.artifact.name == "lodash" and .artifact.version == "4.17.20")
             | ([.vulnerability.id] + [.relatedVulnerabilities[]?.id])[]

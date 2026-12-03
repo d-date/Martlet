@@ -401,4 +401,47 @@ private func component(_ id: ComponentID, in json: [String: Any]) -> [String: An
     let dependencies = try #require(json["dependencies"] as? [[String: Any]])
     #expect(!dependencies.contains { $0["ref"] as? String == app.rawValue })
   }
+
+  @Test(arguments: CycloneDXVersion.allCases)
+  func schemaFollowsVersion(_ version: CycloneDXVersion) throws {
+    let doc = document()
+    let data = try CycloneDXEncoder(version: version).encode(doc, meta)
+    let json = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+    #expect(json["$schema"] as? String == "http://cyclonedx.org/schema/bom-\(version.rawValue).schema.json")
+    #expect(json["specVersion"] as? String == version.rawValue)
+    let expected = urnUUID(
+      uuidV5(namespace: .martlet, name: contentDigest(doc, format: "cyclonedx-\(version.rawValue)", meta: meta)))
+    #expect(json["serialNumber"] as? String == expected)
+  }
+
+  /// `acknowledgement` is new in 1.6, so 1.5 loses the declared/concluded distinction.
+  @Test func v15OmitsAcknowledgement() throws {
+    for license in [LicenseInfo(declared: "MIT", concluded: "Apache-2.0"), LicenseInfo(concluded: "MIT")] {
+      let data = try CycloneDXEncoder(version: .v1_5).encode(document(libLicense: license), meta)
+      #expect(!String(decoding: data, as: UTF8.self).contains("acknowledgement"))
+    }
+    let data = try CycloneDXEncoder(version: .v1_5).encode(
+      document(libLicense: LicenseInfo(declared: "MIT", concluded: "Apache-2.0")), meta)
+    let json = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+    let licenses = try #require(component(lib, in: json)?["licenses"] as? [[String: [String: String]]])
+    #expect(licenses == [["license": ["name": "MIT"]], ["license": ["name": "Apache-2.0"]]])
+  }
+
+  @Test func v17HasTheSameContentAs16() throws {
+    let doc = document(libLicense: LicenseInfo(declared: "MIT", concluded: "MIT"))
+    func body(_ version: CycloneDXVersion) throws -> NSDictionary {
+      let data = try CycloneDXEncoder(version: version).encode(doc, meta)
+      let json = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+      return json.filter { !["$schema", "specVersion", "serialNumber"].contains($0.key) } as NSDictionary
+    }
+    #expect(try body(.v1_7) == body(.v1_6))
+  }
+
+  @Test func serialNumberDiffersByVersion() throws {
+    let serials = try CycloneDXVersion.allCases.map { version in
+      let data = try CycloneDXEncoder(version: version).encode(document(), meta)
+      return try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])["serialNumber"] as? String
+    }
+    #expect(Set(serials).count == CycloneDXVersion.allCases.count)
+  }
 }

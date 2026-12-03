@@ -317,3 +317,83 @@ private struct StubCataloger: Cataloger {
   #expect(CatalogerRegistry.catalogers(for: p, enabled: [.npm, .swiftpm], from: all).map(\.ecosystem) == [.npm])
   #expect(CatalogerRegistry.catalogers(for: p, enabled: [.swiftpm], from: all).isEmpty)
 }
+
+// MARK: - Reading license files without following symlinks
+
+@Test func refusesOversizedFile() throws {
+  let root = try makeTempTree([:])
+  try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+  defer { try? FileManager.default.removeItem(at: root) }
+  try Data(count: 1_048_577).write(to: root.appendingPathComponent("big"))
+  try Data(count: 1_048_576).write(to: root.appendingPathComponent("limit"))
+  let fs = LocalFileSystem(root: root)
+  #expect(throws: FileSystemError.self) { try fs.readRegularFile(RelativePath("big"), maxBytes: 1_048_576) }
+  #expect(try fs.readRegularFile(RelativePath("limit"), maxBytes: 1_048_576).count == 1_048_576)
+}
+
+@Test func readsBelowExcludedDirectory() throws {
+  let root = try makeTempTree(["Package.resolved": "{}", ".build/checkouts/x/LICENSE": "MIT"])
+  defer { try? FileManager.default.removeItem(at: root) }
+  let fs = LocalFileSystem(root: root)
+  #expect(try fs.walk(excluding: .defaults).files.map(\.string) == ["Package.resolved"])
+  #expect(fs.entryNames(in: RelativePath(".build/checkouts/x")) == ["LICENSE"])
+  #expect(try fs.readRegularFile(RelativePath(".build/checkouts/x/LICENSE"), maxBytes: 100) == Data("MIT".utf8))
+}
+
+@Test func missingOrNonDirectoryListsNothing() throws {
+  let root = try makeTempTree(["d/LICENSE": "x"])
+  defer { try? FileManager.default.removeItem(at: root) }
+  let fs = LocalFileSystem(root: root)
+  #expect(fs.entryNames(in: RelativePath("missing")).isEmpty)
+  #expect(fs.entryNames(in: RelativePath("d/LICENSE")).isEmpty)
+  #expect(fs.entryNames(in: RelativePath("../d")).isEmpty)
+  #expect(throws: FileSystemError.self) { try fs.readRegularFile(RelativePath("d"), maxBytes: 100) }
+  #expect(throws: FileSystemError.self) { try fs.readRegularFile(RelativePath("d/missing"), maxBytes: 100) }
+}
+
+#if !os(Windows)
+  @Test func listsEntriesOfEveryType() throws {
+    let root = try makeTempTree(["d/LICENSE": "x", "d/sub/inner": "y"])
+    defer { try? FileManager.default.removeItem(at: root) }
+    try FileManager.default.createSymbolicLink(
+      at: root.appendingPathComponent("d/link"), withDestinationURL: root.appendingPathComponent("d/LICENSE"))
+    let fs = LocalFileSystem(root: root)
+    #expect(fs.entryNames(in: RelativePath("d")) == ["LICENSE", "link", "sub"])
+    // Listing a symlink does not make it readable.
+    #expect(throws: FileSystemError.self) { try fs.readRegularFile(RelativePath("d/link"), maxBytes: 100) }
+  }
+
+  @Test func refusesSymlinkedFile() throws {
+    let root = try makeTempTree([:])
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    try FileManager.default.createSymbolicLink(
+      at: root.appendingPathComponent("LICENSE"), withDestinationURL: URL(fileURLWithPath: "/etc/hosts"))
+    let fs = LocalFileSystem(root: root)
+    #expect(throws: FileSystemError.self) { try fs.readRegularFile(RelativePath("LICENSE"), maxBytes: 1_048_576) }
+  }
+
+  @Test func refusesSymlinkedDirectory() throws {
+    let root = try makeTempTree(["a/Package.resolved": "{}"])
+    let elsewhere = try makeTempTree(["x/LICENSE": "secret"])
+    defer {
+      try? FileManager.default.removeItem(at: root)
+      try? FileManager.default.removeItem(at: elsewhere)
+    }
+    try FileManager.default.createSymbolicLink(at: root.appendingPathComponent("a/.build"), withDestinationURL: elsewhere)
+    let fs = LocalFileSystem(root: root)
+    _ = try fs.walk(excluding: .defaults)
+    #expect(fs.entryNames(in: RelativePath("a/.build/x")).isEmpty)
+    #expect(throws: FileSystemError.self) { try fs.readRegularFile(RelativePath("a/.build/x/LICENSE"), maxBytes: 100) }
+  }
+
+  @Test func refusesFIFO() throws {
+    let root = try makeTempTree([:])
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    #expect(mkfifo(root.appendingPathComponent("LICENSE").path, 0o644) == 0)
+    let fs = LocalFileSystem(root: root)
+    #expect(fs.entryNames(in: RelativePath(".")) == ["LICENSE"])
+    #expect(throws: FileSystemError.self) { try fs.readRegularFile(RelativePath("LICENSE"), maxBytes: 100) }
+  }
+#endif

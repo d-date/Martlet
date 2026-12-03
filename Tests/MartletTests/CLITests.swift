@@ -5,9 +5,13 @@ import Testing
 @Test func parsesFormats() throws {
   #expect(try FormatSpec(argument: "cyclonedx") == .cyclonedx(.v1_6))
   #expect(try FormatSpec(argument: "cyclonedx@1.6") == .cyclonedx(.v1_6))
+  #expect(try FormatSpec(argument: "cyclonedx@1.5") == .cyclonedx(.v1_5))
+  #expect(try FormatSpec(argument: "cyclonedx@1.7") == .cyclonedx(.v1_7))
+  #expect(throws: (any Error).self) { try FormatSpec(argument: "cyclonedx@1.4") }
   #expect(try FormatSpec(argument: "spdx") == .spdx23)
   #expect(try FormatSpec(argument: "spdx@2.3") == .spdx23)
-  #expect(throws: (any Error).self) { try FormatSpec(argument: "spdx@3.0.1") }
+  #expect(try FormatSpec(argument: "spdx@3.0.1") == .spdx3)
+  #expect(throws: (any Error).self) { try FormatSpec(argument: "spdx@3.0") }
 }
 
 /// swift-argument-parser's exit code for invalid usage: EX_USAGE on POSIX, ERROR_BAD_ARGUMENTS on Windows.
@@ -91,9 +95,101 @@ private let mono = fixturesDirectory.appendingPathComponent("repos/mono").path
 }
 
 @Test func rejectsUnsupportedFormat() throws {
-  let run = try martlet(["scan", mono, "--no-swift", "-f", "spdx@3.0.1"])
+  let run = try martlet(["scan", mono, "--no-swift", "-f", "spdx@3.0"])
   #expect(run.status == usageError)
-  #expect(run.stderr.contains("unsupported format: spdx@3.0.1"))
+  #expect(run.stderr.contains("unsupported format: spdx@3.0"))
+}
+
+@Test func sourcePackagesMustBeADirectory() throws {
+  let missing = try martlet(["scan", mono, "--no-swift", "--stdout", "--source-packages", mono + "/missing"])
+  #expect(missing.status == usageError)
+  #expect(missing.stderr.contains("--source-packages"))
+  let file = try martlet(["scan", mono, "--no-swift", "--stdout", "--source-packages", mono + "/web/package.json"])
+  #expect(file.status == usageError)
+  // A directory is accepted, with --no-swift too: it is only read.
+  #expect(try martlet(["scan", mono, "--no-swift", "--stdout", "--source-packages", mono + "/web"]).status == 0)
+}
+
+/// Every CycloneDX version is written to `<name>.cdx.json`, so two in one run would overwrite each other.
+@Test func rejectsTwoCycloneDXVersions() throws {
+  let out = try makeTemporaryDirectory()
+  defer { try? FileManager.default.removeItem(at: out) }
+  let run = try martlet(["scan", mono, "--no-swift", "-f", "cyclonedx@1.5", "-f", "cyclonedx@1.7", "-o", out.path])
+  #expect(run.status == usageError)
+  #expect(run.stderr.contains("only one CycloneDX version per run: 1.5, 1.7"))
+  // The same version twice is one format.
+  #expect(try martlet(["scan", mono, "--no-swift", "-f", "cyclonedx", "-f", "cyclonedx@1.6", "-o", out.path]).status == 0)
+}
+
+@Test func scanWritesCycloneDX17() throws {
+  let out = try makeTemporaryDirectory()
+  defer { try? FileManager.default.removeItem(at: out) }
+  let run = try martlet(["scan", mono, "--no-swift", "-f", "cyclonedx@1.7", "-o", out.path])
+  #expect(run.status == 0, "\(run.stderr)")
+  let golden = fixturesDirectory.appendingPathComponent("golden/mono.cdx17.json")
+  #expect(try Data(contentsOf: out.appendingPathComponent("mono.cdx.json")) == Data(contentsOf: golden))
+}
+
+@Test func scanWritesSpdx3File() throws {
+  let out = try makeTemporaryDirectory()
+  defer { try? FileManager.default.removeItem(at: out) }
+  let run = try martlet(["scan", mono, "--no-swift", "-f", "spdx@3.0.1", "-o", out.path])
+  #expect(run.status == 0, "\(run.stderr)")
+  let golden = fixturesDirectory.appendingPathComponent("golden/mono.spdx3.json")
+  #expect(try Data(contentsOf: out.appendingPathComponent("mono.spdx3.json")) == Data(contentsOf: golden))
+}
+
+/// SPDX 2.3 and 3.0.1 have different file names, so one run can write both.
+@Test func spdx23AndSpdx3CanRunTogether() throws {
+  let out = try makeTemporaryDirectory()
+  defer { try? FileManager.default.removeItem(at: out) }
+  let run = try martlet(["scan", mono, "--no-swift", "-f", "spdx", "-f", "spdx@3.0.1", "-o", out.path])
+  #expect(run.status == 0, "\(run.stderr)")
+  let golden = fixturesDirectory.appendingPathComponent("golden")
+  #expect(try Data(contentsOf: out.appendingPathComponent("mono.spdx.json")) == Data(contentsOf: golden.appendingPathComponent("mono.spdx.json")))
+  #expect(try Data(contentsOf: out.appendingPathComponent("mono.spdx3.json")) == Data(contentsOf: golden.appendingPathComponent("mono.spdx3.json")))
+}
+
+@Test func splitWritesOneFilePerProject() throws {
+  let out = try makeTemporaryDirectory()
+  defer { try? FileManager.default.removeItem(at: out) }
+  let run = try martlet(["scan", mono, "--no-swift", "--split", "-f", "cyclonedx", "-f", "spdx@3.0.1", "-o", out.path])
+  #expect(run.status == 0, "\(run.stderr)")
+  let files = try FileManager.default.contentsOfDirectory(atPath: out.path).sorted()
+  #expect(files == [
+    "ios.cdx.json", "ios.spdx3.json", "server.cdx.json", "server.spdx3.json", "web.cdx.json", "web.spdx3.json",
+  ])
+  let web = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: out.appendingPathComponent("web.cdx.json"))) as? [String: Any])
+  let root = (web["metadata"] as? [String: Any])?["component"] as? [String: Any]
+  #expect(root?["bom-ref"] as? String == "file:web")
+}
+
+@Test func splitOfATreeWithNoProjectWarns() throws {
+  let repo = try makeTemporaryDirectory()
+  let out = try makeTemporaryDirectory()
+  defer {
+    try? FileManager.default.removeItem(at: repo)
+    try? FileManager.default.removeItem(at: out)
+  }
+  // Nothing is written, so the run says so instead of succeeding silently.
+  let run = try martlet(["scan", repo.path, "--no-swift", "--split", "-o", out.path])
+  #expect(run.status == 0, "\(run.stderr)")
+  #expect(run.stderr.hasPrefix("warning: "), "\(run.stderr)")
+  #expect(try FileManager.default.contentsOfDirectory(atPath: out.path).isEmpty)
+  #expect(try martlet(["scan", repo.path, "--no-swift", "--split", "-o", out.path, "--fail-on", "warning"]).status == 1)
+}
+
+@Test func splitRejectsStdout() throws {
+  let run = try martlet(["scan", mono, "--no-swift", "--split", "--stdout"])
+  #expect(run.status == usageError)
+  #expect(run.stderr.contains("--split"))
+}
+
+@Test func splitFailsOnAnyIncompleteProject() throws {
+  let out = try makeTemporaryDirectory()
+  defer { try? FileManager.default.removeItem(at: out) }
+  #expect(try martlet(["scan", mono, "--no-swift", "--split", "-o", out.path, "--fail-on", "incomplete"]).status == 1)
+  #expect(try martlet(["scan", mono, "--no-swift", "--split", "-o", out.path]).status == 0)
 }
 
 @Test func stdoutRequiresSingleFormat() throws {
