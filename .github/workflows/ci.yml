@@ -137,6 +137,13 @@ jobs:
           test -e "${files[0]}"
           .venv-jsonschema/bin/check-jsonschema --schemafile spdx-json-schema.json "${files[@]}"
 
+      - name: Generate and validate CBOM
+        run: |
+          .build/release/martlet scan Tests/Fixtures/repos/crypto --no-swift -f cbom -o out/crypto
+          SOURCE_DATE_EPOCH=1700000000 .build/release/martlet scan Tests/Fixtures/repos/crypto --no-swift -f cbom -o out/crypto-again
+          cmp out/crypto/crypto.cbom.json out/crypto-again/crypto.cbom.json
+          ./cyclonedx validate --input-file out/crypto/crypto.cbom.json --input-version v1_6 --fail-on-errors
+
       - name: Match known vulnerabilities with Grype
         run: |
           curl -sSfL -o grype.tar.gz \

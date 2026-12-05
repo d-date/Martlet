@@ -4,6 +4,8 @@ import MartletEncoders
 import MartletModel
 import Testing
 
+// MARK: - CBOM golden
+
 private let meta = DocumentMetadata(timestamp: Date(timeIntervalSince1970: 0), toolVersion: "0.1.0")
 
 /// Scans `options` (the mono fixture by default), encodes it and compares with `golden/<name>`.
@@ -57,4 +59,14 @@ private func expectLicensedGolden(_ name: String, encode: (SBOMDocument) throws 
 
 @Test func licensedSpdx3MatchesGolden() async throws {
   try await expectLicensedGolden("licensed.spdx3.json") { try SPDX3Encoder().encode($0, meta) }
+}
+
+@Test func cryptoMatchesGolden() async throws {
+  let root = fixturesDirectory.appendingPathComponent("repos/crypto", isDirectory: true)
+  try await expectGolden(
+    "crypto.cbom.json",
+    options: ScanOptions(root: root, useSwift: false, detectCrypto: true)
+  ) { doc in
+    try CBOMEncoder().encode(doc, meta)
+  }
 }

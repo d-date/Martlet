@@ -1,0 +1,668 @@
+{
+  "$schema" : "http://cyclonedx.org/schema/bom-1.6.schema.json",
+  "bomFormat" : "CycloneDX",
+  "components" : [
+    {
+      "bom-ref" : "crypto:algorithm:AES",
+      "cryptoProperties" : {
+        "algorithmProperties" : {
+          "cryptoFunctions" : [
+            "decrypt",
+            "encrypt"
+          ],
+          "implementationPlatform" : "generic",
+          "primitive" : "block-cipher"
+        },
+        "assetType" : "algorithm"
+      },
+      "evidence" : {
+        "occurrences" : [
+          {
+            "line" : 12,
+            "location" : "server/main.go",
+            "symbol" : "aes.NewCipher"
+          }
+        ]
+      },
+      "name" : "AES",
+      "type" : "cryptographic-asset"
+    },
+    {
+      "bom-ref" : "crypto:algorithm:AES-GCM",
+      "cryptoProperties" : {
+        "algorithmProperties" : {
+          "cryptoFunctions" : [
+            "decrypt",
+            "encrypt"
+          ],
+          "implementationPlatform" : "generic",
+          "mode" : "gcm",
+          "primitive" : "ae"
+        },
+        "assetType" : "algorithm"
+      },
+      "evidence" : {
+        "occurrences" : [
+          {
+            "line" : 11,
+            "location" : "app/Sources/App/main.swift",
+            "symbol" : "AES.GCM.seal"
+          },
+          {
+            "line" : 5,
+            "location" : "server/Main.java",
+            "symbol" : "Cipher.getInstance(\"AES/GCM/NoPadding\")"
+          },
+          {
+            "line" : 5,
+            "location" : "server/main.py",
+            "symbol" : "AESGCM(...)"
+          }
+        ]
+      },
+      "name" : "AES-GCM",
+      "type" : "cryptographic-asset"
+    },
+    {
+      "bom-ref" : "crypto:algorithm:EC-P256",
+      "cryptoProperties" : {
+        "algorithmProperties" : {
+          "classicalSecurityLevel" : 128,
+          "curve" : "secp256r1",
+          "implementationPlatform" : "generic",
+          "nistQuantumSecurityLevel" : 0,
+          "primitive" : "other"
+        },
+        "assetType" : "algorithm"
+      },
+      "evidence" : {
+        "occurrences" : [
+          {
+            "line" : 1,
+            "location" : "certs/server.pem"
+          }
+        ]
+      },
+      "name" : "EC-P256",
+      "type" : "cryptographic-asset"
+    },
+    {
+      "bom-ref" : "crypto:algorithm:ECDSA-P256",
+      "cryptoProperties" : {
+        "algorithmProperties" : {
+          "classicalSecurityLevel" : 128,
+          "cryptoFunctions" : [
+            "keygen"
+          ],
+          "curve" : "secp256r1",
+          "implementationPlatform" : "generic",
+          "nistQuantumSecurityLevel" : 0,
+          "primitive" : "signature"
+        },
+        "assetType" : "algorithm"
+      },
+      "evidence" : {
+        "occurrences" : [
+          {
+            "line" : 15,
+            "location" : "app/Sources/App/main.swift",
+            "symbol" : "P256.Signing.PrivateKey"
+          },
+          {
+            "line" : 4,
+            "location" : "web/src/sign.ts",
+            "symbol" : "subtle.generateKey(\"ECDSA\")"
+          }
+        ]
+      },
+      "name" : "ECDSA-P256",
+      "type" : "cryptographic-asset"
+    },
+    {
+      "bom-ref" : "crypto:algorithm:ECDSA-P256 (hardware)",
+      "cryptoProperties" : {
+        "algorithmProperties" : {
+          "classicalSecurityLevel" : 128,
+          "cryptoFunctions" : [
+            "keygen"
+          ],
+          "curve" : "secp256r1",
+          "executionEnvironment" : "hardware",
+          "implementationPlatform" : "generic",
+          "nistQuantumSecurityLevel" : 0,
+          "primitive" : "signature"
+        },
+        "assetType" : "algorithm"
+      },
+      "evidence" : {
+        "occurrences" : [
+          {
+            "line" : 16,
+            "location" : "app/Sources/App/main.swift",
+            "symbol" : "SecureEnclave.P256.Signing.PrivateKey"
+          }
+        ]
+      },
+      "name" : "ECDSA-P256 (hardware)",
+      "type" : "cryptographic-asset"
+    },
+    {
+      "bom-ref" : "crypto:algorithm:ECDSA-SHA256",
+      "cryptoProperties" : {
+        "algorithmProperties" : {
+          "cryptoFunctions" : [
+            "verify"
+          ],
+          "implementationPlatform" : "generic",
+          "nistQuantumSecurityLevel" : 0,
+          "primitive" : "signature"
+        },
+        "assetType" : "algorithm",
+        "oid" : "1.2.840.10045.4.3.2"
+      },
+      "evidence" : {
+        "occurrences" : [
+          {
+            "line" : 1,
+            "location" : "certs/server.pem"
+          }
+        ]
+      },
+      "name" : "ECDSA-SHA256",
+      "type" : "cryptographic-asset"
+    },
+    {
+      "bom-ref" : "crypto:algorithm:HMAC-SHA256",
+      "cryptoProperties" : {
+        "algorithmProperties" : {
+          "cryptoFunctions" : [
+            "tag"
+          ],
+          "implementationPlatform" : "generic",
+          "parameterSetIdentifier" : "256",
+          "primitive" : "mac"
+        },
+        "assetType" : "algorithm"
+      },
+      "evidence" : {
+        "occurrences" : [
+          {
+            "line" : 14,
+            "location" : "app/Sources/App/main.swift",
+            "symbol" : "HMAC.authenticationCode"
+          },
+          {
+            "line" : 15,
+            "location" : "server/main.go",
+            "symbol" : "hmac.New"
+          }
+        ]
+      },
+      "name" : "HMAC-SHA256",
+      "type" : "cryptographic-asset"
+    },
+    {
+      "bom-ref" : "crypto:algorithm:MD5",
+      "cryptoProperties" : {
+        "algorithmProperties" : {
+          "cryptoFunctions" : [
+            "digest"
+          ],
+          "implementationPlatform" : "generic",
+          "nistQuantumSecurityLevel" : 0,
+          "parameterSetIdentifier" : "128",
+          "primitive" : "hash"
+        },
+        "assetType" : "algorithm",
+        "oid" : "1.2.840.113549.2.5"
+      },
+      "evidence" : {
+        "occurrences" : [
+          {
+            "line" : 13,
+            "location" : "app/Sources/App/main.swift",
+            "symbol" : "Insecure.MD5.hash"
+          },
+          {
+            "line" : 4,
+            "location" : "server/main.py",
+            "symbol" : "hashlib.md5()"
+          }
+        ]
+      },
+      "name" : "MD5",
+      "type" : "cryptographic-asset"
+    },
+    {
+      "bom-ref" : "crypto:algorithm:RSA",
+      "cryptoProperties" : {
+        "algorithmProperties" : {
+          "cryptoFunctions" : [
+            "keygen"
+          ],
+          "implementationPlatform" : "generic",
+          "nistQuantumSecurityLevel" : 0,
+          "primitive" : "pke"
+        },
+        "assetType" : "algorithm",
+        "oid" : "1.2.840.113549.1.1.1"
+      },
+      "evidence" : {
+        "occurrences" : [
+          {
+            "line" : 17,
+            "location" : "app/Sources/App/main.swift",
+            "symbol" : "_RSA.Signing.PrivateKey"
+          }
+        ]
+      },
+      "name" : "RSA",
+      "type" : "cryptographic-asset"
+    },
+    {
+      "bom-ref" : "crypto:algorithm:RSA-3072",
+      "cryptoProperties" : {
+        "algorithmProperties" : {
+          "classicalSecurityLevel" : 128,
+          "cryptoFunctions" : [
+            "keygen"
+          ],
+          "implementationPlatform" : "generic",
+          "nistQuantumSecurityLevel" : 0,
+          "parameterSetIdentifier" : "3072",
+          "primitive" : "pke"
+        },
+        "assetType" : "algorithm",
+        "oid" : "1.2.840.113549.1.1.1"
+      },
+      "evidence" : {
+        "occurrences" : [
+          {
+            "line" : 4,
+            "location" : "server/Program.cs",
+            "symbol" : "RSA.Create(3072)"
+          }
+        ]
+      },
+      "name" : "RSA-3072",
+      "type" : "cryptographic-asset"
+    },
+    {
+      "bom-ref" : "crypto:algorithm:RSASSA-PSS",
+      "cryptoProperties" : {
+        "algorithmProperties" : {
+          "cryptoFunctions" : [
+            "sign"
+          ],
+          "implementationPlatform" : "generic",
+          "nistQuantumSecurityLevel" : 0,
+          "padding" : "other",
+          "primitive" : "signature"
+        },
+        "assetType" : "algorithm",
+        "oid" : "1.2.840.113549.1.1.10"
+      },
+      "evidence" : {
+        "occurrences" : [
+          {
+            "line" : 18,
+            "location" : "app/Sources/App/main.swift",
+            "symbol" : "signature(padding: .PSS)"
+          }
+        ]
+      },
+      "name" : "RSASSA-PSS",
+      "type" : "cryptographic-asset"
+    },
+    {
+      "bom-ref" : "crypto:algorithm:SHA-1",
+      "cryptoProperties" : {
+        "algorithmProperties" : {
+          "cryptoFunctions" : [
+            "digest"
+          ],
+          "implementationPlatform" : "generic",
+          "nistQuantumSecurityLevel" : 0,
+          "parameterSetIdentifier" : "160",
+          "primitive" : "hash"
+        },
+        "assetType" : "algorithm",
+        "oid" : "1.3.14.3.2.26"
+      },
+      "evidence" : {
+        "occurrences" : [
+          {
+            "line" : 4,
+            "location" : "legacy/Legacy.m",
+            "symbol" : "CC_SHA1(...)"
+          }
+        ]
+      },
+      "name" : "SHA-1",
+      "type" : "cryptographic-asset"
+    },
+    {
+      "bom-ref" : "crypto:algorithm:SHA-256",
+      "cryptoProperties" : {
+        "algorithmProperties" : {
+          "cryptoFunctions" : [
+            "digest"
+          ],
+          "implementationPlatform" : "generic",
+          "nistQuantumSecurityLevel" : 2,
+          "parameterSetIdentifier" : "256",
+          "primitive" : "hash"
+        },
+        "assetType" : "algorithm",
+        "oid" : "2.16.840.1.101.3.4.2.1"
+      },
+      "evidence" : {
+        "occurrences" : [
+          {
+            "line" : 12,
+            "location" : "app/Sources/App/main.swift",
+            "symbol" : "SHA256.hash"
+          },
+          {
+            "line" : 4,
+            "location" : "server/Main.kt",
+            "symbol" : "MessageDigest.getInstance(\"SHA-256\")"
+          },
+          {
+            "line" : 3,
+            "location" : "server/Program.cs",
+            "symbol" : "SHA256.HashData(...)"
+          },
+          {
+            "line" : 15,
+            "location" : "server/main.go",
+            "symbol" : "sha256.New"
+          }
+        ]
+      },
+      "name" : "SHA-256",
+      "type" : "cryptographic-asset"
+    },
+    {
+      "bom-ref" : "crypto:algorithm:unspecified-ae-GCM",
+      "cryptoProperties" : {
+        "algorithmProperties" : {
+          "cryptoFunctions" : [
+            "decrypt",
+            "encrypt"
+          ],
+          "implementationPlatform" : "generic",
+          "mode" : "gcm",
+          "primitive" : "ae"
+        },
+        "assetType" : "algorithm"
+      },
+      "evidence" : {
+        "occurrences" : [
+          {
+            "line" : 13,
+            "location" : "server/main.go",
+            "symbol" : "cipher.NewGCM"
+          }
+        ]
+      },
+      "name" : "unspecified-ae-GCM",
+      "type" : "cryptographic-asset"
+    },
+    {
+      "bom-ref" : "crypto:certificate:b00553e85f275481959b5950fe05ba2f91e597616512e8e35ca8b71f0e6fed89",
+      "cryptoProperties" : {
+        "assetType" : "certificate",
+        "certificateProperties" : {
+          "certificateExtension" : "pem",
+          "certificateFormat" : "X.509",
+          "issuerName" : "C=JP,O=Martlet Tests,CN=Test EC",
+          "notValidAfter" : "2036-12-02T06:03:28Z",
+          "notValidBefore" : "2026-12-05T06:03:28Z",
+          "signatureAlgorithmRef" : "crypto:algorithm:ECDSA-SHA256",
+          "subjectName" : "C=JP,O=Martlet Tests,CN=Test EC",
+          "subjectPublicKeyRef" : "crypto:related-crypto-material:public-key:21e87a9a72184dd65b1984c6cb004ac60bc8358137954a1003fabc20a7403f7e"
+        }
+      },
+      "evidence" : {
+        "occurrences" : [
+          {
+            "line" : 1,
+            "location" : "certs/server.pem"
+          }
+        ]
+      },
+      "name" : "Test EC",
+      "type" : "cryptographic-asset"
+    },
+    {
+      "bom-ref" : "crypto:protocol:TLSv1.2",
+      "cryptoProperties" : {
+        "assetType" : "protocol",
+        "protocolProperties" : {
+          "type" : "tls",
+          "version" : "1.2"
+        }
+      },
+      "evidence" : {
+        "occurrences" : [
+          {
+            "line" : 16,
+            "location" : "server/main.go",
+            "symbol" : "tls.VersionTLS12"
+          }
+        ]
+      },
+      "name" : "TLSv1.2",
+      "type" : "cryptographic-asset"
+    },
+    {
+      "bom-ref" : "crypto:related-crypto-material:public-key:21e87a9a72184dd65b1984c6cb004ac60bc8358137954a1003fabc20a7403f7e",
+      "cryptoProperties" : {
+        "assetType" : "related-crypto-material",
+        "relatedCryptoMaterialProperties" : {
+          "algorithmRef" : "crypto:algorithm:EC-P256",
+          "format" : "SPKI",
+          "size" : 256,
+          "type" : "public-key"
+        }
+      },
+      "evidence" : {
+        "occurrences" : [
+          {
+            "line" : 1,
+            "location" : "certs/server.pem"
+          }
+        ]
+      },
+      "name" : "EC-P256 public key",
+      "type" : "cryptographic-asset"
+    },
+    {
+      "bom-ref" : "martlet:platform:.NET System.Security.Cryptography",
+      "name" : ".NET System.Security.Cryptography",
+      "type" : "framework"
+    },
+    {
+      "bom-ref" : "martlet:platform:CommonCrypto",
+      "name" : "CommonCrypto",
+      "type" : "framework"
+    },
+    {
+      "bom-ref" : "martlet:platform:CryptoKit",
+      "name" : "CryptoKit",
+      "type" : "framework"
+    },
+    {
+      "bom-ref" : "martlet:platform:Go crypto",
+      "name" : "Go crypto",
+      "type" : "framework"
+    },
+    {
+      "bom-ref" : "martlet:platform:Java Cryptography Architecture",
+      "name" : "Java Cryptography Architecture",
+      "type" : "framework"
+    },
+    {
+      "bom-ref" : "martlet:platform:Python standard library",
+      "name" : "Python standard library",
+      "type" : "framework"
+    },
+    {
+      "bom-ref" : "martlet:platform:Web Crypto API",
+      "name" : "Web Crypto API",
+      "type" : "framework"
+    },
+    {
+      "bom-ref" : "pkg:npm/crypto-js@4.2.0",
+      "name" : "crypto-js",
+      "purl" : "pkg:npm/crypto-js@4.2.0",
+      "type" : "library",
+      "version" : "4.2.0"
+    },
+    {
+      "bom-ref" : "pkg:npm/jose@5.0.0",
+      "name" : "jose",
+      "purl" : "pkg:npm/jose@5.0.0",
+      "type" : "library",
+      "version" : "5.0.0"
+    },
+    {
+      "bom-ref" : "pkg:pypi/cryptography",
+      "name" : "cryptography",
+      "purl" : "pkg:pypi/cryptography",
+      "type" : "library"
+    },
+    {
+      "bom-ref" : "pkg:swift/github.com/apple/swift-certificates@1.0.0",
+      "name" : "swift-certificates",
+      "purl" : "pkg:swift/github.com/apple/swift-certificates@1.0.0",
+      "type" : "library",
+      "version" : "1.0.0"
+    },
+    {
+      "bom-ref" : "pkg:swift/github.com/apple/swift-crypto@3.0.0",
+      "name" : "swift-crypto",
+      "purl" : "pkg:swift/github.com/apple/swift-crypto@3.0.0",
+      "type" : "library",
+      "version" : "3.0.0"
+    }
+  ],
+  "dependencies" : [
+    {
+      "provides" : [
+        "crypto:algorithm:RSA-3072",
+        "crypto:algorithm:SHA-256"
+      ],
+      "ref" : "martlet:platform:.NET System.Security.Cryptography"
+    },
+    {
+      "provides" : [
+        "crypto:algorithm:SHA-1"
+      ],
+      "ref" : "martlet:platform:CommonCrypto"
+    },
+    {
+      "provides" : [
+        "crypto:algorithm:AES-GCM",
+        "crypto:algorithm:ECDSA-P256",
+        "crypto:algorithm:ECDSA-P256 (hardware)",
+        "crypto:algorithm:HMAC-SHA256",
+        "crypto:algorithm:MD5",
+        "crypto:algorithm:SHA-256"
+      ],
+      "ref" : "martlet:platform:CryptoKit"
+    },
+    {
+      "provides" : [
+        "crypto:algorithm:AES",
+        "crypto:algorithm:HMAC-SHA256",
+        "crypto:algorithm:SHA-256",
+        "crypto:algorithm:unspecified-ae-GCM",
+        "crypto:protocol:TLSv1.2"
+      ],
+      "ref" : "martlet:platform:Go crypto"
+    },
+    {
+      "provides" : [
+        "crypto:algorithm:AES-GCM",
+        "crypto:algorithm:SHA-256"
+      ],
+      "ref" : "martlet:platform:Java Cryptography Architecture"
+    },
+    {
+      "provides" : [
+        "crypto:algorithm:MD5"
+      ],
+      "ref" : "martlet:platform:Python standard library"
+    },
+    {
+      "provides" : [
+        "crypto:algorithm:ECDSA-P256"
+      ],
+      "ref" : "martlet:platform:Web Crypto API"
+    },
+    {
+      "provides" : [
+
+      ],
+      "ref" : "pkg:npm/crypto-js@4.2.0"
+    },
+    {
+      "provides" : [
+
+      ],
+      "ref" : "pkg:npm/jose@5.0.0"
+    },
+    {
+      "provides" : [
+        "crypto:algorithm:AES-GCM"
+      ],
+      "ref" : "pkg:pypi/cryptography"
+    },
+    {
+      "provides" : [
+
+      ],
+      "ref" : "pkg:swift/github.com/apple/swift-certificates@1.0.0"
+    },
+    {
+      "provides" : [
+        "crypto:algorithm:AES-GCM",
+        "crypto:algorithm:ECDSA-P256",
+        "crypto:algorithm:HMAC-SHA256",
+        "crypto:algorithm:MD5",
+        "crypto:algorithm:RSA",
+        "crypto:algorithm:RSASSA-PSS",
+        "crypto:algorithm:SHA-256"
+      ],
+      "ref" : "pkg:swift/github.com/apple/swift-crypto@3.0.0"
+    }
+  ],
+  "metadata" : {
+    "component" : {
+      "bom-ref" : "file:.",
+      "name" : "crypto",
+      "type" : "application"
+    },
+    "properties" : [
+      {
+        "name" : "martlet:crypto:method",
+        "value" : "static"
+      }
+    ],
+    "timestamp" : "1970-01-01T00:00:00Z",
+    "tools" : {
+      "components" : [
+        {
+          "name" : "martlet",
+          "type" : "application",
+          "version" : "0.1.0"
+        }
+      ]
+    }
+  },
+  "serialNumber" : "urn:uuid:1b2b3350-44b4-5dfb-bbd6-6e57746692f8",
+  "specVersion" : "1.6",
+  "version" : 1
+}
