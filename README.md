@@ -206,6 +206,45 @@ Neither repository carries a LICENSE file. The IDs and metadata are widely treat
 - Local path dependencies and the root package have no purl. They carry a `file:` identifier only. A local package outside the scan root is skipped with a warning and the section is marked incomplete, because its identifier would depend on where the repository is checked out.
 - npm packages installed from git or a `file:` path have no purl, because a registry purl `pkg:npm/<name>@<version>` would name different code and invite false vulnerability matches. They carry a `file:` identifier for their install location (for example `file:node_modules/lib`), and git sources record the repository and commit as a VCS reference. An http(s) `resolved` URL is a registry install, and gets `pkg:npm/<name>@<version>`, when its path has the registry tarball shape (`/-/`, as on the public registry and most private ones) or it comes from GitHub Packages (`npm.pkg.github.com`). Any other tarball URL may hold any code, so it is treated like a `file:` source. A lockfileVersion 1 file records git, file and tarball sources in place of the version, so there such components have no version. npm workspace members are local code too: they have no purl and carry a `file:` identifier for their directory. Only the members that the root `workspaces` globs declare are project code, whose dependencies count as direct. Any other directory a `file:` dependency links to is an ordinary local package with a `file:` identifier for its directory, and one outside the scan root is skipped with a warning and the section is marked incomplete.
 
+## CBOM
+
+Pass `-f cbom` to write a CycloneDX 1.6 CBOM alongside the SBOM.
+
+```sh
+martlet scan . --no-swift -f cbom -o out/
+```
+
+The CBOM is written to `<name>.cbom.json` in the output directory. It is a CycloneDX 1.6 document with `specVersion: "1.6"` and `components` of type `cryptographic-asset` and `library`/`framework` for their providers.
+
+### What is detected
+
+Martlet does static analysis over the walked source files:
+
+- **Swift** (`swift` detector): CryptoKit, swift-crypto, Security and CommonCrypto API calls, matched via AST.
+- **Certificates and keys** (`certificate` detector): PEM and DER files committed to the repository.
+- **Go, Java, Kotlin, C#, Python, JS/TS, C, C++, Objective-C**: token-pattern rules (shipped as the `TokenCryptoDetector.all` registry; 7 language detectors covering standard crypto APIs).
+
+Known crypto libraries in the SBOM that no asset references are included as provider components with an empty `provides` list.
+
+### Limitations
+
+- **Runtime-chosen algorithms**: a cipher mode resolved at runtime from configuration is not seen.
+- **Key sizes elsewhere**: `AES` with the key size in a separate variable is reported as `AES`, not `AES-256`.
+- **Inside dependency binaries**: crypto inside pre-built XCFrameworks or compiled libraries is out of scope.
+- **Infrastructure config**: Terraform, KMS and cloud crypto configuration are not read.
+
+### Private key warning
+
+The `certificate` detector reports private keys committed to the repository. The finding is a `note:` diagnostic, not an error, because Martlet cannot know whether the key is a fixture or a production secret.
+
+### Regenerating the golden file
+
+After adding or changing detector rules, regenerate the golden file:
+
+```sh
+MARTLET_UPDATE_GOLDEN=1 swift test --filter cryptoMatchesGolden
+```
+
 ## Roadmap
 
 These ecosystems are planned and not yet implemented.
@@ -229,6 +268,9 @@ These ecosystems are planned and not yet implemented.
 Planned features:
 
 - `--swift-build` to include build conditions
+- CBOM: Terraform/KMS and cloud crypto configuration
+- CBOM: Rust crypto detection
+- CBOM: Dart/Flutter crypto detection
 
 ## Validation
 

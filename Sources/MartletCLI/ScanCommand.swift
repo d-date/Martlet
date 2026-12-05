@@ -6,6 +6,8 @@ import MartletEncoders
 import MartletModel
 import MartletSwiftPM
 
+
+
 enum FailOn: String, ExpressibleByArgument, CaseIterable {
   case none, incomplete, warning
 }
@@ -61,6 +63,10 @@ public struct ScanCommand: AsyncParsableCommand, Sendable {
     let formats = try formats()
     if stdout && split {
       throw ValidationError("--split writes one file per project, so it cannot be used with --stdout")
+    }
+    // cbom cannot be split yet
+    if split && formats.contains(.cbom) {
+      throw ValidationError("cbom cannot be used with --split yet")
     }
     if stdout && formats.count != 1 {
       throw ValidationError("--stdout needs exactly one format")
@@ -152,7 +158,8 @@ public struct ScanCommand: AsyncParsableCommand, Sendable {
     let runner = ProcessToolRunner(timeout: .seconds(300))
     let options = ScanOptions(
       root: root, excludes: rules, useSwift: !noSwift, includeDev: includeDev, name: name,
-      sourcePackages: sourcePackages.map { URL(fileURLWithPath: $0, isDirectory: true).standardizedFileURL })
+      sourcePackages: sourcePackages.map { URL(fileURLWithPath: $0, isDirectory: true).standardizedFileURL },
+      detectCrypto: formats.contains(.cbom))
     let scanner = Scanner(options: options, runner: runner)
     // Each document with the file name stem it is written under.
     let documents: [(stem: String, document: SBOMDocument)]
@@ -193,6 +200,7 @@ public struct ScanCommand: AsyncParsableCommand, Sendable {
         case .cyclonedx(let version): data = try CycloneDXEncoder(version: version).encode(document, meta)
         case .spdx23: data = try SPDX23Encoder().encode(document, meta)
         case .spdx3: data = try SPDX3Encoder().encode(document, meta)
+        case .cbom: data = try CBOMEncoder().encode(document, meta)
         }
         if stdout {
           FileHandle.standardOutput.write(data)

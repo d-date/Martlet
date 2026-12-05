@@ -1,5 +1,6 @@
 import Foundation
 import MartletCatalogers
+import MartletCrypto
 import MartletModel
 import MartletSwiftPM
 
@@ -15,10 +16,13 @@ public struct ScanOptions: Sendable {
   /// Xcode's SourcePackages directory (`checkouts/` and `workspace-state.json`), read for the license
   /// files of Xcode projects' packages. Never found automatically.
   public var sourcePackages: URL?
+  /// Run CryptoScanner over the walked files and attach the result to the document.
+  public var detectCrypto: Bool
 
   public init(
     root: URL, excludes: ExcludeRules = .defaults, ecosystems: Set<Ecosystem> = Set(Ecosystem.allCases),
-    useSwift: Bool = true, includeDev: Bool = false, name: String? = nil, sourcePackages: URL? = nil
+    useSwift: Bool = true, includeDev: Bool = false, name: String? = nil, sourcePackages: URL? = nil,
+    detectCrypto: Bool = false
   ) {
     self.root = root
     self.sourcePackages = sourcePackages
@@ -27,6 +31,7 @@ public struct ScanOptions: Sendable {
     self.useSwift = useSwift
     self.includeDev = includeDev
     self.name = name
+    self.detectCrypto = detectCrypto
   }
 
   /// The top-level component's name: `name`, else the root directory's name, else `sbom` for a filesystem root.
@@ -65,9 +70,19 @@ public struct Scanner {
     let collected = try await collect()
     let assembled = DocumentAssembler.assemble(
       results: collected.results, rootName: options.rootName, includeDev: options.includeDev)
+    var crypto: CryptoInventory? = nil
+    var cryptoDiags: [Diagnostic] = []
+    if options.detectCrypto {
+      let result = await CryptoScanner.scan(
+        files: collected.walked.walk.files,
+        fileSystem: collected.walked)
+      crypto = result.inventory
+      cryptoDiags = result.diagnostics
+    }
     return SBOMDocument(
       root: assembled.root, inventory: assembled.inventory,
-      diagnostics: collected.diagnostics + assembled.diagnostics)
+      diagnostics: collected.diagnostics + assembled.diagnostics + cryptoDiags,
+      crypto: crypto)
   }
 
   /// One document per project, each assembled from that project's results alone, so it is the same
@@ -75,7 +90,7 @@ public struct Scanner {
   /// is named after its directory unless a result names it (a SwiftPM root package).
   public func scanSplit() async throws -> SplitScan {
     let collected = try await collect()
-    let byProject = Dictionary(grouping: collected.results) { $0.project ?? $0.source.directory }
+    let byProject = Dictionary(grouping: collected.results) { $0.project ?? $0.source.directory }  // ponytail: crypto not supported in split mode yet
     let documents = byProject.keys.sorted().map { project in
       ProjectDocument(
         project: project,
@@ -94,7 +109,7 @@ public struct Scanner {
 
   /// Every result with its licenses, after packages another graph covers are dropped, and the
   /// diagnostics that belong to no result.
-  private func collect() async throws -> (results: [CatalogResult], diagnostics: [Diagnostic]) {
+  private func collect() async throws -> (results: [CatalogResult], diagnostics: [Diagnostic], walked: WalkedFileSystem) {
     let fs = LocalFileSystem(root: options.root)
     let walk = try fs.walk(excluding: options.excludes)
     let walked = WalkedFileSystem(base: fs, walk: walk)
@@ -130,8 +145,8 @@ public struct Scanner {
       }
     }
     return (
-      results, Self.skipWarnings(walk) + Self.defaultExclusionNotes(walk) + inputs.diagnostics + coverage.notes
-    )
+      results, Self.skipWarnings(walk) + Self.defaultExclusionNotes(walk) + inputs.diagnostics + coverage.notes,
+      walked)
   }
 
   /// A package the integration could only list alone for want of resolving, but that another package's
