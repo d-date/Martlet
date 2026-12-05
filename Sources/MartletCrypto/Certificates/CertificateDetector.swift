@@ -108,7 +108,8 @@ public struct CertificateDetector: CryptoDetector {
 
     private func pemBlocks(from text: String) -> [PEMBlock] {
         var result: [PEMBlock] = []
-        let lines = text.components(separatedBy: "\n")
+        // "\r\n" is one Character, so splitting on "\n" misses CRLF lines outside Darwin's NSString.
+        let lines = text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
         var i = 0
         while i < lines.count {
             let line = lines[i].trimmingCharacters(in: .whitespacesAndNewlines)
