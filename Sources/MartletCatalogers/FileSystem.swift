@@ -3,9 +3,20 @@ import MartletModel
 
 public protocol ReadOnlyFileSystem: Sendable {
   func read(_ p: RelativePath) throws -> Data
+  /// The contents of `p`, throwing when it is longer than `maxBytes`. Implementations backed by a disk read
+  /// at most `maxBytes + 1` bytes.
+  func readRegularFile(_ p: RelativePath, maxBytes: Int) throws -> Data
   func exists(_ p: RelativePath) -> Bool
   /// Sorted list of files. Excluded directories are not descended into and symlinks are not followed.
   func walk(excluding: ExcludeRules) throws -> WalkResult
+}
+
+extension ReadOnlyFileSystem {
+  public func readRegularFile(_ p: RelativePath, maxBytes: Int) throws -> Data {
+    let data = try read(p)
+    guard data.count <= maxBytes else { throw FileSystemError(message: "Larger than \(maxBytes) bytes: \(p.string)") }
+    return data
+  }
 }
 
 public struct WalkResult: Sendable, Equatable {

@@ -83,3 +83,44 @@ private struct LargeFileSystem: ReadOnlyFileSystem {
   func exists(_ p: RelativePath) -> Bool { true }
   func walk(excluding: ExcludeRules) throws -> WalkResult { WalkResult(files: []) }
 }
+
+// Fails every unbounded `read`; serves the bounded `readRegularFile` (or throws, if `fail`).
+private struct TestError: Error {}
+
+private struct BoundedOnlyFileSystem: ReadOnlyFileSystem {
+  let data: Data
+  let fail: Bool
+
+  func read(_ p: RelativePath) throws -> Data { throw TestError() }
+  func readRegularFile(_ p: RelativePath, maxBytes: Int) throws -> Data {
+    if fail { throw TestError() }
+    return data
+  }
+  func exists(_ p: RelativePath) -> Bool { true }
+  func walk(excluding: ExcludeRules) throws -> WalkResult { WalkResult(files: []) }
+}
+
+@Suite struct CryptoScannerReadTests {
+  private let asset = Algorithms.aes(bits: 256, mode: .gcm).asset(
+    [], at: CryptoOccurrence(path: RelativePath("a.swift")))
+
+  @Test func readFailureIsAWarning() async {
+    let det = FakeDetector(name: "swift", ext: "swift", asset: asset)
+    let result = await CryptoScanner.scan(
+      files: [RelativePath("a.swift")], fileSystem: BoundedOnlyFileSystem(data: Data(), fail: true),
+      detectors: [det])
+    #expect(result.inventory.assets.isEmpty)
+    #expect(result.diagnostics.count == 1)
+    #expect(result.diagnostics[0].severity == .warning)
+    #expect(result.diagnostics[0].source == RelativePath("a.swift"))
+  }
+
+  @Test func readsThroughTheBoundedHelper() async {
+    let det = FakeDetector(name: "swift", ext: "swift", asset: asset)
+    let result = await CryptoScanner.scan(
+      files: [RelativePath("a.swift")],
+      fileSystem: BoundedOnlyFileSystem(data: Data("code".utf8), fail: false), detectors: [det])
+    #expect(result.inventory.assets.count == 1)
+    #expect(result.diagnostics.isEmpty)
+  }
+}
