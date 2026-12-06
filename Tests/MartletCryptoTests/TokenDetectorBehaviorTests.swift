@@ -122,8 +122,20 @@ import Testing
   }
 
   @Test func goXCryptoPBKDF2() {
-    let inv = inventory("dk, err := pbkdf2.Key(pass, salt, 10000, 32, sha256.New)", detector: .go)
-    #expect(inv.assets[Algorithms.pbkdf2().id] != nil)
+    let src = "import \"golang.org/x/crypto/pbkdf2\"\ndk := pbkdf2.Key(pass, salt, 10000, 32, sha256.New)"
+    let inv = inventory(src, detector: .go)
+    #expect(inv.assets[Algorithms.pbkdf2().id]?.providers == [Providers.goXCrypto])
+  }
+
+  @Test func goStdlibPBKDF2() {
+    let src = "import \"crypto/pbkdf2\"\ndk, err := pbkdf2.Key(sha256.New, pass, salt, 10000, 32)"
+    let inv = inventory(src, detector: .go)
+    #expect(inv.assets[Algorithms.pbkdf2().id]?.providers == [Providers.goStandardLibrary])
+  }
+
+  @Test func goPBKDF2WithoutImportDoesNotMatch() {
+    let inv = inventory("dk := pbkdf2.Key(pass, salt, 10000, 32, sha256.New)", detector: .go)
+    #expect(inv.assets[Algorithms.pbkdf2().id] == nil)
   }
 
   @Test func goChaCha20Poly1305NewXIsXChaCha() {

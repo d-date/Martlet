@@ -96,7 +96,11 @@ extension TokenCryptoDetector {
     lexerKind: .cFamily(.go),
     // rand.Read exists in both crypto/rand and math/rand; only emit OS-CSPRNG when
     // the file imports crypto/rand.
-    importGatedRules: [("crypto/rand", [goRandReadRule])])
+    importGatedRules: [
+      ("crypto/rand", [goRandReadRule]),
+      ("golang.org/x/crypto/pbkdf2", [goXCryptoPBKDF2Rule]),
+      ("crypto/pbkdf2", [goStdlibPBKDF2Rule]),
+    ])
 
   static let java = TokenCryptoDetector(
     name: "java",

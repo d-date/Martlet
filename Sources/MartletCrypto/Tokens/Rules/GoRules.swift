@@ -229,11 +229,6 @@ private let goXCryptoRules: [TokenRule] = [
     asset(Algorithms.hkdf(), [.keyderive], l, p, "hkdf.New", Providers.goXCrypto)
   },
 
-  // pbkdf2.Key — provider is x/crypto (or crypto/pbkdf2 in Go 1.24+)
-  rule([.id("pbkdf2"), .punct("."), .id("Key")]) { _, l, p in
-    asset(Algorithms.pbkdf2(), [.keyderive], l, p, "pbkdf2.Key", Providers.goXCrypto)
-  },
-
   // scrypt.Key
   rule([.id("scrypt"), .punct("."), .id("Key")]) { _, l, p in
     asset(Algorithms.namedKDF("scrypt"), [.keyderive], l, p, "scrypt.Key", Providers.goXCrypto)
@@ -302,6 +297,18 @@ private func goHashFromPkgAndFunc(_ pkg: String?, _ fn: String?) -> HashAlgorith
 let goRandReadRule: TokenRule = rule(
   [.id("rand"), .punct("."), .id("Read")]) { _, l, p in
   asset(Algorithms.systemRandom, [.generate], l, p, "rand.Read", Providers.goStandardLibrary)
+}
+
+/// pbkdf2.Key exists in both golang.org/x/crypto/pbkdf2 and (Go 1.24+) crypto/pbkdf2.
+/// Exported so TokenCryptoDetector.go can gate each on its import path and pick the provider.
+let goXCryptoPBKDF2Rule: TokenRule = rule(
+  [.id("pbkdf2"), .punct("."), .id("Key")]) { _, l, p in
+  asset(Algorithms.pbkdf2(), [.keyderive], l, p, "pbkdf2.Key", Providers.goXCrypto)
+}
+
+let goStdlibPBKDF2Rule: TokenRule = rule(
+  [.id("pbkdf2"), .punct("."), .id("Key")]) { _, l, p in
+  asset(Algorithms.pbkdf2(), [.keyderive], l, p, "pbkdf2.Key", Providers.goStandardLibrary)
 }
 
 private func goEllipticCurve(_ name: String?) -> EllipticCurve? {
