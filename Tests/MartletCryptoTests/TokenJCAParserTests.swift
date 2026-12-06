@@ -62,6 +62,24 @@ import Testing
     #expect(spec.name == "ChaCha20-Poly1305")
   }
 
+  @Test func cipherPlainChaCha20IsNotPoly1305() {
+    guard case .algorithm(let spec, _) = parseJCA("ChaCha20", factory: "Cipher") else {
+      Issue.record("Expected algorithm result"); return
+    }
+    #expect(spec.name == "ChaCha20")
+    guard case .algorithm(let kg, _) = parseJCA("ChaCha20", factory: "KeyGenerator") else {
+      Issue.record("Expected algorithm result"); return
+    }
+    #expect(kg.name == "ChaCha20")
+  }
+
+  @Test func cipherPKCS7PaddingIsPreserved() {
+    guard case .algorithm(let spec, _) = parseJCA("AES/CBC/PKCS7Padding", factory: "Cipher") else {
+      Issue.record("Expected algorithm result"); return
+    }
+    #expect(spec.name == "AES-CBC-PKCS7")
+  }
+
   // MARK: - MessageDigest
 
   @Test func messageDigestSHA256() {

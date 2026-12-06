@@ -66,7 +66,10 @@ private func parseCipherTransformation(_ name: String) -> JCAResult? {
   if upper == "DES" {
     return .algorithm(Algorithms.des(mode: mode, padding: padding), [.encrypt, .decrypt])
   }
-  if upper == "CHACHA20" || upper == "CHACHA20-POLY1305" {
+  if upper == "CHACHA20" {
+    return .algorithm(Algorithms.chaCha20, [.encrypt, .decrypt])
+  }
+  if upper == "CHACHA20-POLY1305" {
     return .algorithm(Algorithms.chaCha20Poly1305, [.encrypt, .decrypt])
   }
   if upper == "RC4" || upper == "ARCFOUR" {
@@ -91,7 +94,8 @@ private func parseCipherMode(_ s: String) -> CryptoMode? {
 private func parsePadding(_ s: String) -> CryptoPadding? {
   let upper = s.uppercased()
   if upper == "NOPADDING" || upper == "NONE" { return .raw }
-  if upper == "PKCS5PADDING" || upper == "PKCS7PADDING" { return .pkcs5 }
+  if upper == "PKCS5PADDING" { return .pkcs5 }
+  if upper == "PKCS7PADDING" { return .pkcs7 }
   if upper.contains("OAEP") { return .oaep }
   if upper == "PKCS1PADDING" { return .pkcs1v15 }
   return nil
@@ -202,7 +206,8 @@ private func parseKeyGenName(_ name: String) -> AlgorithmSpec? {
   case "AES": return Algorithms.aes()
   case "DESEDE", "3DES": return Algorithms.tripleDES()
   case "DES": return Algorithms.des()
-  case "CHACHA20", "CHACHA20-POLY1305": return Algorithms.chaCha20Poly1305
+  case "CHACHA20": return Algorithms.chaCha20
+  case "CHACHA20-POLY1305": return Algorithms.chaCha20Poly1305
   default: return nil
   }
 }
