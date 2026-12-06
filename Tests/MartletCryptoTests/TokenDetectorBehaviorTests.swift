@@ -811,3 +811,38 @@ import Testing
     #expect(hasRandom("import \"crypto/rand\"\nfunc f() { rand.Read(b) }"))
   }
 }
+
+// MARK: - C: padding and standalone constants must not invent functions
+
+@Suite struct CConstantInferenceTests {
+  private func inv(_ src: String) -> CryptoInventory {
+    CryptoInventory(TokenCryptoDetector.c.detect(InputFile(path: RelativePath("a.c"), data: Data(src.utf8))).assets)
+  }
+
+  @Test func rsaPkcs1PaddingAloneIsGenericRsaWithoutFunctions() {
+    let i = inv("EVP_PKEY_CTX_set_rsa_padding(ctx, RSA_PKCS1_PADDING);")
+    #expect(i.assets[Algorithms.rsa().id]?.functions == [])
+    #expect(i.assets[Algorithms.rsaEncryption(padding: .pkcs1v15).id] == nil)
+  }
+
+  @Test func rsaNoPaddingAloneIsGenericRsaWithoutFunctions() {
+    let i = inv("EVP_PKEY_CTX_set_rsa_padding(ctx, RSA_NO_PADDING);")
+    #expect(i.assets[Algorithms.rsa().id]?.functions == [])
+    #expect(i.assets[Algorithms.rsaEncryption(padding: .raw).id] == nil)
+  }
+
+  @Test func signOnlySecKeyFileDoesNotGainVerify() {
+    let i = inv("SecKeyCreateSignature(k, kSecKeyAlgorithmRSASignatureMessagePKCS1v15SHA256, d, &e);")
+    #expect(i.assets[Algorithms.rsaSignature(pss: false, hash: .sha256).id]?.functions == [.sign])
+  }
+
+  @Test func encryptOnlySecKeyFileDoesNotGainDecrypt() {
+    let i = inv("SecKeyCreateEncryptedData(k, kSecKeyAlgorithmRSAEncryptionOAEPSHA256, d, &e);")
+    #expect(i.assets[Algorithms.rsaEncryption(padding: .oaep, hash: .sha256).id]?.functions == [.encrypt])
+  }
+
+  @Test func bareSecKeyConstantNamesAlgorithmWithoutFunctions() {
+    let i = inv("CFStringRef a = kSecKeyAlgorithmECDSASignatureMessageX962SHA256;")
+    #expect(i.assets[Algorithms.ecdsa(hash: .sha256).id]?.functions == [])
+  }
+}

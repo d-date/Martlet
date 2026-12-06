@@ -53,10 +53,10 @@ private let opensslRules: [TokenRule] = [
   rule([.id("EVP_PKEY_ED25519")]) { _, l, p in cr(Algorithms.eddsa(curve: .ed25519), [.keygen], l, p, "EVP_PKEY_ED25519", Providers.openSSL) },
   rule([.id("EVP_PKEY_X25519")]) { _, l, p in cr(Algorithms.ecdh(curve: .x25519), [.keygen], l, p, "EVP_PKEY_X25519", Providers.openSSL) },
 
-  // RSA padding constants
+  // RSA padding constants: PKCS1/none pad both signing and encryption, so only OAEP implies a use.
   rule([.id("RSA_PKCS1_OAEP_PADDING")]) { _, l, p in cr(Algorithms.rsaEncryption(padding: .oaep), [.encrypt, .decrypt], l, p, "RSA_PKCS1_OAEP_PADDING", Providers.openSSL) },
-  rule([.id("RSA_PKCS1_PADDING")]) { _, l, p in cr(Algorithms.rsaEncryption(padding: .pkcs1v15), [.encrypt, .decrypt], l, p, "RSA_PKCS1_PADDING", Providers.openSSL) },
-  rule([.id("RSA_NO_PADDING")]) { _, l, p in cr(Algorithms.rsaEncryption(padding: .raw), [.encrypt, .decrypt], l, p, "RSA_NO_PADDING", Providers.openSSL) },
+  rule([.id("RSA_PKCS1_PADDING")]) { _, l, p in cr(Algorithms.rsa(), [], l, p, "RSA_PKCS1_PADDING", Providers.openSSL) },
+  rule([.id("RSA_NO_PADDING")]) { _, l, p in cr(Algorithms.rsa(), [], l, p, "RSA_NO_PADDING", Providers.openSSL) },
 
   // EC curve NID
   rule([.id("NID_X9_62_prime256v1")]) { _, l, p in cr(Algorithms.ecKey(curve: .p256), [.keygen], l, p, "NID_X9_62_prime256v1", Providers.openSSL) },
@@ -146,12 +146,12 @@ private let securityRules: [TokenRule] = [
   rule([.id("SecRandomCopyBytes")]) { _, l, p in
     cr(Algorithms.systemRandom, [.generate], l, p, "SecRandomCopyBytes(...)", Providers.security)
   },
-  // kSecKeyAlgorithm* standalone
-  rule([.id("kSecKeyAlgorithmRSASignatureMessagePKCS1v15SHA256")]) { _, l, p in cr(Algorithms.rsaSignature(pss: false, hash: .sha256), [.sign, .verify], l, p, "kSecKeyAlgorithmRSASignatureMessagePKCS1v15SHA256", Providers.security) },
-  rule([.id("kSecKeyAlgorithmRSASignatureMessagePSSSHA256")]) { _, l, p in cr(Algorithms.rsaSignature(pss: true, hash: .sha256), [.sign, .verify], l, p, "kSecKeyAlgorithmRSASignatureMessagePSSSHA256", Providers.security) },
-  rule([.id("kSecKeyAlgorithmECDSASignatureMessageX962SHA256")]) { _, l, p in cr(Algorithms.ecdsa(hash: .sha256), [.sign, .verify], l, p, "kSecKeyAlgorithmECDSASignatureMessageX962SHA256", Providers.security) },
-  rule([.id("kSecKeyAlgorithmRSAEncryptionOAEPSHA256")]) { _, l, p in cr(Algorithms.rsaEncryption(padding: .oaep, hash: .sha256), [.encrypt, .decrypt], l, p, "kSecKeyAlgorithmRSAEncryptionOAEPSHA256", Providers.security) },
-  rule([.id("kSecKeyAlgorithmRSAEncryptionPKCS1")]) { _, l, p in cr(Algorithms.rsaEncryption(padding: .pkcs1v15), [.encrypt, .decrypt], l, p, "kSecKeyAlgorithmRSAEncryptionPKCS1", Providers.security) },
+  // kSecKeyAlgorithm* standalone: identifies the algorithm only; the operation rules above supply functions.
+  rule([.id("kSecKeyAlgorithmRSASignatureMessagePKCS1v15SHA256")]) { _, l, p in cr(Algorithms.rsaSignature(pss: false, hash: .sha256), [], l, p, "kSecKeyAlgorithmRSASignatureMessagePKCS1v15SHA256", Providers.security) },
+  rule([.id("kSecKeyAlgorithmRSASignatureMessagePSSSHA256")]) { _, l, p in cr(Algorithms.rsaSignature(pss: true, hash: .sha256), [], l, p, "kSecKeyAlgorithmRSASignatureMessagePSSSHA256", Providers.security) },
+  rule([.id("kSecKeyAlgorithmECDSASignatureMessageX962SHA256")]) { _, l, p in cr(Algorithms.ecdsa(hash: .sha256), [], l, p, "kSecKeyAlgorithmECDSASignatureMessageX962SHA256", Providers.security) },
+  rule([.id("kSecKeyAlgorithmRSAEncryptionOAEPSHA256")]) { _, l, p in cr(Algorithms.rsaEncryption(padding: .oaep, hash: .sha256), [], l, p, "kSecKeyAlgorithmRSAEncryptionOAEPSHA256", Providers.security) },
+  rule([.id("kSecKeyAlgorithmRSAEncryptionPKCS1")]) { _, l, p in cr(Algorithms.rsaEncryption(padding: .pkcs1v15), [], l, p, "kSecKeyAlgorithmRSAEncryptionPKCS1", Providers.security) },
 ]
 
 // MARK: - Helpers
