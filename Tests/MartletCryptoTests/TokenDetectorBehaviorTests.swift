@@ -126,6 +126,13 @@ import Testing
     #expect(inv.assets[Algorithms.pbkdf2().id] != nil)
   }
 
+  @Test func goChaCha20Poly1305NewXIsXChaCha() {
+    let inv = inventory("a, _ := chacha20poly1305.NewX(key)\nb, _ := chacha20poly1305.New(key)", detector: .go)
+    #expect(inv.assets[Algorithms.xChaCha20Poly1305.id] != nil)
+    #expect(inv.assets[Algorithms.chaCha20Poly1305.id] != nil)
+    #expect(Algorithms.xChaCha20Poly1305.id != Algorithms.chaCha20Poly1305.id)
+  }
+
   @Test func goXCryptoArgon2() {
     let inv = inventory("hash := argon2.IDKey(pass, salt, 1, 64*1024, 4, 32)", detector: .go)
     #expect(inv.assets[Algorithms.namedKDF("Argon2id").id] != nil)
@@ -183,7 +190,8 @@ import Testing
 
   @Test func javaECGenParameterSpec() {
     let inv = inventory(#"ECGenParameterSpec spec = new ECGenParameterSpec("secp256r1");"#, detector: .java)
-    #expect(inv.assets[Algorithms.ecdsa(curve: .p256).id] != nil)
+    #expect(inv.assets[Algorithms.ecKey(curve: .p256).id] != nil)
+    #expect(inv.assets[Algorithms.ecdsa(curve: .p256).id] == nil)
   }
 
   // MARK: - Kotlin
@@ -349,7 +357,14 @@ import Testing
 
   @Test func pythonCryptographyECSECP256R1() {
     let inv = inventory("key = ec.generate_private_key(ec.SECP256R1(), default_backend())", detector: .python)
-    #expect(inv.assets[Algorithms.ecdsa(curve: .p256).id] != nil)
+    #expect(inv.assets[Algorithms.ecKey(curve: .p256).id]?.functions == [.keygen])
+    #expect(inv.assets[Algorithms.ecdsa(curve: .p256).id] == nil)
+  }
+
+  @Test func pythonCurveSelectionAloneIsNotKeygen() {
+    let inv = inventory("curve = ec.SECP256R1()", detector: .python)
+    #expect(inv.assets[Algorithms.ecKey(curve: .p256).id]?.functions.isEmpty == true)
+    #expect(inv.assets[Algorithms.ecdsa(curve: .p256).id] == nil)
   }
 
   @Test func pythonCryptographyHKDF() {

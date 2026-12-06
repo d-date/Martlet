@@ -168,11 +168,11 @@ private let cryptoKeyRules: [TokenRule] = [
   // ec.generate_private_key(ec.SECP256R1(), ...)
   rule([.id("ec"), .punct("."), .id("generate_private_key"), .punct("("), .id("ec"), .punct("."), .captureId]) { caps, l, p in
     let curve = pyCurve(caps.first)
-    return py(Algorithms.ecdsa(curve: curve), [.keygen], l, p, "ec.generate_private_key(ec.\(caps.first ?? ""))", Providers.pythonCryptography)
+    return py(Algorithms.ecKey(curve: curve), [.keygen], l, p, "ec.generate_private_key(ec.\(caps.first ?? ""))", Providers.pythonCryptography)
   },
   rule([.id("ec"), .punct("."), .captureId, .punct("(")]) { caps, l, p in
     guard let name = caps.first, let curve = pyCurve(name) else { return CryptoDetection() }
-    return py(Algorithms.ecdsa(curve: curve), [.keygen], l, p, "ec.\(name)()", Providers.pythonCryptography)
+    return py(Algorithms.ecKey(curve: curve), [], l, p, "ec.\(name)()", Providers.pythonCryptography)
   },
   rule([.id("ed25519"), .punct("."), .id("Ed25519PrivateKey"), .punct("."), .id("generate")]) { _, l, p in
     py(Algorithms.eddsa(curve: .ed25519), [.keygen], l, p, "ed25519.Ed25519PrivateKey.generate()", Providers.pythonCryptography)

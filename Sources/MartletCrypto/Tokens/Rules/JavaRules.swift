@@ -50,7 +50,8 @@ private let javaECRules: [TokenRule] = [
         return CryptoDetection()
       }
       return CryptoDetection(assets: [
-        Algorithms.ecdsa(curve: curve).asset([.keygen], at: occ(p, l, "ECGenParameterSpec(\"\(curveName)\")"),
+        // A parameter spec selects a curve only; it implies no operation (ECDSA, ECDH, ...).
+        Algorithms.ecKey(curve: curve).asset([], at: occ(p, l, "ECGenParameterSpec(\"\(curveName)\")"),
           provider: Providers.javaCryptographyArchitecture)
       ])
     }),
