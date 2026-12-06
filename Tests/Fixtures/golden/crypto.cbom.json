@@ -377,6 +377,11 @@
             "line" : 15,
             "location" : "server/main.go",
             "symbol" : "sha256.New"
+          },
+          {
+            "line" : 3,
+            "location" : "web/src/sign.ts",
+            "symbol" : "crypto.createHash('sha256')"
           }
         ]
       },
@@ -504,6 +509,11 @@
       "type" : "framework"
     },
     {
+      "bom-ref" : "martlet:platform:Node.js crypto",
+      "name" : "Node.js crypto",
+      "type" : "framework"
+    },
+    {
       "bom-ref" : "martlet:platform:Python standard library",
       "name" : "Python standard library",
       "type" : "framework"
@@ -592,6 +602,12 @@
     },
     {
       "provides" : [
+        "crypto:algorithm:SHA-256"
+      ],
+      "ref" : "martlet:platform:Node.js crypto"
+    },
+    {
+      "provides" : [
         "crypto:algorithm:MD5"
       ],
       "ref" : "martlet:platform:Python standard library"
@@ -662,7 +678,7 @@
       ]
     }
   },
-  "serialNumber" : "urn:uuid:1b2b3350-44b4-5dfb-bbd6-6e57746692f8",
+  "serialNumber" : "urn:uuid:769e0551-77ec-57d7-8cf2-0fc546b8803a",
   "specVersion" : "1.6",
   "version" : 1
 }
