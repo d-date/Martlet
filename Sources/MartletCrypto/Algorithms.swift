@@ -160,6 +160,12 @@ public enum Algorithms {
       primitive: .ae, parameterSetIdentifier: "256", classicalSecurityLevel: 256, nistQuantumSecurityLevel: 5),
     oid: "1.2.840.113549.1.9.16.3.18")
 
+  /// XChaCha20-Poly1305 (24-byte nonce); distinct from `chaCha20Poly1305`.
+  public static let xChaCha20Poly1305 = AlgorithmSpec(
+    name: "XChaCha20-Poly1305",
+    properties: AlgorithmProperties(
+      primitive: .ae, parameterSetIdentifier: "256", classicalSecurityLevel: 256, nistQuantumSecurityLevel: 5))
+
   public static let chaCha20 = AlgorithmSpec(
     name: "ChaCha20",
     properties: AlgorithmProperties(

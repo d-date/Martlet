@@ -217,7 +217,7 @@ private let goXCryptoRules: [TokenRule] = [
     asset(Algorithms.chaCha20Poly1305, [.encrypt, .decrypt], l, p, "chacha20poly1305.New", Providers.goXCrypto)
   },
   rule([.id("chacha20poly1305"), .punct("."), .id("NewX")]) { _, l, p in
-    asset(Algorithms.chaCha20Poly1305, [.encrypt, .decrypt], l, p, "chacha20poly1305.NewX", Providers.goXCrypto)
+    asset(Algorithms.xChaCha20Poly1305, [.encrypt, .decrypt], l, p, "chacha20poly1305.NewX", Providers.goXCrypto)
   },
 
   // hkdf.New(hash, secret, salt, info) — capture package and function (sha512.New384 → SHA-384)
