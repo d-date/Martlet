@@ -846,3 +846,30 @@ import Testing
     #expect(i.assets[Algorithms.ecdsa(hash: .sha256).id]?.functions == [])
   }
 }
+
+// MARK: - C: CommonCrypto operation direction
+
+@Suite struct CCommonCryptoDirectionTests {
+  private func inv(_ src: String) -> CryptoInventory {
+    CryptoInventory(TokenCryptoDetector.c.detect(InputFile(path: RelativePath("a.c"), data: Data(src.utf8))).assets)
+  }
+
+  @Test func encryptOnlyCCCryptDoesNotGainDecrypt() {
+    let i = inv("CCCrypt(kCCEncrypt, kCCAlgorithmAES, 0, k, 32, iv, in, n, out, m, &c);")
+    #expect(i.assets[Algorithms.aes().id]?.functions == [.encrypt])
+  }
+
+  @Test func decryptOnlyCCCryptDoesNotGainEncrypt() {
+    let i = inv("CCCrypt(kCCDecrypt, kCCAlgorithmAES, 0, k, 32, iv, in, n, out, m, &c);")
+    #expect(i.assets[Algorithms.aes().id]?.functions == [.decrypt])
+  }
+
+  @Test func variableOperationGivesNoFunctions() {
+    let i = inv("CCCrypt(op, kCCAlgorithmAES, 0, k, 32, iv, in, n, out, m, &c);")
+    #expect(i.assets[Algorithms.aes().id]?.functions == [])
+  }
+
+  @Test func bareCCAlgorithmConstantGivesNoFunctions() {
+    #expect(inv("int a = kCCAlgorithm3DES;").assets[Algorithms.tripleDES().id]?.functions == [])
+  }
+}

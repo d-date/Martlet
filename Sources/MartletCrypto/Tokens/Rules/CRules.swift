@@ -91,18 +91,21 @@ private let opensslRules: [TokenRule] = [
 
 private let commonCryptoRules: [TokenRule] = [
   // CCCrypt(op, kCCAlgorithmAES, options, key, ...)
-  rule([.id("CCCrypt"), .punct("("), .any, .punct(","), .captureId]) { caps, l, p in
-    guard let algConst = caps.first, let spec = ccAlgorithmConst(algConst) else { return CryptoDetection() }
-    return cr(spec, [.encrypt, .decrypt], l, p, "CCCrypt(..., \(algConst), ...)", Providers.commonCrypto)
+  rule([.id("CCCrypt"), .punct("("), .captureAny, .punct(","), .captureId]) { caps, l, p in
+    guard caps.count == 2, let spec = ccAlgorithmConst(caps[1]) else { return CryptoDetection() }
+    let algConst = caps[1]
+    // Only a literal kCCEncrypt/kCCDecrypt shows the direction; a variable op leaves it unknown.
+    let fns: Set<CryptoFunction> = caps[0] == "kCCEncrypt" ? [.encrypt] : caps[0] == "kCCDecrypt" ? [.decrypt] : []
+    return cr(spec, fns, l, p, "CCCrypt(..., \(algConst), ...)", Providers.commonCrypto)
   },
   // Also match the kCCAlgorithm* constants standalone
-  rule([.id("kCCAlgorithmAES")]) { _, l, p in cr(Algorithms.aes(), [.encrypt, .decrypt], l, p, "kCCAlgorithmAES", Providers.commonCrypto) },
-  rule([.id("kCCAlgorithmAES128")]) { _, l, p in cr(Algorithms.aes(), [.encrypt, .decrypt], l, p, "kCCAlgorithmAES128", Providers.commonCrypto) },
-  rule([.id("kCCAlgorithm3DES")]) { _, l, p in cr(Algorithms.tripleDES(), [.encrypt, .decrypt], l, p, "kCCAlgorithm3DES", Providers.commonCrypto) },
-  rule([.id("kCCAlgorithmDES")]) { _, l, p in cr(Algorithms.des(), [.encrypt, .decrypt], l, p, "kCCAlgorithmDES", Providers.commonCrypto) },
-  rule([.id("kCCAlgorithmRC4")]) { _, l, p in cr(Algorithms.rc4, [.encrypt, .decrypt], l, p, "kCCAlgorithmRC4", Providers.commonCrypto) },
+  rule([.id("kCCAlgorithmAES")]) { _, l, p in cr(Algorithms.aes(), [], l, p, "kCCAlgorithmAES", Providers.commonCrypto) },
+  rule([.id("kCCAlgorithmAES128")]) { _, l, p in cr(Algorithms.aes(), [], l, p, "kCCAlgorithmAES128", Providers.commonCrypto) },
+  rule([.id("kCCAlgorithm3DES")]) { _, l, p in cr(Algorithms.tripleDES(), [], l, p, "kCCAlgorithm3DES", Providers.commonCrypto) },
+  rule([.id("kCCAlgorithmDES")]) { _, l, p in cr(Algorithms.des(), [], l, p, "kCCAlgorithmDES", Providers.commonCrypto) },
+  rule([.id("kCCAlgorithmRC4")]) { _, l, p in cr(Algorithms.rc4, [], l, p, "kCCAlgorithmRC4", Providers.commonCrypto) },
   // kCCOptionECBMode — mode alone does not identify the cipher (could be AES, 3DES, etc.)
-  rule([.id("kCCOptionECBMode")]) { _, l, p in cr(Algorithms.unspecified(.blockCipher, mode: .ecb), [.encrypt, .decrypt], l, p, "kCCOptionECBMode", Providers.commonCrypto) },
+  rule([.id("kCCOptionECBMode")]) { _, l, p in cr(Algorithms.unspecified(.blockCipher, mode: .ecb), [], l, p, "kCCOptionECBMode", Providers.commonCrypto) },
 
   // CC_SHA256(data, len, digest) etc.
   rule([.id("CC_SHA1")]) { _, l, p in cr(Algorithms.hash(.sha1), [.digest], l, p, "CC_SHA1(...)", Providers.commonCrypto) },
