@@ -216,6 +216,8 @@ martlet scan . --no-swift -f cbom -o out/
 
 The CBOM is written to `<name>.cbom.json` in the output directory. It is a CycloneDX 1.6 document with `specVersion: "1.6"` and `components` of type `cryptographic-asset` and `library`/`framework` for their providers.
 
+With `--split`, each project gets its own `<project>.cbom.json`, holding the crypto of the files under that project (a nested project's files go to the nested project only). A file that is in no project, such as a `scripts/` directory beside no manifest, is in no CBOM: it gets a warning if it has detections, so `--fail-on warning` fails.
+
 ### What is detected
 
 Martlet does static analysis over the walked source files:

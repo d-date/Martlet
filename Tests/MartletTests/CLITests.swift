@@ -237,12 +237,13 @@ private let cryptoFixture = fixturesDirectory.appendingPathComponent("repos/cryp
   #expect(bom["specVersion"] as? String == "1.6")
 }
 
-@Test func cbomSplitIsRejected() throws {
+@Test func cbomSplitWritesOneCbomPerProject() throws {
   let out = try makeTemporaryDirectory()
   defer { try? FileManager.default.removeItem(at: out) }
   let run = try martlet(["scan", mono, "--no-swift", "-f", "cbom", "--split", "-o", out.path])
-  #expect(run.status == usageError)
-  #expect(run.stderr.contains("cbom"))
+  #expect(run.status == 0, "\(run.stderr)")
+  let files = try FileManager.default.contentsOfDirectory(atPath: out.path).sorted()
+  #expect(files == ["ios.cbom.json", "server.cbom.json", "web.cbom.json"])
 }
 
 @Test func parsesFormatCbom() throws {

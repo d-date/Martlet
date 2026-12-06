@@ -64,10 +64,6 @@ public struct ScanCommand: AsyncParsableCommand, Sendable {
     if stdout && split {
       throw ValidationError("--split writes one file per project, so it cannot be used with --stdout")
     }
-    // cbom cannot be split yet
-    if split && formats.contains(.cbom) {
-      throw ValidationError("cbom cannot be used with --split yet")
-    }
     if stdout && formats.count != 1 {
       throw ValidationError("--stdout needs exactly one format")
     }
