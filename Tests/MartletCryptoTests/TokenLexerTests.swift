@@ -177,6 +177,30 @@ import Testing
     #expect(tokens.dropFirst().map(\.kind).contains(.identifier))
   }
 
+  @Test func jsStringBeforeSlashIsDivisionNotRegex() {
+    let tokens = tokenizeCFamily("const n = '8' / 2; crypto.createHash('sha256');", options: .javascript)
+    #expect(tokens.contains { $0.text == "createHash" })
+    #expect(tokens.contains { $0.stringContent == "sha256" })
+  }
+
+  @Test func jsTemplateLiteralEscapedBacktickDoesNotTerminate() {
+    let tokens = tokenizeCFamily("`a \\` b`; crypto.createHash('md5');", options: .javascript)
+    #expect(tokens.first?.stringContent == "a \\` b")
+    #expect(tokens.contains { $0.text == "createHash" })
+  }
+
+  @Test func goRawStringWithDollarBraceEndsAtNextBacktick() {
+    let tokens = tokenizeCFamily("x := `${`\nsha256.Sum256(d)", options: .go)
+    #expect(tokens.first { $0.stringContent != nil }?.stringContent == "${")
+    #expect(tokens.contains { $0.text == "Sum256" })
+  }
+
+  @Test func goRawStringBackslashIsLiteral() {
+    let tokens = tokenizeCFamily("`a\\`\nsha256.Sum256(d)", options: .go)
+    #expect(tokens.first?.stringContent == "a\\")
+    #expect(tokens.contains { $0.text == "Sum256" })
+  }
+
   // F2a: C# char literals — `'"'` must be a char literal, not break the double-quote handler
   @Test func csharpCharLiteralDoesNotBreakSubsequentTokens() {
     // s.Split('"') — the `'"'` is a char literal, then `)` and `;` are punct

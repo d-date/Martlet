@@ -14,6 +14,8 @@ struct CFamilyLexerOptions: Sendable {
   var hasCharLiterals: Bool = false
   /// JS/TS allow $ in identifiers.
   var hasDollarIdentifiers: Bool = false
+  /// JS/TS template literals: backslash escapes and `${...}` interpolation (Go raw strings have neither).
+  var hasTemplateLiterals: Bool = false
   /// JS/TS regex literals /pattern/flags (lexed and skipped, not captured as strings).
   var hasRegexLiterals: Bool = false
 
@@ -24,7 +26,8 @@ struct CFamilyLexerOptions: Sendable {
   static let csharp = CFamilyLexerOptions(
     hasTripleDoubleQuotedStrings: true, hasVerbatimStrings: true, hasCharLiterals: true)
   static let javascript = CFamilyLexerOptions(
-    hasBacktickStrings: true, hasCharLiterals: true, hasDollarIdentifiers: true, hasRegexLiterals: true)
+    hasBacktickStrings: true, hasCharLiterals: true, hasDollarIdentifiers: true, hasTemplateLiterals: true,
+    hasRegexLiterals: true)
   static let c = CFamilyLexerOptions(hasCharLiterals: true)
 }
 
@@ -126,7 +129,9 @@ func tokenizeCFamily(_ source: String, options: CFamilyLexerOptions) -> [Token] 
         let postfix = tokens.count >= 2 && (prev?.text == "+" || prev?.text == "-")
           && tokens[tokens.count - 2].text == prev?.text
         prevIsValue = prev?.text == ")" || prev?.text == "]" || postfix
-      case .string, nil:
+      case .string:
+        prevIsValue = true
+      case nil:
         prevIsValue = false
       }
       if !prevIsValue {
@@ -217,19 +222,26 @@ func tokenizeCFamily(_ source: String, options: CFamilyLexerOptions) -> [Token] 
       while i < chars.count {
         let ch = chars[i]
         if ch == "\n" { line += 1 }
+        if options.hasTemplateLiterals && ch == "\\" && i + 1 < chars.count {
+          if chars[i + 1] == "\n" { line += 1 }
+          content.unicodeScalars.append(ch)
+          content.unicodeScalars.append(chars[i + 1])
+          i += 2
+          continue
+        }
         if ch == "`" && depth == 0 { i += 1; break }
         // Track ${...} for template literals.  `${` together opens one depth level;
         // consuming both chars here prevents the standalone `{` check below from
         // double-counting the brace and leaving depth > 0 at the closing backtick.
-        if ch == "$" && i + 1 < chars.count && chars[i + 1] == "{" {
+        if options.hasTemplateLiterals && ch == "$" && i + 1 < chars.count && chars[i + 1] == "{" {
           depth += 1
           content.unicodeScalars.append(ch)
           content.unicodeScalars.append(chars[i + 1])
           i += 2
           continue
         }
-        if ch == "{" && depth > 0 { depth += 1 }
-        if ch == "}" && depth > 0 { depth -= 1 }
+        if options.hasTemplateLiterals && ch == "{" && depth > 0 { depth += 1 }
+        if options.hasTemplateLiterals && ch == "}" && depth > 0 { depth -= 1 }
         content.unicodeScalars.append(ch)
         i += 1
       }
