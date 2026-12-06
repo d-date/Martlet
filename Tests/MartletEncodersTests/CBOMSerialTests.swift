@@ -88,3 +88,40 @@ private func serial(_ doc: SBOMDocument) throws -> String {
     #expect(try serial(doc(version: "3.0.0")) != serial(doc(version: "3.1.0")))
   }
 }
+
+@Suite struct CBOMSerialRootAndProviderTests {
+  @Test func serialChangesWhenRootPurlChanges() throws {
+    func doc(purl: PackageURL?) -> SBOMDocument {
+      let r = Component(
+        id: .local(RelativePath(".")), purl: purl, name: "App", version: "1.0.0", kind: .application)
+      var inventory = Inventory()
+      inventory.insert(r)
+      return SBOMDocument(root: r, inventory: inventory, diagnostics: [], crypto: CryptoInventory())
+    }
+    let a = PackageURL(type: .swift, namespace: "github.com/x", name: "app", version: "1")
+    #expect(try serial(doc(purl: nil)) != serial(doc(purl: a)))
+  }
+
+  @Test func serialChangesWhenRootKindChanges() throws {
+    func doc(kind: ComponentKind) -> SBOMDocument {
+      let r = Component(id: .local(RelativePath(".")), name: "App", version: "1.0.0", kind: kind)
+      var inventory = Inventory()
+      inventory.insert(r)
+      return SBOMDocument(root: r, inventory: inventory, diagnostics: [], crypto: CryptoInventory())
+    }
+    #expect(try serial(doc(kind: .application)) != serial(doc(kind: .library)))
+  }
+
+  // With no crypto inventory at all, a pinned provider version still reaches the output.
+  @Test func serialChangesWithProviderVersionWhenCryptoIsNil() throws {
+    func doc(version: String) -> SBOMDocument {
+      let purl = PackageURL(
+        type: .swift, namespace: "github.com/apple", name: "swift-crypto", version: version)
+      var inventory = Inventory()
+      inventory.insert(root)
+      inventory.insert(Component(id: .purl(purl), purl: purl, name: "swift-crypto", version: version))
+      return SBOMDocument(root: root, inventory: inventory, diagnostics: [], crypto: nil)
+    }
+    #expect(try serial(doc(version: "3.0.0")) != serial(doc(version: "3.1.0")))
+  }
+}

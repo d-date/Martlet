@@ -63,3 +63,27 @@ private func makeDocWithVersions(_ versions: [String]) -> SBOMDocument {
     #expect(d1 == d2)
   }
 }
+
+// A purl carrying a qualifier or subpath still matches its provider; the emitted component keeps the original purl.
+@Suite struct CBOMProviderPurlTests {
+  @Test func qualifiersAndSubpathDoNotBreakMatching() throws {
+    let purl = PackageURL(
+      type: .swift, namespace: "github.com/apple", name: "swift-crypto", version: "3.0.0",
+      qualifiers: ["arch": "arm64"], subpath: "Sources")
+    var inventory = Inventory()
+    inventory.insert(root)
+    inventory.insert(Component(id: .purl(purl), purl: purl, name: "swift-crypto", version: "3.0.0"))
+    let asset = Algorithms.aes(bits: 256, mode: .gcm).asset(
+      [.encrypt], at: CryptoOccurrence(path: RelativePath("main.swift"), line: 1),
+      provider: Providers.swiftCrypto)
+    var crypto = CryptoInventory()
+    crypto.insert(asset)
+    let doc = SBOMDocument(root: root, inventory: inventory, diagnostics: [], crypto: crypto)
+    let json = try encoded(doc)
+    let comps = try #require(json["components"] as? [[String: Any]])
+    let lib = try #require(comps.first { ($0["type"] as? String) == "library" })
+    #expect(lib["version"] as? String == "3.0.0")
+    #expect(lib["purl"] as? String == purl.description)
+    #expect(comps.filter { ($0["type"] as? String) == "library" }.count == 1)
+  }
+}

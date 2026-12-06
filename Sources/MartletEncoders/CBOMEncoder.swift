@@ -122,11 +122,9 @@ public struct CBOMEncoder: Sendable {
     }
   }
 
+  /// The purl without version, qualifiers and subpath, as `CryptoProvider.packageURL` is spelled.
   private func purlWithoutVersion(_ p: PackageURL) -> String {
-    PackageURL(
-      type: p.type, namespace: p.namespace, name: p.name, version: nil,
-      qualifiers: p.qualifiers, subpath: p.subpath
-    ).description
+    PackageURL(type: p.type, namespace: p.namespace, name: p.name, version: nil).description
   }
 
   // MARK: - Asset component builder
@@ -222,7 +220,10 @@ public struct CBOMEncoder: Sendable {
     var lines = [
       line("format", ["cbom"]),
       line("meta", [encodedDate(meta.timestamp), meta.toolVersion]),
-      line("root", [doc.root.id.rawValue, doc.root.name, doc.root.version]),
+      line("root", [
+        doc.root.id.rawValue, doc.root.name, doc.root.version, doc.root.kind.rawValue,
+        doc.root.purl?.description,
+      ]),
     ]
     if let crypto = doc.crypto {
       for id in crypto.assets.keys.sorted() {
@@ -262,11 +263,12 @@ public struct CBOMEncoder: Sendable {
           lines.append(line("occ", [occ.path.string, occ.line.map(String.init), occ.symbol]))
         }
       }
-      // All resolved provider entries, sorted — covers both used and unused known libraries.
-      for bomRef in resolved.keys.sorted() {
-        let e = resolved[bomRef]!
-        lines.append(line("provider", [e.bomRef, e.type, e.name, e.version, e.purl]))
-      }
+    }
+    // All resolved provider entries, sorted — covers both used and unused known libraries, with or
+    // without a crypto inventory.
+    for bomRef in resolved.keys.sorted() {
+      let e = resolved[bomRef]!
+      lines.append(line("provider", [e.bomRef, e.type, e.name, e.version, e.purl]))
     }
     let digest = SHA256.hash(data: Data(lines.joined(separator: "\n").utf8))
     return digest.map { String(format: "%02x", $0) }.joined()
