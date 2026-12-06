@@ -108,7 +108,7 @@ Other options:
 |---|---|
 | `--no-swift` | Do not run `swift`. Read `Package.resolved` files instead. |
 | `--exclude GLOB` | Skip matching paths. Repeatable. `*` and `?` match within one path segment, `**` spans any depth. As in `.gitignore`, a pattern without `/` (such as `examples`) matches at any depth, and one with a leading `/` or `./`, or an inner `/` (such as `/examples`, `./examples` or `web/examples`), is relative to the scan root. A trailing `/` (such as `examples/`) does not anchor the pattern; it matches directories only. |
-| `--no-default-excludes` | Scan directories that are skipped by default, such as `node_modules` and `.build`. `vendor`, `target` and `bin` are among them but can hold real projects, so each one skipped gets a note. |
+| `--no-default-excludes` | Scan directories that are skipped by default, such as `node_modules` and `.build`, and any directory that directly holds SwiftPM's `workspace-state.json` or a valid `CACHEDIR.TAG` (build or cache output under a custom name, such as `.build-linux`). `vendor`, `target` and `bin` are among them but can hold real projects, so each one skipped gets a note. |
 | `--include-dev` | Include npm dev dependencies and Swift test-only dependencies (test products, and the packages only they use when the root package's products build all of its other targets), with scope `optional`. |
 | `--timestamp auto\|now` | `auto` uses `SOURCE_DATE_EPOCH`, then the git commit time (skipped with `--no-swift`), then 1970-01-01. `now` uses the clock and breaks reproducibility. |
 | `--split` | Write one SBOM per project. See [One SBOM per project](#one-sbom-per-project). |

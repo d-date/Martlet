@@ -46,12 +46,15 @@ public struct FileSystemError: Error, Equatable {
 public struct ExcludeRules: Sendable {
   public let directoryNames: Set<String>
   public let globs: [String]
+  /// Skip a directory by its contents, whatever its name: one that directly holds SwiftPM's
+  /// `workspace-state.json` or a valid `CACHEDIR.TAG` is build or cache output (`.build-linux`).
+  public let skipsMarkedDirectories: Bool
 
   public static let defaults = ExcludeRules(
     directoryNames: [
       ".git", ".build", ".swiftpm", "DerivedData", "node_modules", "Pods", "Carthage/Checkouts", "Carthage/Build",
       "vendor", "target", "bin", ".venv", ".dart_tool",
-    ], globs: [])
+    ], globs: [], skipsMarkedDirectories: true)
 
   /// Default names that are also common names for real project directories.
   static let ambiguousDefaultNames: Set<String> = ["vendor", "target", "bin"]
@@ -66,9 +69,10 @@ public struct ExcludeRules: Sendable {
     let directoryOnly: Bool
   }
 
-  public init(directoryNames: Set<String>, globs: [String]) {
+  public init(directoryNames: Set<String>, globs: [String], skipsMarkedDirectories: Bool = false) {
     self.directoryNames = directoryNames
     self.globs = globs
+    self.skipsMarkedDirectories = skipsMarkedDirectories
     directorySegments = directoryNames.map { $0.split(separator: "/").map(String.init) }.filter { !$0.isEmpty }
     // Like .gitignore, a glob without `/` matches at any depth; one with `/` (leading or inner) is anchored
     // at the root.
@@ -354,6 +358,25 @@ public struct LocalFileSystem: ReadOnlyFileSystem {
     } ?? false
   }
 
+  /// The signature a valid `CACHEDIR.TAG` starts with (https://bford.info/cachedir/).
+  private static let cacheDirSignature = Data("Signature: 8a477f597d28d172789f06886806bc55".utf8)
+
+  /// Whether `children` hold a regular (not symlinked) `workspace-state.json`, or a `CACHEDIR.TAG` that
+  /// starts with the signature. Only the signature's length is read.
+  private static func hasBuildOutputMarker(_ children: [URL]) -> Bool {
+    children.contains { child in
+      let name = child.lastPathComponent
+      guard name == "workspace-state.json" || name == "CACHEDIR.TAG",
+        let values = try? child.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
+        values.isRegularFile == true, values.isSymbolicLink != true
+      else { return false }
+      if name == "workspace-state.json" { return true }
+      guard let handle = try? FileHandle(forReadingFrom: child) else { return false }
+      defer { try? handle.close() }
+      return (try? handle.read(upToCount: cacheDirSignature.count)) == cacheDirSignature
+    }
+  }
+
   private func entries(of dir: URL) throws -> [URL] {
     try FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: Self.keys, options: [])
   }
@@ -406,6 +429,7 @@ public struct LocalFileSystem: ReadOnlyFileSystem {
           state.skipped[path] = .unreadable
           continue
         }
+        if rules.skipsMarkedDirectories, Self.hasBuildOutputMarker(children) { continue }
         walkEntries(children, in: path, rules: rules, state: &state)
       } else if values.isRegularFile == true, !rules.excludesFile(path) {
         state.files[path] = entry

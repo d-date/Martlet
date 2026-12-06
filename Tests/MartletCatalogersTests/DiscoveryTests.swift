@@ -118,6 +118,52 @@ private func makeTempTree(_ files: [String: String]) throws -> URL {
   return root
 }
 
+private let cacheDirTag = "Signature: 8a477f597d28d172789f06886806bc55\n# created by a build tool\n"
+
+private func walkOnDisk(_ files: [String: String], rules: ExcludeRules = .defaults) throws -> [String] {
+  let root = try makeTempTree(files)
+  defer { try? FileManager.default.removeItem(at: root) }
+  return try LocalFileSystem(root: root).walk(excluding: rules).files.map(\.string)
+}
+
+@Test func walkSkipsDirectoryWithSwiftPMWorkspaceState() throws {
+  let files = [
+    "ok/a.json": "", ".build-linux/workspace-state.json": "{}", ".build-linux/checkouts/x/b.json": "",
+  ]
+  #expect(try walkOnDisk(files) == ["ok/a.json"])
+}
+
+@Test func walkSkipsDirectoryWithCacheDirTag() throws {
+  let files = ["ok/a.json": "", "out/CACHEDIR.TAG": cacheDirTag, "out/deep/b.json": ""]
+  #expect(try walkOnDisk(files) == ["ok/a.json"])
+}
+
+@Test func walkKeepsDirectoryWithInvalidCacheDirTag() throws {
+  let files = ["out/CACHEDIR.TAG": "not a tag", "out/b.json": ""]
+  #expect(try walkOnDisk(files) == ["out/CACHEDIR.TAG", "out/b.json"])
+}
+
+@Test func walkNeverSkipsRootForMarker() throws {
+  let files = ["workspace-state.json": "{}", "CACHEDIR.TAG": cacheDirTag, "a.json": ""]
+  #expect(try walkOnDisk(files) == ["CACHEDIR.TAG", "a.json", "workspace-state.json"])
+}
+
+@Test func walkWithoutDefaultsKeepsMarkedDirectory() throws {
+  let files = [".build-linux/workspace-state.json": "{}", "out/CACHEDIR.TAG": cacheDirTag, "out/b.json": ""]
+  let rules = ExcludeRules(directoryNames: [], globs: [])
+  #expect(
+    try walkOnDisk(files, rules: rules) == [".build-linux/workspace-state.json", "out/CACHEDIR.TAG", "out/b.json"])
+}
+
+@Test func walkIgnoresSymlinkedMarker() throws {
+  let root = try makeTempTree(["real/CACHEDIR.TAG": cacheDirTag, "out/b.json": ""])
+  defer { try? FileManager.default.removeItem(at: root) }
+  try FileManager.default.createSymbolicLink(
+    at: root.appendingPathComponent("out/CACHEDIR.TAG"),
+    withDestinationURL: root.appendingPathComponent("real/CACHEDIR.TAG"))
+  #expect(try LocalFileSystem(root: root).walk(excluding: .defaults).files.map(\.string).contains("out/b.json"))
+}
+
 @Test func walkSkipsDefaultExcludesOnDisk() throws {
   let root = try makeTempTree(defaultFixture)
   defer { try? FileManager.default.removeItem(at: root) }

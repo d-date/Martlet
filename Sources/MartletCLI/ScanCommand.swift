@@ -154,7 +154,8 @@ public struct ScanCommand: AsyncParsableCommand, Sendable {
     let formats = try formats()
     let root = URL(fileURLWithPath: path, isDirectory: true).standardizedFileURL
     let rules = ExcludeRules(
-      directoryNames: noDefaultExcludes ? [] : ExcludeRules.defaults.directoryNames, globs: exclude)
+      directoryNames: noDefaultExcludes ? [] : ExcludeRules.defaults.directoryNames, globs: exclude,
+      skipsMarkedDirectories: !noDefaultExcludes)
     let runner = ProcessToolRunner(timeout: .seconds(300))
     let options = ScanOptions(
       root: root, excludes: rules, useSwift: !noSwift, includeDev: includeDev, name: name,
