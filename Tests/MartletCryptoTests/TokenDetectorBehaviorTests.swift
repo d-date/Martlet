@@ -766,6 +766,27 @@ import Testing
     #expect(inv.assets[Algorithms.ecdsa().id] == nil)
   }
 
+
+  // MARK: - Copilot round 2 (C)
+
+  @Test func webCryptoCtrLengthIsNotAKeySize() {
+    let src = #"await crypto.subtle.encrypt({ name: "AES-CTR", length: 64, counter }, key, data);"#
+    let names = Set(inventory(src, detector: .javascript).assets.values.map(\.name))
+    #expect(names == ["AES-CTR"])
+  }
+
+  @Test func webCryptoGenerateKeyLengthIsAKeySize() {
+    let src = #"await crypto.subtle.generateKey({ name: "AES-CTR", length: 256 }, true, ["encrypt"]);"#
+    let names = Set(inventory(src, detector: .javascript).assets.values.map(\.name))
+    #expect(names == ["AES-256-CTR"])
+  }
+
+  @Test func nodeRsaSha256AliasDoesNotEstablishRSA() {
+    let names = Set(inventory("crypto.createSign('RSA-SHA256');", detector: .javascript).assets.values.map(\.name))
+    #expect(names == ["unspecified-signature", "SHA-256"])
+    let verify = Set(inventory("crypto.createVerify('RSA-SHA256');", detector: .javascript).assets.values.map(\.name))
+    #expect(verify == ["unspecified-signature", "SHA-256"])
+  }
 }
 
 @Suite struct GoImportParsingTests {

@@ -42,13 +42,11 @@ private let nodeCryptoRules: [TokenRule] = [
   // fall back to unspecified-signature when the name does not identify the key algorithm.
   rule([.id("crypto"), .punct("."), .id("createSign"), .punct("("), .captureString]) { caps, l, p in
     guard let name = caps.first else { return CryptoDetection() }
-    let spec = jsSignatureAlg(name) ?? Algorithms.unspecified(.signature)
-    return js(spec, [.sign], l, p, "crypto.createSign('\(name)')", Providers.nodeCrypto)
+    return jsSignDetection(name, .sign, l, p, "crypto.createSign('\(name)')")
   },
   rule([.id("crypto"), .punct("."), .id("createVerify"), .punct("("), .captureString]) { caps, l, p in
     guard let name = caps.first else { return CryptoDetection() }
-    let spec = jsSignatureAlg(name) ?? Algorithms.unspecified(.signature)
-    return js(spec, [.verify], l, p, "crypto.createVerify('\(name)')", Providers.nodeCrypto)
+    return jsSignDetection(name, .verify, l, p, "crypto.createVerify('\(name)')")
   },
 
   // crypto.generateKeyPair('ec', { namedCurve: 'P-256' })
@@ -106,7 +104,8 @@ private let webCryptoRules: [TokenRule] = [
   },
   rule([.id("subtle"), .punct("."), .captureId, .punct("("), .punct("{"), .id("name"), .punct(":"), .captureString,
         .punct(","), .id("length"), .punct(":"), .captureNumber]) { caps, l, p in
-    webCryptoAlg(caps[1], method: caps[0], bits: Int(caps[2]), path: p, line: l)
+    // `length` is a key size only when generating a key; for AES-CTR encrypt/decrypt it is the counter width.
+    webCryptoAlg(caps[1], method: caps[0], bits: caps[0] == "generateKey" ? Int(caps[2]) : nil, path: p, line: l)
   },
   // subtle.<method>({ name: "..." }, ...)
   rule([.id("subtle"), .punct("."), .captureId, .punct("("), .punct("{"), .id("name"), .punct(":"), .captureString]) { caps, l, p in
@@ -203,22 +202,34 @@ private func jsNodeCipherAlg(_ name: String) -> AlgorithmSpec? {
   return nil
 }
 
+// A Node digest alias such as `RSA-SHA256` names the hash but does not establish the key type or padding
+// (the key passed to sign/verify does), so the signature stays unspecified and the visible hash is reported.
+private func jsSignDetection(_ name: String, _ fn: CryptoFunction, _ l: Int, _ p: RelativePath, _ sym: String) -> CryptoDetection {
+  if let spec = jsSignatureAlg(name) { return js(spec, [fn], l, p, sym, Providers.nodeCrypto) }
+  var assets = [Algorithms.unspecified(.signature).asset([fn], at: occ(p, l, sym), provider: Providers.nodeCrypto)]
+  if let hash = jsSignatureHash(name.lowercased()) {
+    assets.append(Algorithms.hash(hash).asset([.digest], at: occ(p, l, sym), provider: Providers.nodeCrypto))
+  }
+  return CryptoDetection(assets: assets)
+}
+
 // Returns nil when the key algorithm is not visible in the name string.
 // The caller falls back to Algorithms.unspecified(.signature) so the operation is recorded
 // without guessing RSA.
+private func jsSignatureHash(_ lower: String) -> HashAlgorithm? {
+  if lower.contains("sha512") { return .sha512 }
+  if lower.contains("sha384") { return .sha384 }
+  if lower.contains("sha256") { return .sha256 }
+  if lower.contains("sha1") { return .sha1 }
+  return nil
+}
+
 private func jsSignatureAlg(_ name: String) -> AlgorithmSpec? {
   let lower = name.lowercased()
-  let isPSS = lower.contains("pss")
   let isEC = lower.contains("ec") || lower.contains("ecdsa")
-  let hash: HashAlgorithm?
-  if lower.contains("sha512") { hash = .sha512 }
-  else if lower.contains("sha384") { hash = .sha384 }
-  else if lower.contains("sha256") { hash = .sha256 }
-  else if lower.contains("sha1") { hash = .sha1 }
-  else { hash = nil }
+  let hash = jsSignatureHash(lower)
   if isEC { return Algorithms.ecdsa(hash: hash) }
   if lower.contains("ed25519") { return Algorithms.eddsa(curve: .ed25519) }
-  if lower.contains("rsa") { return Algorithms.rsaSignature(pss: isPSS, hash: hash) }
   // Key type not visible — return nil so the caller can emit unspecified
   return nil
 }
