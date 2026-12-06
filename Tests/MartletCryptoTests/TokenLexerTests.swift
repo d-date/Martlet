@@ -177,6 +177,17 @@ import Testing
     #expect(tokens.dropFirst().map(\.kind).contains(.identifier))
   }
 
+  @Test func jsTemplateInterpolationBraceInQuotedStringDoesNotChangeDepth() {
+    for src in [
+      "const s = `hello ${\"{\"}`; crypto.createHash('sha256');",
+      "const s = `hello ${'}'}`; crypto.createHash('sha256');",
+    ] {
+      let tokens = tokenizeCFamily(src, options: .javascript)
+      #expect(tokens.contains { $0.text == "createHash" })
+      #expect(tokens.contains { $0.stringContent == "sha256" })
+    }
+  }
+
   @Test func jsStringBeforeSlashIsDivisionNotRegex() {
     let tokens = tokenizeCFamily("const n = '8' / 2; crypto.createHash('sha256');", options: .javascript)
     #expect(tokens.contains { $0.text == "createHash" })

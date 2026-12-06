@@ -240,6 +240,25 @@ func tokenizeCFamily(_ source: String, options: CFamilyLexerOptions) -> [Token] 
           i += 2
           continue
         }
+        // Inside `${...}`, braces within quoted strings must not change depth.
+        // shortcut: a nested template's own `${}` is skipped as plain text, upgrade if that shows up.
+        if options.hasTemplateLiterals && depth > 0 && (ch == "'" || ch == "\"" || ch == "`") {
+          content.unicodeScalars.append(ch)
+          i += 1
+          while i < chars.count {
+            let q = chars[i]
+            if q == "\n" { line += 1 }
+            content.unicodeScalars.append(q)
+            i += 1
+            if q == "\\" && i < chars.count {
+              content.unicodeScalars.append(chars[i])
+              i += 1
+            } else if q == ch {
+              break
+            }
+          }
+          continue
+        }
         if options.hasTemplateLiterals && ch == "{" && depth > 0 { depth += 1 }
         if options.hasTemplateLiterals && ch == "}" && depth > 0 { depth -= 1 }
         content.unicodeScalars.append(ch)
