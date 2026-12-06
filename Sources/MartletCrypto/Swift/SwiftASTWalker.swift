@@ -276,13 +276,11 @@ private final class UsageVisitor: SyntaxVisitor {
             let op    = argExprs.count > 0 ? identifierText(argExprs[0]) : nil
             let alg   = argExprs.count > 1 ? identifierText(argExprs[1]) : nil
             let fn: CryptoFunction = op == "kCCDecrypt" ? .decrypt : .encrypt
-            // Options can be `kCCOptionECBMode | kCCOptionPKCS7Padding`; collect all identifiers.
-            let isECB = argExprs.count > 2 && containsIdentifier("kCCOptionECBMode", in: argExprs[2])
-            var spec: AlgorithmSpec?
-            if let alg = alg {
-                spec = isECB ? ccAlgorithmECBMap[alg] : ccAlgorithmBaseMap[alg]
-            }
-            if let spec = spec {
+            // CCCrypt is CBC without padding unless the options set ECB or PKCS7 padding.
+            let options = argExprs.count > 2 ? ccOptionNames(argExprs[2]) : nil
+            let mode: CryptoMode? = options.map { $0.contains("kCCOptionECBMode") ? .ecb : .cbc }
+            let padding: CryptoPadding? = options.map { $0.contains("kCCOptionPKCS7Padding") ? .pkcs7 : .raw }
+            if let alg, let spec = ccCipherSpecs[alg]?(mode, padding) {
                 emit(spec: spec, functions: [fn], ruleModules: ["CommonCrypto"],
                      symbol: "CCCrypt", node: node)
             }
@@ -414,23 +412,31 @@ private final class UsageVisitor: SyntaxVisitor {
         return nil
     }
 
-    /// Returns true if `name` appears as an identifier anywhere in an expression that may use
-    /// bitwise-OR to combine flag constants (e.g. `kCCOptionECBMode | kCCOptionPKCS7Padding`).
-    private func containsIdentifier(_ name: String, in expr: ExprSyntax) -> Bool {
-        if identifierText(expr) == name { return true }
+    /// The `kCCOption*` flags an options argument sets, such as `CCOptions(kCCOptionECBMode | kCCOptionPKCS7Padding)`
+    /// or `0`; nil when they are not spelled out, as with a variable.
+    private func ccOptionNames(_ expr: ExprSyntax) -> Set<String>? {
+        if expr.is(IntegerLiteralExprSyntax.self) { return [] }
+        if let name = identifierText(expr) { return name.hasPrefix("kCCOption") ? [name] : nil }
         if let seq = expr.as(SequenceExprSyntax.self) {
-            return seq.elements.contains { containsIdentifier(name, in: $0) }
+            var names: Set<String> = []
+            for element in seq.elements where !element.is(BinaryOperatorExprSyntax.self) {
+                guard let more = ccOptionNames(element) else { return nil }
+                names.formUnion(more)
+            }
+            return names
         }
-        if let inf = expr.as(InfixOperatorExprSyntax.self) {
-            return containsIdentifier(name, in: inf.leftOperand)
-                || containsIdentifier(name, in: inf.rightOperand)
+        if let inf = expr.as(InfixOperatorExprSyntax.self),
+           let left = ccOptionNames(inf.leftOperand), let right = ccOptionNames(inf.rightOperand) {
+            return left.union(right)
         }
-        // A type conversion such as `CCOptions(a | b)`.
         if let call = expr.as(FunctionCallExprSyntax.self), call.calledExpression.is(DeclReferenceExprSyntax.self),
            call.arguments.count == 1, let arg = call.arguments.first {
-            return containsIdentifier(name, in: arg.expression)
+            return ccOptionNames(arg.expression)
         }
-        return false
+        if let tuple = expr.as(TupleExprSyntax.self), tuple.elements.count == 1, let only = tuple.elements.first {
+            return ccOptionNames(only.expression)
+        }
+        return nil
     }
 
     /// Extracts kSecAttrKeyType and kSecAttrKeySizeInBits from a dictionary literal expression.

@@ -470,7 +470,7 @@ private func singleAsset(_ source: String) -> CryptoAsset? {
         CCCrypt(kCCEncrypt, kCCAlgorithmAES, kCCOptionPKCS7Padding, key, kCCKeySizeAES256, iv, plain, plain.count, cipher, cipher.count, &moved)
         """
         let asset = singleAsset(src)
-        #expect(asset?.name == "AES-CBC")
+        #expect(asset?.name == "AES-CBC-PKCS7")
         #expect(asset?.functions.contains(.encrypt) == true)
         #expect(asset?.providers.contains(Providers.commonCrypto) == true)
     }
@@ -481,7 +481,7 @@ private func singleAsset(_ source: String) -> CryptoAsset? {
         CCCrypt(kCCEncrypt, kCCAlgorithmAES, kCCOptionECBMode, key, 16, nil, plain, plain.count, cipher, cipher.count, &moved)
         """
         let asset = singleAsset(src)
-        #expect(asset?.name == "AES-ECB")
+        #expect(asset?.name == "AES-ECB-NoPadding")
     }
 
     @Test func ccSHA256() {
@@ -617,7 +617,7 @@ private func singleAsset(_ source: String) -> CryptoAsset? {
         CCCrypt(CCOperation(kCCEncrypt), CCAlgorithm(kCCAlgorithmAES), CCOptions(kCCOptionPKCS7Padding), k, kl, iv, i, il, o, ol, &n)
         """
         let names = assetNames(src)
-        #expect(names.contains("AES-CBC"))
+        #expect(names.contains("AES-CBC-PKCS7"))
     }
 
     @Test func ccHmacWrappedAlgorithm() {
@@ -636,7 +636,7 @@ private func singleAsset(_ source: String) -> CryptoAsset? {
         CCCrypt(kCCEncrypt, kCCAlgorithmAES, kCCOptionECBMode | kCCOptionPKCS7Padding, k, kl, nil, i, il, o, ol, &n)
         """
         let names = assetNames(src)
-        #expect(names.contains("AES-ECB"))
+        #expect(names.contains("AES-ECB-PKCS7"))
         #expect(!names.contains("AES-CBC"))
     }
 
@@ -649,7 +649,7 @@ private func singleAsset(_ source: String) -> CryptoAsset? {
         """
         // Both should produce the same asset name; one merged occurrence
         let names = assetNames(src)
-        #expect(names.contains("AES-CBC"))
+        #expect(names.contains("AES-CBC-NoPadding"))
         #expect(!names.contains("AES-128-CBC"))
     }
 
@@ -760,6 +760,22 @@ private func singleAsset(_ source: String) -> CryptoAsset? {
         let key = SecKeyCreateRandomKey([kSecAttrKeyType: kSecAttrKeyTypeEC, kSecAttrKeySizeInBits: 256] as CFDictionary, nil)
         """
         #expect(assetNames(src).contains("EC-P256"))
+    }
+
+    @Test(arguments: [
+        ("kCCOptionPKCS7Padding", "AES-CBC-PKCS7"),
+        ("kCCOptionECBMode | kCCOptionPKCS7Padding", "AES-ECB-PKCS7"),
+        ("CCOptions(kCCOptionPKCS7Padding | kCCOptionECBMode)", "AES-ECB-PKCS7"),
+        ("0", "AES-CBC-NoPadding"),
+        ("kCCOptionECBMode", "AES-ECB-NoPadding"),
+        ("options", "AES"),
+    ])
+    func ccCryptOptionsDecideModeAndPadding(options: String, expected: String) {
+        let src = """
+        import CommonCrypto
+        CCCrypt(kCCEncrypt, kCCAlgorithmAES, \(options), k, kl, iv, i, il, o, ol, &n)
+        """
+        #expect(assetNames(src) == [expected])
     }
 
 }

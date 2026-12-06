@@ -119,19 +119,13 @@ let secAttrKeyTypeMap: [String: @Sendable (Int?) -> AlgorithmSpec] = [
 // MARK: - CommonCrypto constants
 
 // kCCAlgorithmAES128 == kCCAlgorithmAES (value 0); "128" is the block size, not the key size.
-let ccAlgorithmBaseMap: [String: AlgorithmSpec] = [
-    "kCCAlgorithmAES": Algorithms.aes(mode: .cbc),
-    "kCCAlgorithmAES128": Algorithms.aes(mode: .cbc),
-    "kCCAlgorithmDES": Algorithms.des(mode: .cbc),
-    "kCCAlgorithm3DES": Algorithms.tripleDES(mode: .cbc),
-    "kCCAlgorithmRC4": Algorithms.rc4,
-]
-
-let ccAlgorithmECBMap: [String: AlgorithmSpec] = [
-    "kCCAlgorithmAES": Algorithms.aes(mode: .ecb),
-    "kCCAlgorithmAES128": Algorithms.aes(mode: .ecb),
-    "kCCAlgorithmDES": Algorithms.des(mode: .ecb),
-    "kCCAlgorithm3DES": Algorithms.tripleDES(mode: .ecb),
+// CCCrypt's cipher, given the mode and padding its options set (nil when the options are not visible).
+let ccCipherSpecs: [String: @Sendable (CryptoMode?, CryptoPadding?) -> AlgorithmSpec] = [
+    "kCCAlgorithmAES": { Algorithms.aes(mode: $0, padding: $1) },
+    "kCCAlgorithmAES128": { Algorithms.aes(mode: $0, padding: $1) },
+    "kCCAlgorithmDES": { Algorithms.des(mode: $0, padding: $1) },
+    "kCCAlgorithm3DES": { Algorithms.tripleDES(mode: $0, padding: $1) },
+    "kCCAlgorithmRC4": { _, _ in Algorithms.rc4 },
 ]
 
 let ccHashFunctionMap: [String: AlgorithmSpec] = [
