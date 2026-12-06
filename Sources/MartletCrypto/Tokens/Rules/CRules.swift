@@ -49,7 +49,7 @@ private let opensslRules: [TokenRule] = [
 
   // EVP_PKEY_RSA, EVP_PKEY_EC
   rule([.id("EVP_PKEY_RSA")]) { _, l, p in cr(Algorithms.rsa(), [.keygen], l, p, "EVP_PKEY_RSA", Providers.openSSL) },
-  rule([.id("EVP_PKEY_EC")]) { _, l, p in cr(Algorithms.ecdsa(), [.keygen], l, p, "EVP_PKEY_EC", Providers.openSSL) },
+  rule([.id("EVP_PKEY_EC")]) { _, l, p in cr(Algorithms.ecKey(), [.keygen], l, p, "EVP_PKEY_EC", Providers.openSSL) },
   rule([.id("EVP_PKEY_ED25519")]) { _, l, p in cr(Algorithms.eddsa(curve: .ed25519), [.keygen], l, p, "EVP_PKEY_ED25519", Providers.openSSL) },
   rule([.id("EVP_PKEY_X25519")]) { _, l, p in cr(Algorithms.ecdh(curve: .x25519), [.keygen], l, p, "EVP_PKEY_X25519", Providers.openSSL) },
 
@@ -97,7 +97,7 @@ private let commonCryptoRules: [TokenRule] = [
   },
   // Also match the kCCAlgorithm* constants standalone
   rule([.id("kCCAlgorithmAES")]) { _, l, p in cr(Algorithms.aes(), [.encrypt, .decrypt], l, p, "kCCAlgorithmAES", Providers.commonCrypto) },
-  rule([.id("kCCAlgorithmAES128")]) { _, l, p in cr(Algorithms.aes(bits: 128), [.encrypt, .decrypt], l, p, "kCCAlgorithmAES128", Providers.commonCrypto) },
+  rule([.id("kCCAlgorithmAES128")]) { _, l, p in cr(Algorithms.aes(), [.encrypt, .decrypt], l, p, "kCCAlgorithmAES128", Providers.commonCrypto) },
   rule([.id("kCCAlgorithm3DES")]) { _, l, p in cr(Algorithms.tripleDES(), [.encrypt, .decrypt], l, p, "kCCAlgorithm3DES", Providers.commonCrypto) },
   rule([.id("kCCAlgorithmDES")]) { _, l, p in cr(Algorithms.des(), [.encrypt, .decrypt], l, p, "kCCAlgorithmDES", Providers.commonCrypto) },
   rule([.id("kCCAlgorithmRC4")]) { _, l, p in cr(Algorithms.rc4, [.encrypt, .decrypt], l, p, "kCCAlgorithmRC4", Providers.commonCrypto) },
@@ -185,7 +185,7 @@ private func secKeyAlgorithm(_ name: String) -> AlgorithmSpec? {
     if n.contains("SHA512") { return Algorithms.rsaSignature(pss: false, hash: .sha512) }
     if n.contains("SHA384") { return Algorithms.rsaSignature(pss: false, hash: .sha384) }
     if n.contains("SHA1") { return Algorithms.rsaSignature(pss: false, hash: .sha1) }
-    if n.contains("RSA") { return Algorithms.rsaEncryption(padding: .pkcs1v15) }
+    if n.contains("Encryption") { return Algorithms.rsaEncryption(padding: .pkcs1v15) }
     return Algorithms.rsaSignature(pss: false)
   }
   if n.contains("PSS") {
@@ -201,6 +201,7 @@ private func secKeyAlgorithm(_ name: String) -> AlgorithmSpec? {
     if n.contains("SHA256") { return Algorithms.rsaEncryption(padding: .oaep, hash: .sha256) }
     return Algorithms.rsaEncryption(padding: .oaep)
   }
+  if n.contains("RSAEncryptionRaw") { return Algorithms.rsaEncryption(padding: .raw) }
   if n.contains("RSAEncryption") { return Algorithms.rsaEncryption(padding: .pkcs1v15) }
   return nil
 }

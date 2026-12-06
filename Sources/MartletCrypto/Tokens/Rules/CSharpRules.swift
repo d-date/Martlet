@@ -104,13 +104,13 @@ private let csECRules: [TokenRule] = [
 
 private let csKDFRules: [TokenRule] = [
   // new Rfc2898DeriveBytes(password, salt, iter, HashAlgorithmName.SHA256)
-  rule([.id("Rfc2898DeriveBytes"), .punct("(")]) { _, l, p in
-    cs(Algorithms.pbkdf2(), [.keyderive], l, p, "Rfc2898DeriveBytes(...)")
-  },
   // With explicit hash: (pass, salt, iter, HashAlgorithmName.SHA256)
   rule([.id("Rfc2898DeriveBytes"), .punct("("), .any, .punct(","), .any, .punct(","), .any, .punct(","), .id("HashAlgorithmName"), .punct("."), .captureId]) { caps, l, p in
     let hash = csHashAlgorithmName(caps.first)
     return cs(Algorithms.pbkdf2(hash), [.keyderive], l, p, "Rfc2898DeriveBytes(HashAlgorithmName.\(caps.first ?? ""))")
+  },
+  rule([.id("Rfc2898DeriveBytes"), .punct("(")]) { _, l, p in
+    cs(Algorithms.pbkdf2(), [.keyderive], l, p, "Rfc2898DeriveBytes(...)")
   },
 ]
 
@@ -153,7 +153,7 @@ private func csCurve(_ name: String?) -> EllipticCurve? {
   case "nistP256": return .p256
   case "nistP384": return .p384
   case "nistP521": return .p521
-  case "brainpoolP256t1", "brainpoolP256r1": return .brainpoolP256r1
+  case "brainpoolP256r1": return .brainpoolP256r1
   default: return nil
   }
 }

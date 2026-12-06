@@ -268,6 +268,45 @@ import Testing
     #expect(inv.assets[Algorithms.pbkdf2().id] != nil)
   }
 
+  @Test func csharpRfc2898DeriveBytesWithExplicitHash() {
+    let inv = inventory("var kdf = new Rfc2898DeriveBytes(pwd, salt, 1000, HashAlgorithmName.SHA256);", detector: .csharp)
+    #expect(inv.assets[Algorithms.pbkdf2(.sha256).id] != nil)
+    #expect(inv.assets[Algorithms.pbkdf2().id] == nil)
+  }
+
+  @Test func csharpBrainpoolT1IsNotReportedAsR1() {
+    let src = "var k = ECDsa.Create(ECCurve.NamedCurves.brainpoolP256t1);"
+    #expect(inventory(src, detector: .csharp).assets[Algorithms.ecdsa(curve: .brainpoolP256r1).id] == nil)
+    let r1 = "var k = ECDsa.Create(ECCurve.NamedCurves.brainpoolP256r1);"
+    #expect(inventory(r1, detector: .csharp).assets[Algorithms.ecdsa(curve: .brainpoolP256r1).id] != nil)
+  }
+
+  // MARK: - C Apple and OpenSSL constants
+
+  @Test func cGenericECKeyIsNotASignatureAlgorithm() {
+    let inv = inventory("EVP_PKEY_CTX_new_id(EVP_PKEY_EC, NULL);", detector: .c)
+    #expect(inv.assets[Algorithms.ecKey().id] != nil)
+    #expect(inv.assets[Algorithms.ecdsa().id] == nil)
+  }
+
+  @Test func cStandaloneAES128ConstantLeavesKeySizeOpen() {
+    let inv = inventory("int alg = kCCAlgorithmAES128;", detector: .c)
+    #expect(inv.assets[Algorithms.aes().id] != nil)
+    #expect(inv.assets[Algorithms.aes(bits: 128).id] == nil)
+  }
+
+  @Test func cRSADigestPKCS1v15RawStaysASignature() {
+    let inv = inventory("SecKeyCreateSignature(k, kSecKeyAlgorithmRSASignatureDigestPKCS1v15Raw, d, &e);", detector: .c)
+    #expect(inv.assets[Algorithms.rsaSignature(pss: false).id] != nil)
+    #expect(inv.assets[Algorithms.rsaEncryption(padding: .pkcs1v15).id] == nil)
+  }
+
+  @Test func cRSAEncryptionRawIsUnpadded() {
+    let inv = inventory("SecKeyCreateEncryptedData(k, kSecKeyAlgorithmRSAEncryptionRaw, d, &e);", detector: .c)
+    #expect(inv.assets[Algorithms.rsaEncryption(padding: .raw).id] != nil)
+    #expect(inv.assets[Algorithms.rsaEncryption(padding: .pkcs1v15).id] == nil)
+  }
+
   // MARK: - Python
 
   @Test func pythonHashlibSHA256() {
