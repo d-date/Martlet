@@ -51,18 +51,39 @@ public struct TokenCryptoDetector: CryptoDetector {
     if let tokenTransform { tokens = tokenTransform(tokens) }
     var effectiveRules = rules
     for (importPath, gated) in importGatedRules {
-      // An aliased import (`crand "crypto/rand"`) does not bind the package's own name.
-      let importedUnaliased = tokens.indices.contains { i in
-        guard case .string(let s) = tokens[i].kind, s == importPath else { return false }
-        guard i > 0, case .identifier = tokens[i - 1].kind else { return true }
-        return tokens[i - 1].text == "import"
-      }
-      if importedUnaliased {
+      if goUnaliasedImports(tokens).contains(importPath) {
         effectiveRules += gated
       }
     }
     return matchTokens(tokens: tokens, rules: effectiveRules, path: file.path)
   }
+}
+
+/// Paths of the Go import declarations that bind the package's own name: `import "x"` and the entries of
+/// `import ( ... )`, but not aliased (`import r "x"`, `_`, `.`) imports or string literals elsewhere.
+private func goUnaliasedImports(_ tokens: [Token]) -> Set<String> {
+  var paths: Set<String> = []
+  func isAlias(_ t: Token) -> Bool { t.kind == .identifier || t.text == "." }
+  for i in tokens.indices where tokens[i].kind == .identifier && tokens[i].text == "import" {
+    var j = i + 1
+    guard j < tokens.count else { break }
+    let grouped = tokens[j].text == "("
+    if grouped { j += 1 }
+    while j < tokens.count {
+      if let s = tokens[j].stringContent {
+        paths.insert(s)
+        j += 1
+      } else if isAlias(tokens[j]), j + 1 < tokens.count, tokens[j + 1].stringContent != nil {
+        j += 2  // aliased: skip the path
+      } else if grouped, tokens[j].text != ")" {
+        j += 1
+      } else {
+        break
+      }
+      if !grouped { break }
+    }
+  }
+  return paths
 }
 
 // MARK: - Per-language detector instances

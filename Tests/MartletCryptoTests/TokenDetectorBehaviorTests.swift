@@ -755,3 +755,26 @@ import Testing
   }
 
 }
+
+@Suite struct GoImportParsingTests {
+  private func hasRandom(_ src: String) -> Bool {
+    let r = TokenCryptoDetector.go.detect(InputFile(path: RelativePath("a.go"), data: Data(src.utf8)))
+    return r.assets.contains { $0.id == Algorithms.systemRandom.id }
+  }
+
+  @Test func cryptoRandStringLiteralIsNotAnImport() {
+    #expect(!hasRandom("import \"math/rand\"\nvar _ = \"crypto/rand\"\nfunc f() { rand.Read(b) }"))
+  }
+
+  @Test func groupedImportEnablesRule() {
+    #expect(hasRandom("import (\n \"fmt\"\n \"crypto/rand\"\n)\nfunc f() { rand.Read(b) }"))
+  }
+
+  @Test func aliasedGroupedImportDoesNot() {
+    #expect(!hasRandom("import (\n r \"crypto/rand\"\n \"math/rand\"\n)\nfunc f() { rand.Read(b) }"))
+  }
+
+  @Test func singleImportEnablesRule() {
+    #expect(hasRandom("import \"crypto/rand\"\nfunc f() { rand.Read(b) }"))
+  }
+}
