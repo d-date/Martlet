@@ -122,6 +122,46 @@ private let webCryptoRules: [TokenRule] = [
   },
 ]
 
+// MARK: - Named imports of the Node crypto module
+
+/// Rewrites a call to a function bound by `import { createHash as h } from "node:crypto"` or
+/// `const { createHash: h } = require("crypto")` into `crypto.createHash`, so the rules above match it.
+/// shortcut: namespace imports (`import * as c from "crypto"`) are not resolved, add when a fixture needs them.
+@Sendable func resolveNodeCryptoImports(_ tokens: [Token]) -> [Token] {
+  var bound: [String: String] = [:]  // local name -> exported name
+  for i in tokens.indices {
+    guard case .string(let module) = tokens[i].kind, module == "crypto" || module == "node:crypto" else { continue }
+    // `} from "crypto"` or `} = require("crypto")`
+    var close = i - 1
+    if close >= 0, tokens[close].text == "from" { close -= 1 }
+    else if close >= 2, tokens[close].text == "(", tokens[close - 1].text == "require", tokens[close - 2].text == "=" { close -= 3 }
+    else { continue }
+    guard close >= 0, tokens[close].text == "}", let open = tokens[..<close].lastIndex(where: { $0.text == "{" }) else { continue }
+    var specifier: [String] = []
+    for t in tokens[(open + 1)...close] {
+      if t.text == "," || t.text == "}" {
+        if let name = specifier.first { bound[specifier.last ?? name] = name }
+        specifier = []
+      } else if t.kind == .identifier, t.text != "as", t.text != "type" {
+        specifier.append(t.text)
+      }
+    }
+  }
+  guard !bound.isEmpty else { return tokens }
+  var out: [Token] = []
+  for (i, t) in tokens.enumerated() {
+    let isCall = i + 1 < tokens.count && tokens[i + 1].text == "("
+    let isMember = i > 0 && tokens[i - 1].text == "."
+    if t.kind == .identifier, isCall, !isMember, let name = bound[t.text] {
+      out += [Token(kind: .identifier, text: "crypto", line: t.line), Token(kind: .punctuation, text: ".", line: t.line),
+              Token(kind: .identifier, text: name, line: t.line)]
+    } else {
+      out.append(t)
+    }
+  }
+  return out
+}
+
 // MARK: - Helpers
 
 private func jsHashFromName(_ name: String) -> HashAlgorithm? {
@@ -156,7 +196,7 @@ private func jsNodeCipherAlg(_ name: String) -> AlgorithmSpec? {
     else { bits = nil }
     return Algorithms.aes(bits: bits, mode: mode)
   }
-  if lower.contains("chacha20") { return Algorithms.chaCha20Poly1305 }
+  if lower.contains("chacha20") { return lower.contains("poly1305") ? Algorithms.chaCha20Poly1305 : Algorithms.chaCha20 }
   if lower.contains("des-ede3") || lower.contains("3des") { return Algorithms.tripleDES() }
   if lower.contains("des") { return Algorithms.des() }
   if lower.contains("rc4") { return Algorithms.rc4 }
@@ -186,7 +226,8 @@ private func jsSignatureAlg(_ name: String) -> AlgorithmSpec? {
 private func jsKeyPairSpec(_ keyType: String) -> AlgorithmSpec {
   switch keyType.lowercased() {
   case "rsa", "rsa-pss": return Algorithms.rsa()
-  case "ec": return Algorithms.ecdsa()
+  // A generic EC key: it may serve ECDH as well as ECDSA, so no signing use is inferred.
+  case "ec": return Algorithms.ecKey()
   case "ed25519": return Algorithms.eddsa(curve: .ed25519)
   case "ed448": return Algorithms.eddsa(curve: .ed448)
   case "x25519": return Algorithms.ecdh(curve: .x25519)
@@ -228,7 +269,7 @@ private func webCryptoSpec(_ name: String, curve: EllipticCurve?, bits: Int?) ->
   case "AES-GCM": (Algorithms.aes(bits: bits, mode: .gcm), [.encrypt, .decrypt])
   case "AES-CBC": (Algorithms.aes(bits: bits, mode: .cbc), [.encrypt, .decrypt])
   case "AES-CTR": (Algorithms.aes(bits: bits, mode: .ctr), [.encrypt, .decrypt])
-  case "AES-KW": (Algorithms.aes(bits: bits), [.encrypt, .decrypt])
+  case "AES-KW": (Algorithms.aesKeyWrap(bits: bits), [.encrypt, .decrypt])
   case "HMAC": (Algorithms.hmac(), [.tag])
   case "RSASSA-PKCS1-V1_5": (Algorithms.rsaSignature(pss: false), [.sign, .verify])
   case "RSA-PSS": (Algorithms.rsaSignature(pss: true), [.sign, .verify])

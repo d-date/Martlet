@@ -16,16 +16,20 @@ public struct TokenCryptoDetector: CryptoDetector {
   /// Rules that only apply when the given import-path string token appears in the file.
   /// ponytail: single-pass scan; covers only string-literal imports (the common Go/Python form).
   let importGatedRules: [(importPath: String, rules: [TokenRule])]
+  /// Rewrites the token stream before matching (resolves imported names to their qualified form).
+  let tokenTransform: (@Sendable ([Token]) -> [Token])?
 
   init(
     name: String, extensions: Set<String>, rules: [TokenRule], lexerKind: LexerKind,
-    importGatedRules: [(importPath: String, rules: [TokenRule])] = []
+    importGatedRules: [(importPath: String, rules: [TokenRule])] = [],
+    tokenTransform: (@Sendable ([Token]) -> [Token])? = nil
   ) {
     self.name = name
     self.extensions = extensions
     self.rules = rules
     self.lexerKind = lexerKind
     self.importGatedRules = importGatedRules
+    self.tokenTransform = tokenTransform
   }
 
   public static let all: [TokenCryptoDetector] = [
@@ -39,11 +43,12 @@ public struct TokenCryptoDetector: CryptoDetector {
 
   public func detect(_ file: InputFile) -> CryptoDetection {
     let source = String(decoding: file.data, as: UTF8.self)
-    let tokens: [Token]
+    var tokens: [Token]
     switch lexerKind {
     case .cFamily(let opts): tokens = tokenizeCFamily(source, options: opts)
     case .python: tokens = tokenizePython(source)
     }
+    if let tokenTransform { tokens = tokenTransform(tokens) }
     var effectiveRules = rules
     for (importPath, gated) in importGatedRules {
       // An aliased import (`crand "crypto/rand"`) does not bind the package's own name.
@@ -100,7 +105,8 @@ extension TokenCryptoDetector {
     name: "javascript",
     extensions: ["js", "mjs", "cjs", "jsx", "ts", "tsx"],
     rules: jsRules,
-    lexerKind: .cFamily(.javascript))
+    lexerKind: .cFamily(.javascript),
+    tokenTransform: resolveNodeCryptoImports)
 
   static let c = TokenCryptoDetector(
     name: "c",

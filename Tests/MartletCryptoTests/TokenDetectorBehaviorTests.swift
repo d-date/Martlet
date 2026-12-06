@@ -349,7 +349,42 @@ import Testing
 
   @Test func jsNodeGenerateKeyPairEC() {
     let inv = inventory("crypto.generateKeyPair('ec', { namedCurve: 'P-256' }, cb);", detector: .javascript)
-    #expect(inv.assets[Algorithms.ecdsa().id] != nil)
+    #expect(inv.assets[Algorithms.ecKey().id] != nil)
+    #expect(inv.assets[Algorithms.ecdsa().id] == nil)
+  }
+
+  @Test func jsNodePlainChaCha20IsNotTheAEADAsset() {
+    let inv = inventory("crypto.createCipheriv('chacha20', key, iv);", detector: .javascript)
+    #expect(inv.assets[Algorithms.chaCha20.id] != nil)
+    #expect(inv.assets[Algorithms.chaCha20Poly1305.id] == nil)
+    let aead = inventory("crypto.createCipheriv('chacha20-poly1305', key, iv);", detector: .javascript)
+    #expect(aead.assets[Algorithms.chaCha20Poly1305.id] != nil)
+  }
+
+  @Test func jsWebCryptoAESKWIsKeyWrap() {
+    let inv = inventory(#"await crypto.subtle.generateKey({ name: "AES-KW", length: 256 }, true, ["wrapKey"]);"#, detector: .javascript)
+    #expect(inv.assets[Algorithms.aesKeyWrap(bits: 256).id] != nil)
+    #expect(inv.assets[Algorithms.aes(bits: 256).id] == nil)
+  }
+
+  @Test func jsNamedNodeCryptoImportsResolve() {
+    let esm = inventory("import { createHash } from \"node:crypto\";\ncreateHash('sha256');", detector: .javascript)
+    #expect(esm.assets[Algorithms.hash(.sha256).id]?.providers.contains(Providers.nodeCrypto) == true)
+    let aliased = inventory("import { createHash as h } from 'crypto';\nh('md5');", detector: .javascript)
+    #expect(aliased.assets[Algorithms.hash(.md5).id] != nil)
+    let cjs = inventory("const { createHash: h } = require('crypto');\nh('sha1');", detector: .javascript)
+    #expect(cjs.assets[Algorithms.hash(.sha1).id] != nil)
+    let plain = inventory("const { createHash } = require(\"crypto\");\ncreateHash('sha384');", detector: .javascript)
+    #expect(plain.assets[Algorithms.hash(.sha384).id] != nil)
+  }
+
+  @Test func jsUnimportedCreateHashIsNotCrypto() {
+    let local = inventory("function createHash(x) {}\ncreateHash('sha256');", detector: .javascript)
+    #expect(local.assets.isEmpty)
+    let other = inventory("import { createHash } from 'my-hash-lib';\ncreateHash('sha256');", detector: .javascript)
+    #expect(other.assets.isEmpty)
+    let member = inventory("import { createHash } from 'crypto';\nobj.createHash('sha256');", detector: .javascript)
+    #expect(member.assets.isEmpty)
   }
 
   @Test func jsNodeRandomBytes() {
