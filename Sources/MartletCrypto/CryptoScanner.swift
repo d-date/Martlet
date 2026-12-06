@@ -43,14 +43,14 @@ public struct CryptoScanner: Sendable {
     let accepting = detectors.filter { $0.accepts(path) }
     guard !accepting.isEmpty else { return (CryptoInventory(), []) }
     let data: Data
-    // One byte past the limit is enough to tell a file is too large without loading it whole.
-    do { data = try fileSystem.readRegularFile(path, maxBytes: maxFileBytes + 1) } catch {
+    do { data = try fileSystem.readRegularFile(path, maxBytes: maxFileBytes) } catch {
+      // An over-limit file is expected (blobs, executables): a note, not a read failure.
+      if (error as? FileSystemError)?.isTooLarge == true {
+        return (
+          CryptoInventory(),
+          [.skipped("larger than \(maxFileBytes / (1024 * 1024)) MiB", severity: .note, source: path)])
+      }
       return (CryptoInventory(), [.skipped(plainDescription(error), severity: .warning, source: path)])
-    }
-    guard data.count <= maxFileBytes else {
-      return (
-        CryptoInventory(),
-        [.skipped("larger than \(maxFileBytes / (1024 * 1024)) MiB", severity: .note, source: path)])
     }
     let file = InputFile(path: path, data: data)
     var inventory = CryptoInventory()

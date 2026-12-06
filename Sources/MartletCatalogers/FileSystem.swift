@@ -14,7 +14,7 @@ public protocol ReadOnlyFileSystem: Sendable {
 extension ReadOnlyFileSystem {
   public func readRegularFile(_ p: RelativePath, maxBytes: Int) throws -> Data {
     let data = try read(p)
-    guard data.count <= maxBytes else { throw FileSystemError(message: "Larger than \(maxBytes) bytes: \(p.string)") }
+    guard data.count <= maxBytes else { throw FileSystemError(message: "Larger than \(maxBytes) bytes: \(p.string)", isTooLarge: true) }
     return data
   }
 }
@@ -51,6 +51,13 @@ public struct WalkResult: Sendable, Equatable {
 
 public struct FileSystemError: Error, Equatable {
   public let message: String
+  /// True when the read was refused only because the file is longer than the caller's limit.
+  public let isTooLarge: Bool
+
+  public init(message: String, isTooLarge: Bool = false) {
+    self.message = message
+    self.isTooLarge = isTooLarge
+  }
 }
 
 /// Directory-name and glob rules deciding which parts of a tree are skipped.
@@ -300,7 +307,7 @@ public struct LocalFileSystem: ReadOnlyFileSystem {
     defer { try? handle.close() }
     let data = try handle.read(upToCount: maxBytes + 1) ?? Data()
     guard data.count <= maxBytes else {
-      throw FileSystemError(message: "Larger than \(maxBytes) bytes: \(p.string)")
+      throw FileSystemError(message: "Larger than \(maxBytes) bytes: \(p.string)", isTooLarge: true)
     }
     return data
   }

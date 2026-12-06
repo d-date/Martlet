@@ -100,6 +100,21 @@ private struct BoundedOnlyFileSystem: ReadOnlyFileSystem {
   func walk(excluding: ExcludeRules) throws -> WalkResult { WalkResult(files: []) }
 }
 
+// Honours `maxBytes` the way the real disk-backed file system does.
+private struct LimitEnforcingFileSystem: ReadOnlyFileSystem {
+  let data: Data
+
+  func read(_ p: RelativePath) throws -> Data { throw TestError() }
+  func readRegularFile(_ p: RelativePath, maxBytes: Int) throws -> Data {
+    guard data.count <= maxBytes else {
+      throw FileSystemError(message: "Larger than \(maxBytes) bytes", isTooLarge: true)
+    }
+    return data
+  }
+  func exists(_ p: RelativePath) -> Bool { true }
+  func walk(excluding: ExcludeRules) throws -> WalkResult { WalkResult(files: []) }
+}
+
 @Suite struct CryptoScannerReadTests {
   private let asset = Algorithms.aes(bits: 256, mode: .gcm).asset(
     [], at: CryptoOccurrence(path: RelativePath("a.swift")))
@@ -122,5 +137,15 @@ private struct BoundedOnlyFileSystem: ReadOnlyFileSystem {
       fileSystem: BoundedOnlyFileSystem(data: Data("code".utf8), fail: false), detectors: [det])
     #expect(result.inventory.assets.count == 1)
     #expect(result.diagnostics.isEmpty)
+  }
+
+  @Test func fileFarAboveLimitIsASizeNoteNotAReadWarning() async {
+    let det = FakeDetector(name: "swift", ext: "swift", asset: asset)
+    let big = Data(repeating: 0, count: CryptoScanner.maxFileBytes + 2)
+    let result = await CryptoScanner.scan(
+      files: [RelativePath("a.swift")], fileSystem: LimitEnforcingFileSystem(data: big), detectors: [det])
+    #expect(result.diagnostics.count == 1)
+    #expect(result.diagnostics[0].severity == .note)
+    #expect(result.diagnostics[0].message.contains("MiB"))
   }
 }
