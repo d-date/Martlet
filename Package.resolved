@@ -1,5 +1,5 @@
 {
-  "originHash" : "338651eaba15335e1127be56f7b79b82941535a53b80f1b24bfc3a5b74660585",
+  "originHash" : "2670d9909bb5f38f0aac83ac76c4eee567bbd76f37d0c5c5b62f7937506c71bf",
   "pins" : [
     {
       "identity" : "swift-argument-parser",
@@ -20,6 +20,15 @@
       }
     },
     {
+      "identity" : "swift-certificates",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/apple/swift-certificates",
+      "state" : {
+        "revision" : "ac5e08be49ab662815859ef1029b757fa857ae2c",
+        "version" : "1.21.2"
+      }
+    },
+    {
       "identity" : "swift-crypto",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/apple/swift-crypto",
@@ -35,6 +44,15 @@
       "state" : {
         "revision" : "dbe21bd7dfd4ffef8c32588918542a8abfa1b54c",
         "version" : "1.0.2"
+      }
+    },
+    {
+      "identity" : "swift-syntax",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/swiftlang/swift-syntax",
+      "state" : {
+        "revision" : "050f1a346fbbac0ca2cfb15a95274f7bd1cf0ccf",
+        "version" : "604.0.0"
       }
     },
     {

@@ -6,6 +6,8 @@ import MartletEncoders
 import MartletModel
 import MartletSwiftPM
 
+
+
 enum FailOn: String, ExpressibleByArgument, CaseIterable {
   case none, incomplete, warning
 }
@@ -21,11 +23,12 @@ public struct ScanCommand: AsyncParsableCommand, Sendable {
   @Argument(help: "Directory to scan.") var path: String = "."
   @Option(
     name: [.short, .long],
-    help: "Output format: cyclonedx[@1.6] or spdx[@2.3]. Repeatable; default cyclonedx.")
+    help: "Output format: cyclonedx[@1.5|@1.6|@1.7] or spdx[@2.3|@3.0.1]. Repeatable; default cyclonedx (1.6).")
   var format: [String] = []
   @Option(name: [.short, .customLong("output-dir")], help: "Directory the files are written to.")
   var outputDir: String = "."
   @Flag(help: "Write to standard output instead of a file (exactly one format).") var stdout = false
+  @Flag(help: "Write one SBOM per project, named after its path.") var split = false
   @Option(help: "Glob of paths to skip (*, **, ?). Repeatable.") var exclude: [String] = []
   @Flag(help: "Do not skip the built-in directories such as node_modules and .build.")
   var noDefaultExcludes = false
@@ -36,6 +39,13 @@ public struct ScanCommand: AsyncParsableCommand, Sendable {
   var timestamp: TimestampOption = .auto
   @Option(help: "Exit with 1 when the scan is incomplete or has warnings or errors: none, incomplete, warning.")
   var failOn: FailOn = .none
+  @Option(
+    help: ArgumentHelp(
+      "Xcode SourcePackages directory to read package license files from.",
+      discussion: "The directory holding checkouts/ and workspace-state.json, such as the one given to "
+        + "xcodebuild -clonedSourcePackagesDirPath. It is only read, so it works with --no-swift.",
+      valueName: "dir"))
+  var sourcePackages: String?
 
   public init() {}
 
@@ -51,11 +61,25 @@ public struct ScanCommand: AsyncParsableCommand, Sendable {
 
   public func validate() throws {
     let formats = try formats()
+    if stdout && split {
+      throw ValidationError("--split writes one file per project, so it cannot be used with --stdout")
+    }
     if stdout && formats.count != 1 {
       throw ValidationError("--stdout needs exactly one format")
     }
+    // Every CycloneDX version is written to the same file name.
+    let cycloneDX = formats.compactMap { if case .cyclonedx(let version) = $0 { version } else { nil } }
+    if cycloneDX.count > 1 {
+      throw ValidationError(
+        "only one CycloneDX version per run: \(cycloneDX.sorted().map(\.rawValue).joined(separator: ", "))")
+    }
     if let name, name.isEmpty || name.contains("/") || name.contains("\\") || name == "." || name == ".." {
       throw ValidationError("--name must be a plain file name: \(name)")
+    }
+    if let sourcePackages {
+      var isDirectory: ObjCBool = false
+      guard FileManager.default.fileExists(atPath: sourcePackages, isDirectory: &isDirectory), isDirectory.boolValue
+      else { throw ValidationError("--source-packages must be a directory: \(sourcePackages)") }
     }
   }
 
@@ -126,15 +150,31 @@ public struct ScanCommand: AsyncParsableCommand, Sendable {
     let formats = try formats()
     let root = URL(fileURLWithPath: path, isDirectory: true).standardizedFileURL
     let rules = ExcludeRules(
-      directoryNames: noDefaultExcludes ? [] : ExcludeRules.defaults.directoryNames, globs: exclude)
+      directoryNames: noDefaultExcludes ? [] : ExcludeRules.defaults.directoryNames, globs: exclude,
+      skipsMarkedDirectories: !noDefaultExcludes)
     let runner = ProcessToolRunner(timeout: .seconds(300))
     let options = ScanOptions(
-      root: root, excludes: rules, useSwift: !noSwift, includeDev: includeDev, name: name)
-    let document = try await Scanner(options: options, runner: runner).scan()
+      root: root, excludes: rules, useSwift: !noSwift, includeDev: includeDev, name: name,
+      sourcePackages: sourcePackages.map { URL(fileURLWithPath: $0, isDirectory: true).standardizedFileURL },
+      detectCrypto: formats.contains(.cbom))
+    let scanner = Scanner(options: options, runner: runner)
+    // Each document with the file name stem it is written under.
+    let documents: [(stem: String, document: SBOMDocument)]
+    let diagnostics: [Diagnostic]
+    if split {
+      let result = try await scanner.scanSplit()
+      let slugs = outputSlugs(result.documents.map(\.project))
+      documents = result.documents.map { (slugs[$0.project]!, $0.document) }
+      diagnostics = result.diagnostics
+    } else {
+      let document = try await scanner.scan()
+      documents = [(options.rootName, document)]
+      diagnostics = document.diagnostics
+    }
     // An interrupted scan's fallbacks are about the tools Martlet stopped itself, so they are not shown.
     try Task.checkCancellation()
     // Printed before anything is written, so a write failure does not hide them.
-    for line in Self.diagnosticLines(document.diagnostics) {
+    for line in Self.diagnosticLines(diagnostics) {
       FileHandle.standardError.write(Data((line + "\n").utf8))
     }
 
@@ -148,24 +188,29 @@ public struct ScanCommand: AsyncParsableCommand, Sendable {
 
     let outputURL = URL(fileURLWithPath: outputDir, isDirectory: true)
     if !stdout { try FileManager.default.createDirectory(at: outputURL, withIntermediateDirectories: true) }
-    for spec in formats {
-      // An interrupted scan writes nothing more.
-      try Task.checkCancellation()
-      let data: Data
-      switch spec {
-      case .cyclonedx(let version): data = try CycloneDXEncoder(version: version).encode(document, meta)
-      case .spdx23: data = try SPDX23Encoder().encode(document, meta)
-      }
-      if stdout {
-        FileHandle.standardOutput.write(data)
-      } else {
-        // Written to a temporary file and renamed over the output, so a symlink already at the output path
-        // (as a checkout may hold where `martlet scan .` writes) is replaced, not followed out of the directory.
-        try data.write(to: outputURL.appendingPathComponent("\(options.rootName).\(spec.fileSuffix)"), options: .atomic)
+    for (stem, document) in documents {
+      for spec in formats {
+        // An interrupted scan writes nothing more.
+        try Task.checkCancellation()
+        let data: Data
+        switch spec {
+        case .cyclonedx(let version): data = try CycloneDXEncoder(version: version).encode(document, meta)
+        case .spdx23: data = try SPDX23Encoder().encode(document, meta)
+        case .spdx3: data = try SPDX3Encoder().encode(document, meta)
+        case .cbom: data = try CBOMEncoder().encode(document, meta)
+        }
+        if stdout {
+          FileHandle.standardOutput.write(data)
+        } else {
+          // Written to a temporary file and renamed over the output, so a symlink already at the output path
+          // (as a checkout may hold where `martlet scan .` writes) is replaced, not followed out of the directory.
+          try data.write(to: outputURL.appendingPathComponent("\(stem).\(spec.fileSuffix)"), options: .atomic)
+        }
       }
     }
 
-    if Self.shouldFail(failOn, document) { throw ExitCode(1) }
+    let sections = documents.flatMap(\.document.inventory.sections)
+    if Self.shouldFail(failOn, sections: sections, diagnostics: diagnostics) { throw ExitCode(1) }
   }
 
   /// `<severity>: <source>: <message>` lines in a stable order (source, message, severity).
@@ -184,12 +229,12 @@ public struct ScanCommand: AsyncParsableCommand, Sendable {
   }
 
   /// Each level fails on everything the level before it fails on.
-  static func shouldFail(_ failOn: FailOn, _ document: SBOMDocument) -> Bool {
-    let incomplete = document.inventory.sections.contains { $0.completeness != .complete }
+  static func shouldFail(_ failOn: FailOn, sections: [Inventory.Section], diagnostics: [Diagnostic]) -> Bool {
+    let incomplete = sections.contains { $0.completeness != .complete }
     switch failOn {
     case .none: return false
     case .incomplete: return incomplete
-    case .warning: return incomplete || document.diagnostics.contains { $0.severity != .note }
+    case .warning: return incomplete || diagnostics.contains { $0.severity != .note }
     }
   }
 

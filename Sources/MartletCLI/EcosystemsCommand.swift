@@ -1,4 +1,5 @@
 import ArgumentParser
+import MartletCrypto
 
 public struct EcosystemsCommand: ParsableCommand {
   public static let configuration = CommandConfiguration(
@@ -37,5 +38,9 @@ public struct EcosystemsCommand: ParsableCommand {
 
   public func run() {
     print(Self.table())
+    let detectors = CryptoDetectorRegistry.all.map(\.name)
+    if !detectors.isEmpty {
+      print("\nCRYPTO DETECTORS\n" + detectors.joined(separator: "\n"))
+    }
   }
 }

@@ -6,6 +6,7 @@ import Foundation
 #endif
 @testable import Martlet
 import MartletCatalogers
+import MartletEncoders
 import MartletModel
 import MartletSwiftPM
 import Testing
@@ -830,4 +831,117 @@ func pathDependencyIsCoveredWithTheRealToolchain() async throws {
   ).scan()
   #expect(doc.inventory.sections.map(\.completeness) == [.complete], "\(doc.diagnostics)")
   #expect(doc.diagnostics.allSatisfy { $0.severity == .note }, "\(doc.diagnostics)")
+}
+
+private func scanSplit(_ options: ScanOptions) async throws -> SplitScan {
+  try await Scanner(options: options, runner: NoToolsRunner()).scanSplit()
+}
+
+@Test func splitWritesOneDocumentPerProject() async throws {
+  let split = try await scanSplit(options(mono))
+  #expect(split.documents.map(\.project.string) == ["ios", "server", "web"])
+  for entry in split.documents {
+    let doc = entry.document
+    #expect(doc.root.id == .local(entry.project))
+    #expect(doc.root.name == entry.project.lastComponent)
+    #expect(doc.root.kind == .application)
+    #expect(doc.inventory.sections.allSatisfy { $0.project == entry.project })
+    #expect(doc.inventory.components.keys.filter { $0.rawValue.hasPrefix("file:") } == [doc.root.id])
+  }
+  let web = try #require(split.documents.first { $0.project == RelativePath("web") }?.document)
+  #expect(web.inventory.components[lodash] != nil)
+  #expect(web.inventory.components[swiftLog] == nil)
+  #expect(web.inventory.edges[web.root.id] == [lodash])
+  let server = try #require(split.documents.first { $0.project == RelativePath("server") }?.document)
+  #expect(server.inventory.edges[server.root.id] == [argumentParser, swiftLog])
+  // The whole scan's diagnostics, as scan() reports them.
+  let whole = try await scan(options(mono))
+  #expect(split.diagnostics.map(\.message).sorted() == whole.diagnostics.map(\.message).sorted())
+}
+
+@Test func splitDocumentDependsOnlyOnItsProject() async throws {
+  let alone = try makeTemporaryDirectory()
+  defer { try? FileManager.default.removeItem(at: alone) }
+  for file in ["web/package.json", "web/package-lock.json"] {
+    try write(Data(contentsOf: mono.appendingPathComponent(file)), to: file, in: alone)
+  }
+  let meta = DocumentMetadata(timestamp: Date(timeIntervalSince1970: 0), toolVersion: "0.1.0")
+  func web(_ root: URL) async throws -> Data {
+    let split = try await scanSplit(options(root))
+    let doc = try #require(split.documents.first { $0.project == RelativePath("web") }?.document)
+    return try CycloneDXEncoder().encode(doc, meta)
+  }
+  #expect(try await web(mono) == web(alone))
+}
+
+@Test func splitRootDocumentExcludesNestedProjects() async throws {
+  let root = try makeTemporaryDirectory()
+  defer { try? FileManager.default.removeItem(at: root) }
+  let lock = try Data(contentsOf: mono.appendingPathComponent("web/package-lock.json"))
+  try write(lock, to: "package-lock.json", in: root)
+  try write(lock, to: "sub/package-lock.json", in: root)
+  let split = try await scanSplit(options(root, name: "Demo"))
+  #expect(split.documents.map(\.project.string) == [".", "sub"])
+  let top = try #require(split.documents.first?.document)
+  #expect(top.root.name == "Demo")
+  #expect(top.inventory.sections.map(\.source.string) == ["package-lock.json"])
+  #expect(top.inventory.components[.local(RelativePath("sub"))] == nil)
+  #expect(top.inventory.edges[top.root.id] == [lodash])
+  let sub = try #require(split.documents.last?.document)
+  #expect(sub.root.name == "sub")
+}
+
+@Test func splitOfAnEmptyTreeHasNoDocuments() async throws {
+  let root = try makeTemporaryDirectory()
+  defer { try? FileManager.default.removeItem(at: root) }
+  let split = try await scanSplit(options(root))
+  #expect(split.documents.isEmpty)
+  #expect(split.diagnostics.map(\.severity) == [.warning])
+}
+
+// MARK: - split with crypto
+
+private let cryptoPython = Data("import hashlib\ndigest = hashlib.md5(b\"x\").hexdigest()\n".utf8)
+
+private func cryptoPaths(_ doc: SBOMDocument) -> [String] {
+  Set(doc.crypto?.assets.values.flatMap { $0.occurrences.map(\.path.string) } ?? []).sorted()
+}
+
+@Test func splitAttachesCryptoToTheOwningProject() async throws {
+  let root = try makeTemporaryDirectory()
+  defer { try? FileManager.default.removeItem(at: root) }
+  let lock = try Data(contentsOf: mono.appendingPathComponent("web/package-lock.json"))
+  for dir in ["a", "b", "a/inner"] {
+    try write(lock, to: "\(dir)/package-lock.json", in: root)
+    try write(cryptoPython, to: "\(dir)/x.py", in: root)
+  }
+  var opts = options(root)
+  opts.detectCrypto = true
+  let split = try await scanSplit(opts)
+  let byProject = Dictionary(
+    uniqueKeysWithValues: split.documents.map { ($0.project.string, $0.document) })
+  #expect(Set(byProject.keys) == ["a", "a/inner", "b"])
+  // A nested project's file is in the nested document only.
+  #expect(cryptoPaths(byProject["a"]!) == ["a/x.py"])
+  #expect(cryptoPaths(byProject["a/inner"]!) == ["a/inner/x.py"])
+  #expect(cryptoPaths(byProject["b"]!) == ["b/x.py"])
+  #expect(split.diagnostics.filter { $0.message.contains("CBOM") }.isEmpty)
+}
+
+@Test func splitWarnsForCryptoOutsideAnyProject() async throws {
+  let root = try makeTemporaryDirectory()
+  defer { try? FileManager.default.removeItem(at: root) }
+  let lock = try Data(contentsOf: mono.appendingPathComponent("web/package-lock.json"))
+  try write(lock, to: "app/package-lock.json", in: root)
+  try write(cryptoPython, to: "scripts/x.py", in: root)
+  try write(Data("print(1)\n".utf8), to: "scripts/y.py", in: root)
+  var opts = options(root)
+  opts.detectCrypto = true
+  let split = try await scanSplit(opts)
+  #expect(split.documents.map(\.project.string) == ["app"])
+  #expect(cryptoPaths(split.documents[0].document).isEmpty)
+  let warnings = split.diagnostics.filter { $0.message.contains("CBOM") }
+  // Only the file with detections is reported.
+  #expect(warnings.map { $0.source?.string } == ["scripts/x.py"])
+  #expect(warnings.allSatisfy { $0.severity == .warning })
 }

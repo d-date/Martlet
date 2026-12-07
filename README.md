@@ -4,7 +4,7 @@ Martlet is a command-line tool that writes a software bill of materials (SBOM) f
 
 Swift projects rarely stop at SwiftPM. An iOS app might also have CocoaPods, and a server-side Swift service often ships with an npm front end. Martlet scans a directory, merges what it finds into one inventory, and writes CycloneDX or SPDX JSON.
 
-This is the foundation release. It reads SwiftPM, Xcode-resolved Swift packages, and npm lockfiles (`package-lock.json` and `npm-shrinkwrap.json`), and writes CycloneDX 1.6 and SPDX 2.3. The [roadmap](#roadmap) lists the rest.
+It reads SwiftPM, Xcode-resolved Swift packages, and npm lockfiles (`package-lock.json` and `npm-shrinkwrap.json`). It writes CycloneDX 1.5, 1.6 and 1.7, and SPDX 2.3 and 3.0.1. It concludes dependency licenses from the license files already on disk, offline. The [roadmap](#roadmap) lists the rest.
 
 ## Why use Martlet
 
@@ -42,7 +42,7 @@ We researched these tools in November 2026. Sources are listed below the table.
 | Known purl bugs | Lowercased names ([#5615](https://github.com/anchore/syft/issues/5615)) | Trailing slash ([#11608](https://github.com/aquasecurity/trivy/issues/11608)) | None known | None known | Follows purl-spec, with tests |
 | Reproducible output | Not verified | Not verified | Not verified | Not verified | Byte-identical for the same input |
 
-The foundation release does not yet match every cell in the Martlet column. It does not detect Swift licenses from local checkouts, and the graph for Xcode projects is flat. See [what Martlet ships today](#supported-ecosystems).
+The graph for Xcode projects is still flat. See [what Martlet ships today](#supported-ecosystems).
 
 Sources:
 
@@ -82,15 +82,37 @@ martlet scan path/to/repo -f cyclonedx -f spdx -o out
 
 This writes `repo.cdx.json` (CycloneDX 1.6) and `repo.spdx.json` (SPDX 2.3). `-f cyclonedx` and `-f spdx` select the default version of each. `--stdout` prints one format to standard output instead of writing a file.
 
+| `-f` | Format | File |
+|---|---|---|
+| `cyclonedx`, `cyclonedx@1.6` | CycloneDX 1.6 | `<name>.cdx.json` |
+| `cyclonedx@1.5` | CycloneDX 1.5 | `<name>.cdx.json` |
+| `cyclonedx@1.7` | CycloneDX 1.7 | `<name>.cdx.json` |
+| `spdx`, `spdx@2.3` | SPDX 2.3 | `<name>.spdx.json` |
+| `spdx@3.0.1` | SPDX 3.0.1 | `<name>.spdx3.json` |
+
+Every CycloneDX version uses the same file name, so a run takes only one of them. Run Martlet again for a second version. CycloneDX 1.7 has the same content as 1.6. CycloneDX 1.5 has no `acknowledgement` field, so it cannot say whether a license was declared by the package or concluded from its license file. SPDX 3.0.1 leaves out a license it does not know, which is how SPDX 3 says NOASSERTION. Each project's `dependsOn` relationship carries how complete its graph is. A project that is not complete and lists no dependency points at `NoAssertionElement`.
+
+### One SBOM per project
+
+`--split` writes one SBOM per project instead of one for the whole repository:
+
+```sh
+martlet scan path/to/repo --split -f cyclonedx -o out
+```
+
+A monorepo with `server/`, `ios/` and `web/` gives `server.cdx.json`, `ios.cdx.json` and `web.cdx.json`. Each SBOM holds only its project, so it does not change when another project does. The file name is the project's path with `/` replaced by `-` and any character outside `A-Z`, `a-z`, `0-9`, `.`, `_` and `-` replaced by `_`. A project at the scan root is `root`. When two names are the same ignoring case, as for `apps/web` and `apps-web`, each gets `-` and the first 8 hex digits of the SHA-256 of its path. `--name` names only the scan root's project. A package dropped because another package's complete graph already lists it (see [SwiftPM needs resolved dependencies](#swiftpm-needs-resolved-dependencies)) gets no file of its own. `--split` cannot be combined with `--stdout`. `--fail-on` looks at every project. A tree with no project gives no file and a warning, so `--fail-on warning` fails the run.
+
 Other options:
 
 | Option | Effect |
 |---|---|
 | `--no-swift` | Do not run `swift`. Read `Package.resolved` files instead. |
 | `--exclude GLOB` | Skip matching paths. Repeatable. `*` and `?` match within one path segment, `**` spans any depth. As in `.gitignore`, a pattern without `/` (such as `examples`) matches at any depth, and one with a leading `/` or `./`, or an inner `/` (such as `/examples`, `./examples` or `web/examples`), is relative to the scan root. A trailing `/` (such as `examples/`) does not anchor the pattern; it matches directories only. |
-| `--no-default-excludes` | Scan directories that are skipped by default, such as `node_modules` and `.build`. `vendor`, `target` and `bin` are among them but can hold real projects, so each one skipped gets a note. |
+| `--no-default-excludes` | Scan directories that are skipped by default, such as `node_modules` and `.build`, and any directory that directly holds SwiftPM's `workspace-state.json` or a valid `CACHEDIR.TAG` (build or cache output under a custom name, such as `.build-linux`). `vendor`, `target` and `bin` are among them but can hold real projects, so each one skipped gets a note. |
 | `--include-dev` | Include npm dev dependencies and Swift test-only dependencies (test products, and the packages only they use when the root package's products build all of its other targets), with scope `optional`. |
 | `--timestamp auto\|now` | `auto` uses `SOURCE_DATE_EPOCH`, then the git commit time (skipped with `--no-swift`), then 1970-01-01. `now` uses the clock and breaks reproducibility. |
+| `--split` | Write one SBOM per project. See [One SBOM per project](#one-sbom-per-project). |
+| `--source-packages DIR` | Read the license files of an Xcode project's packages from this SourcePackages directory. See [Where license files are read](#where-license-files-are-read). |
 | `--fail-on none\|incomplete\|warning` | Exit with code 1 when the scan is incomplete (`incomplete`), or when it is incomplete or reports a warning or an error (`warning`). `note:` lines, such as the caveat that SwiftPM's graph ignores build conditions, do not count. |
 
 List the supported inputs with `martlet ecosystems`.
@@ -120,7 +142,7 @@ SOURCE_DATE_EPOCH=1700000000 martlet scan . -f cyclonedx -o /tmp/b
 cmp /tmp/a/*.cdx.json /tmp/b/*.cdx.json
 ```
 
-The CI workflow runs this comparison on the `mono` test fixture.
+The CI workflow runs this comparison on the test fixtures in every format, with and without `--split`.
 
 ## Supported ecosystems
 
@@ -148,6 +170,34 @@ Martlet makes no network requests of its own, and does not look up licenses or h
 
 One gap remains. Martlet does not compare a `Package.resolved` that the scan skips or cannot read. `--no-swift` rules out network access entirely.
 
+### Where license files are read
+
+Martlet reads license files from dependencies already on disk and never downloads them. An npm package is read from where the lockfile says npm installed it, such as `node_modules/lodash` next to the lockfile, when that directory exists. A Swift package's dependency is read from `<package>/.build/checkouts/<name>` only when `.build/workspace-state.json` records that checkout at the revision `Package.resolved` pins and the checkout's `.git/HEAD` is a detached HEAD at that same commit. A stale checkout, a branch HEAD (`ref: ...`) or a `.git` file (a linked worktree) is not read, so an old version's license is never attached to the pinned one.
+
+Xcode keeps package checkouts outside the repository, in DerivedData, so for an Xcode project Martlet reads them only from a directory you name with `--source-packages`. It does not search DerivedData, which can hold stale copies. Pass the directory that holds `checkouts/` and `workspace-state.json`; the same revision and `.git/HEAD` checks apply. Resolving into a known directory outside the scanned tree makes this repeatable (inside it, the scan would also catalog the checkouts as projects):
+
+```sh
+xcodebuild -resolvePackageDependencies -project App.xcodeproj -clonedSourcePackagesDirPath ../SourcePackages
+martlet scan . --source-packages ../SourcePackages
+```
+
+`--source-packages` only reads files, so it works with `--no-swift`.
+
+A license file names a license only when its whole text matches exactly one bundled SPDX template. Case, punctuation, whitespace, SPDX's equivalent words and the copyright lines before the text are ignored. Two kinds of text cannot name a single license:
+
+- GPL, LGPL and AGPL texts conclude nothing. The `-only` and `-or-later` variants share the license text; the choice is made in each source file's notice.
+- An MPL-2.0 text concludes `MPL-2.0`. `MPL-2.0-no-copyleft-exception` has the same text, and its marker ("Incompatible With Secondary Licenses") sits in the source notices, so it is not bundled. A package that uses it is reported as `MPL-2.0`.
+
+Martlet reads the files directly in the package's directory whose name, ignoring case and an extension of `.txt`, `.md`, `.markdown` or `.rst`, is `license`, `licence`, `copying` or `unlicense`, or starts with `license-` or `licence-`. It concludes a license only when every such file matches the same one. A package with `LICENSE-MIT` and `LICENSE-APACHE` concludes nothing, because Martlet does not guess whether the two combine with AND or OR. Martlet does not read a license file that is a symlink, is not a regular file, or is larger than 1 MiB. It prints a `note:` for that file, and the package concludes nothing. It does not follow a symlink to a package directory, or to any directory above it, either. A package without a matching file concludes nothing and gets no note. When two installs of the same package version, in different projects, conclude different licenses, the SBOM concludes neither and prints a `note:`. A license that is not concluded stays as the package declared it, or as NOASSERTION.
+
+A concluded license appears in CycloneDX 1.6 and 1.7 with `"acknowledgement": "concluded"`, in SPDX 2.3 as `licenseConcluded`, and in SPDX 3.0.1 as a `hasConcludedLicense` relationship.
+
+### Bundled SPDX data
+
+Martlet carries the SPDX License List 3.27.0: every license and exception ID, used to check license expressions, and the templates of 59 common licenses and 5 exceptions, used to match license files. A license file outside that list concludes nothing. The data comes from the `v3.27.0` tag of [spdx/license-list-data](https://github.com/spdx/license-list-data) and the equivalent words from the same tag of [spdx/license-list-XML](https://github.com/spdx/license-list-XML). `scripts/generate-spdx-license-list.swift` downloads both, checks their SHA-256, and writes `Sources/MartletLicenses/`. To bundle another license, add its ID to the script's `curatedLicenseIDs` and run it again.
+
+Neither repository carries a LICENSE file. The IDs and metadata are widely treated as published by SPDX under CC0-1.0, but we found no primary statement of that. The copyright in each license and exception text belongs to its authors.
+
 ### purl notes
 
 - Git dependencies become `pkg:swift/<host>/<owner>/<repo>@<version>`. The `.git` suffix and trailing slashes are removed and the case is kept. A non-default port stays with the host, as in `pkg:swift/git.example.com:8443/team/repo`, because it names a different server.
@@ -155,6 +205,47 @@ One gap remains. Martlet does not compare a `Package.resolved` that the scan ski
 - Dependencies from a Swift package registry (SE-0292) use `pkg:swift/<scope>/<name>`. The purl-spec does not define this form, so it is unverified.
 - Local path dependencies and the root package have no purl. They carry a `file:` identifier only. A local package outside the scan root is skipped with a warning and the section is marked incomplete, because its identifier would depend on where the repository is checked out.
 - npm packages installed from git or a `file:` path have no purl, because a registry purl `pkg:npm/<name>@<version>` would name different code and invite false vulnerability matches. They carry a `file:` identifier for their install location (for example `file:node_modules/lib`), and git sources record the repository and commit as a VCS reference. An http(s) `resolved` URL is a registry install, and gets `pkg:npm/<name>@<version>`, when its path has the registry tarball shape (`/-/`, as on the public registry and most private ones) or it comes from GitHub Packages (`npm.pkg.github.com`). Any other tarball URL may hold any code, so it is treated like a `file:` source. A lockfileVersion 1 file records git, file and tarball sources in place of the version, so there such components have no version. npm workspace members are local code too: they have no purl and carry a `file:` identifier for their directory. Only the members that the root `workspaces` globs declare are project code, whose dependencies count as direct. Any other directory a `file:` dependency links to is an ordinary local package with a `file:` identifier for its directory, and one outside the scan root is skipped with a warning and the section is marked incomplete.
+
+## CBOM
+
+Pass `-f cbom` to write a CycloneDX 1.6 CBOM alongside the SBOM.
+
+```sh
+martlet scan . --no-swift -f cbom -o out/
+```
+
+The CBOM is written to `<name>.cbom.json` in the output directory. It is a CycloneDX 1.6 document with `specVersion: "1.6"` and `components` of type `cryptographic-asset` and `library`/`framework` for their providers.
+
+With `--split`, each project gets its own `<project>.cbom.json`, holding the crypto of the files under that project (a nested project's files go to the nested project only). A file that is in no project, such as a `scripts/` directory beside no manifest, is in no CBOM: it gets a warning if it has detections, so `--fail-on warning` fails.
+
+### What is detected
+
+Martlet does static analysis over the walked source files:
+
+- **Swift** (`swift` detector): CryptoKit, swift-crypto, Security and CommonCrypto API calls, matched via AST.
+- **Certificates and keys** (`certificate` detector): PEM and DER files committed to the repository.
+- **Go, Java, Kotlin, C#, Python, JS/TS, C, C++, Objective-C**: token-pattern rules (shipped as the `TokenCryptoDetector.all` registry; 7 language detectors covering standard crypto APIs).
+
+Known crypto libraries in the SBOM that no asset references are included as provider components with an empty `provides` list.
+
+### Limitations
+
+- **Runtime-chosen algorithms**: a cipher mode resolved at runtime from configuration is not seen.
+- **Key sizes elsewhere**: `AES` with the key size in a separate variable is reported as `AES`, not `AES-256`.
+- **Inside dependency binaries**: crypto inside pre-built XCFrameworks or compiled libraries is out of scope.
+- **Infrastructure config**: Terraform, KMS and cloud crypto configuration are not read.
+
+### Private key warning
+
+The `certificate` detector reports private keys committed to the repository. The finding is a `note:` diagnostic, not an error, because Martlet cannot know whether the key is a fixture or a production secret.
+
+### Regenerating the golden file
+
+After adding or changing detector rules, regenerate the golden file:
+
+```sh
+MARTLET_UPDATE_GOLDEN=1 swift test --filter cryptoMatchesGolden
+```
 
 ## Roadmap
 
@@ -178,17 +269,18 @@ These ecosystems are planned and not yet implemented.
 
 Planned features:
 
-- CycloneDX 1.5 and 1.7, and SPDX 3.0.1
-- License detection from local checkouts
-- `--split` for one SBOM per project
 - `--swift-build` to include build conditions
+- CBOM: Terraform/KMS and cloud crypto configuration
+- CBOM: Rust crypto detection
+- CBOM: Dart/Flutter crypto detection
 
 ## Validation
 
-The CI workflow in `.github/workflows/ci.yml` runs these checks on the generated output of a test fixture:
+The CI workflow in `.github/workflows/ci.yml` runs these checks on the output for the test fixtures, in every format and also with `--split`:
 
-- `cyclonedx validate` from [cyclonedx-cli](https://github.com/CycloneDX/cyclonedx-cli) against CycloneDX 1.6.
+- `cyclonedx validate` from [cyclonedx-cli](https://github.com/CycloneDX/cyclonedx-cli) against CycloneDX 1.5, 1.6 and 1.7.
 - `pyspdxtools` from [spdx-tools](https://github.com/spdx/tools-python) against SPDX 2.3.
+- [check-jsonschema](https://github.com/python-jsonschema/check-jsonschema) against the official [SPDX 3.0.1 JSON Schema](https://spdx.org/schema/3.0.1/spdx-json-schema.json). The schema does not hold every SPDX 3 constraint; the SHACL model is not checked.
 - [Grype](https://github.com/anchore/grype) scans the generated CycloneDX file and must report the known vulnerability in `lodash@4.17.20`.
 
 Martlet does not scan for vulnerabilities itself. Pass its output to Grype, osv-scanner, or Dependency-Track.

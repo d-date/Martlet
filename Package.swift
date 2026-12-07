@@ -14,9 +14,13 @@ let package = Package(
     // Martlet passes no Foundation types to Subprocess.
     .package(url: "https://github.com/swiftlang/swift-subprocess", from: "1.0.2", traits: []),
     .package(url: "https://github.com/apple/swift-system", from: "1.5.0"),
+    .package(url: "https://github.com/swiftlang/swift-syntax", from: "604.0.0"),
+    .package(url: "https://github.com/apple/swift-certificates", from: "1.21.0"),
+    .package(url: "https://github.com/apple/swift-asn1", from: "1.7.0"),
   ],
   targets: [
     .target(name: "MartletModel"),
+    .target(name: "MartletLicenses"),
     .target(name: "MartletCatalogers", dependencies: ["MartletModel"]),
     .target(
       name: "MartletSwiftPM",
@@ -32,25 +36,40 @@ let package = Package(
     .target(
       name: "MartletEncoders",
       dependencies: [
-        "MartletModel",
+        "MartletModel", "MartletLicenses", "MartletCrypto",
         .product(name: "Crypto", package: "swift-crypto"),
       ]),
     .target(
+      name: "MartletCrypto",
+      dependencies: [
+        "MartletModel", "MartletCatalogers",
+        .product(name: "Crypto", package: "swift-crypto"),
+        .product(name: "SwiftParser", package: "swift-syntax"),
+        .product(name: "SwiftSyntax", package: "swift-syntax"),
+        .product(name: "X509", package: "swift-certificates"),
+        .product(name: "SwiftASN1", package: "swift-asn1"),
+      ]),
+    .target(
       name: "Martlet",
-      dependencies: ["MartletModel", "MartletCatalogers", "MartletSwiftPM", "MartletEncoders"]),
+      dependencies: [
+        "MartletModel", "MartletLicenses", "MartletCatalogers", "MartletSwiftPM", "MartletEncoders", "MartletCrypto",
+      ]),
     .target(
       name: "MartletCLI",
       dependencies: [
-        "Martlet",
+        "Martlet", "MartletCrypto",
         .product(name: "ArgumentParser", package: "swift-argument-parser"),
       ]),
     // Target is not named "martlet": that collides with the "Martlet" library directory on case-insensitive filesystems.
     .executableTarget(name: "MartletExecutable", dependencies: ["MartletCLI"]),
     .testTarget(name: "MartletModelTests", dependencies: ["MartletModel"]),
+    .testTarget(name: "MartletLicensesTests", dependencies: ["MartletLicenses"]),
     .testTarget(
       name: "MartletCatalogersTests", dependencies: ["MartletCatalogers", "MartletModel"]),
     .testTarget(
-      name: "MartletEncodersTests", dependencies: ["MartletEncoders", "MartletModel"]),
+      name: "MartletCryptoTests", dependencies: ["MartletCrypto", "MartletCatalogers", "MartletModel"]),
+    .testTarget(
+      name: "MartletEncodersTests", dependencies: ["MartletEncoders", "MartletCrypto", "MartletModel"]),
     .testTarget(
       name: "MartletSwiftPMTests", dependencies: ["MartletSwiftPM", "MartletCatalogers", "MartletModel"]),
     .testTarget(

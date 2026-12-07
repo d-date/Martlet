@@ -1,5 +1,6 @@
 import Foundation
 import MartletCatalogers
+import MartletCrypto
 import MartletModel
 import MartletSwiftPM
 
@@ -12,17 +13,25 @@ public struct ScanOptions: Sendable {
   public var includeDev: Bool
   /// Name of the top-level component; defaults to the root directory's name.
   public var name: String?
+  /// Xcode's SourcePackages directory (`checkouts/` and `workspace-state.json`), read for the license
+  /// files of Xcode projects' packages. Never found automatically.
+  public var sourcePackages: URL?
+  /// Run CryptoScanner over the walked files and attach the result to the document.
+  public var detectCrypto: Bool
 
   public init(
     root: URL, excludes: ExcludeRules = .defaults, ecosystems: Set<Ecosystem> = Set(Ecosystem.allCases),
-    useSwift: Bool = true, includeDev: Bool = false, name: String? = nil
+    useSwift: Bool = true, includeDev: Bool = false, name: String? = nil, sourcePackages: URL? = nil,
+    detectCrypto: Bool = false
   ) {
     self.root = root
+    self.sourcePackages = sourcePackages
     self.excludes = excludes
     self.ecosystems = ecosystems
     self.useSwift = useSwift
     self.includeDev = includeDev
     self.name = name
+    self.detectCrypto = detectCrypto
   }
 
   /// The top-level component's name: `name`, else the root directory's name, else `sbom` for a filesystem root.
@@ -34,7 +43,20 @@ public struct ScanOptions: Sendable {
   }
 }
 
-/// Walks a repository, catalogs every input it finds and assembles one document.
+/// One project's document from `Scanner.scanSplit()`.
+public struct ProjectDocument: Sendable {
+  public let project: RelativePath
+  public let document: SBOMDocument
+}
+
+/// What `Scanner.scanSplit()` found: one document per project, in project order, and every diagnostic
+/// of the scan (each document's `diagnostics` holds only its own project's).
+public struct SplitScan: Sendable {
+  public let documents: [ProjectDocument]
+  public let diagnostics: [Diagnostic]
+}
+
+/// Walks a repository, catalogs every input it finds and assembles one document, or one per project.
 public struct Scanner {
   private let options: ScanOptions
   private let runner: any ToolRunner
@@ -45,6 +67,82 @@ public struct Scanner {
   }
 
   public func scan() async throws -> SBOMDocument {
+    let collected = try await collect()
+    let assembled = DocumentAssembler.assemble(
+      results: collected.results, rootName: options.rootName, includeDev: options.includeDev)
+    var crypto: CryptoInventory? = nil
+    var cryptoDiags: [Diagnostic] = []
+    if options.detectCrypto {
+      let result = await CryptoScanner.scan(
+        files: collected.walked.walk.files,
+        fileSystem: collected.walked)
+      crypto = result.inventory
+      cryptoDiags = result.diagnostics
+    }
+    return SBOMDocument(
+      root: assembled.root, inventory: assembled.inventory,
+      diagnostics: collected.diagnostics + assembled.diagnostics + cryptoDiags,
+      crypto: crypto)
+  }
+
+  /// One document per project, each assembled from that project's results alone, so it is the same
+  /// whatever else the tree holds. The scan root's project is named like `scan()`'s top level; any other
+  /// is named after its directory unless a result names it (a SwiftPM root package).
+  public func scanSplit() async throws -> SplitScan {
+    let collected = try await collect()
+    let byProject = Dictionary(grouping: collected.results) { $0.project ?? $0.source.directory }
+    let projects = byProject.keys.sorted()
+    var crypto: [RelativePath: (inventory: CryptoInventory, diagnostics: [Diagnostic])] = [:]
+    var orphanDiagnostics: [Diagnostic] = []
+    if options.detectCrypto {
+      // Each file goes to the deepest project directory containing it, and each project is scanned on its
+      // own, so its providers link to its own components and its CBOM is what it would be alone.
+      var owned: [RelativePath: [RelativePath]] = [:]
+      var orphans: [RelativePath] = []
+      for file in collected.walked.walk.files {
+        let owner = projects.filter { $0 == RelativePath(".") || file.string.hasPrefix($0.string + "/") }
+          .max { $0.string.count < $1.string.count }
+        if let owner { owned[owner, default: []].append(file) } else { orphans.append(file) }
+      }
+      for project in projects {
+        crypto[project] = await CryptoScanner.scan(files: owned[project] ?? [], fileSystem: collected.walked)
+      }
+      // No document is written for these files, so a detection here would otherwise vanish silently.
+      for file in orphans {
+        let result = await CryptoScanner.scan(files: [file], fileSystem: collected.walked)
+        orphanDiagnostics += result.diagnostics
+        if !result.inventory.assets.isEmpty {
+          orphanDiagnostics.append(
+            Diagnostic(
+              severity: .warning, source: file,
+              message: "Crypto assets in this file are not in any CBOM because it belongs to no project"))
+        }
+      }
+    }
+    let documents = projects.map { project in
+      let assembled = DocumentAssembler.assemble(
+        results: byProject[project]!, rootName: project == RelativePath(".") ? options.rootName : project.lastComponent,
+        includeDev: options.includeDev, top: project)
+      return ProjectDocument(
+        project: project,
+        document: SBOMDocument(
+          root: assembled.root, inventory: assembled.inventory,
+          diagnostics: assembled.diagnostics + (crypto[project]?.diagnostics ?? []),
+          crypto: crypto[project]?.inventory))
+    }
+    // With no project there is no file to write, which a caller would otherwise not notice.
+    let empty =
+      documents.isEmpty
+      ? [Diagnostic(severity: .warning, source: RelativePath("."), message: "No project found, so no SBOM is written")]
+      : []
+    return SplitScan(
+      documents: documents,
+      diagnostics: collected.diagnostics + documents.flatMap(\.document.diagnostics) + orphanDiagnostics + empty)
+  }
+
+  /// Every result with its licenses, after packages another graph covers are dropped, and the
+  /// diagnostics that belong to no result.
+  private func collect() async throws -> (results: [CatalogResult], diagnostics: [Diagnostic], walked: WalkedFileSystem) {
     let fs = LocalFileSystem(root: options.root)
     let walk = try fs.walk(excluding: options.excludes)
     let walked = WalkedFileSystem(base: fs, walk: walk)
@@ -62,6 +160,12 @@ public struct Scanner {
     for package in packages {
       results.append(await integration.catalog(packageDirectory: package))
     }
+    // `fs` is the instance that walked, so paths resolve to the raw names the walk saw.
+    let sourcePackages = options.sourcePackages.map { LocalFileSystem(root: $0) }
+    results = results.map {
+      LicenseEnricher.enrich(
+        SwiftCheckouts.locate($0, in: fs, sourcePackages: sourcePackages), in: fs, sourcePackages: sourcePackages)
+    }
     let coverage = Self.droppingCoveredPackages(results, includeDev: options.includeDev)
     results = coverage.results
 
@@ -73,14 +177,9 @@ public struct Scanner {
           warning: Self.unresolvedReason)
       }
     }
-
-    let assembled = DocumentAssembler.assemble(
-      results: results, rootName: options.rootName,
-      includeDev: options.includeDev)
-    return SBOMDocument(
-      root: assembled.root, inventory: assembled.inventory,
-      diagnostics: Self.skipWarnings(walk) + Self.defaultExclusionNotes(walk) + inputs.diagnostics
-        + coverage.notes + assembled.diagnostics)
+    return (
+      results, Self.skipWarnings(walk) + Self.defaultExclusionNotes(walk) + inputs.diagnostics + coverage.notes,
+      walked)
   }
 
   /// A package the integration could only list alone for want of resolving, but that another package's

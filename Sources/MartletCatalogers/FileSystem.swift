@@ -3,9 +3,20 @@ import MartletModel
 
 public protocol ReadOnlyFileSystem: Sendable {
   func read(_ p: RelativePath) throws -> Data
+  /// The contents of `p`, throwing when it is longer than `maxBytes`. Implementations backed by a disk read
+  /// at most `maxBytes + 1` bytes.
+  func readRegularFile(_ p: RelativePath, maxBytes: Int) throws -> Data
   func exists(_ p: RelativePath) -> Bool
   /// Sorted list of files. Excluded directories are not descended into and symlinks are not followed.
   func walk(excluding: ExcludeRules) throws -> WalkResult
+}
+
+extension ReadOnlyFileSystem {
+  public func readRegularFile(_ p: RelativePath, maxBytes: Int) throws -> Data {
+    let data = try read(p)
+    guard data.count <= maxBytes else { throw FileSystemError(message: "Larger than \(maxBytes) bytes: \(p.string)", isTooLarge: true) }
+    return data
+  }
 }
 
 public struct WalkResult: Sendable, Equatable {
@@ -40,18 +51,28 @@ public struct WalkResult: Sendable, Equatable {
 
 public struct FileSystemError: Error, Equatable {
   public let message: String
+  /// True when the read was refused only because the file is longer than the caller's limit.
+  public let isTooLarge: Bool
+
+  public init(message: String, isTooLarge: Bool = false) {
+    self.message = message
+    self.isTooLarge = isTooLarge
+  }
 }
 
 /// Directory-name and glob rules deciding which parts of a tree are skipped.
 public struct ExcludeRules: Sendable {
   public let directoryNames: Set<String>
   public let globs: [String]
+  /// Skip a directory by its contents, whatever its name: one that directly holds SwiftPM's
+  /// `workspace-state.json` or a valid `CACHEDIR.TAG` is build or cache output (`.build-linux`).
+  public let skipsMarkedDirectories: Bool
 
   public static let defaults = ExcludeRules(
     directoryNames: [
       ".git", ".build", ".swiftpm", "DerivedData", "node_modules", "Pods", "Carthage/Checkouts", "Carthage/Build",
       "vendor", "target", "bin", ".venv", ".dart_tool",
-    ], globs: [])
+    ], globs: [], skipsMarkedDirectories: true)
 
   /// Default names that are also common names for real project directories.
   static let ambiguousDefaultNames: Set<String> = ["vendor", "target", "bin"]
@@ -66,9 +87,10 @@ public struct ExcludeRules: Sendable {
     let directoryOnly: Bool
   }
 
-  public init(directoryNames: Set<String>, globs: [String]) {
+  public init(directoryNames: Set<String>, globs: [String], skipsMarkedDirectories: Bool = false) {
     self.directoryNames = directoryNames
     self.globs = globs
+    self.skipsMarkedDirectories = skipsMarkedDirectories
     directorySegments = directoryNames.map { $0.split(separator: "/").map(String.init) }.filter { !$0.isEmpty }
     // Like .gitignore, a glob without `/` matches at any depth; one with `/` (leading or inner) is anchored
     // at the root.
@@ -261,6 +283,58 @@ public struct LocalFileSystem: ReadOnlyFileSystem {
       ambiguousDefaultExclusions: state.ambiguousDefaultExclusions.sorted())
   }
 
+  /// Names of the entries directly in `dir`, of any type (symlinks, directories and FIFOs included, so a
+  /// caller can report one it will not read), sorted. Empty when `dir` or any of its ancestors below the
+  /// root is a symlink or not a directory, cannot be read, or is an unsafe path. Works below excluded
+  /// directories such as `.build` and `node_modules`.
+  public func entryNames(in dir: RelativePath) -> [String] {
+    guard let dirURL = try? realDirectory(dir),
+      let entries = try? FileManager.default.contentsOfDirectory(at: dirURL, includingPropertiesForKeys: nil, options: [])
+    else { return [] }
+    return entries.map(\.lastPathComponent).sorted()
+  }
+
+  /// The contents of the regular file `p`, at most `maxBytes` long. Throws when `p` or an ancestor below
+  /// the root is a symlink, `p` is not a regular file (a directory, FIFO or device), or it is longer.
+  /// At most `maxBytes + 1` bytes are read, so a file that grows while read cannot make it unbounded.
+  public func readRegularFile(_ p: RelativePath, maxBytes: Int) throws -> Data {
+    let parent = p.string.split(separator: "/").dropLast().joined(separator: "/")
+    let dir = try realDirectory(RelativePath(parent.isEmpty ? "." : parent))
+    let file = dir.appendingPathComponent(try url(p).lastPathComponent)
+    guard let values = try? Self.freshValues(file), values.isSymbolicLink != true, values.isRegularFile == true
+    else { throw FileSystemError(message: "Not a regular file: \(p.string)") }
+    let handle = try FileHandle(forReadingFrom: file)
+    defer { try? handle.close() }
+    let data = try handle.read(upToCount: maxBytes + 1) ?? Data()
+    guard data.count <= maxBytes else {
+      throw FileSystemError(message: "Larger than \(maxBytes) bytes: \(p.string)", isTooLarge: true)
+    }
+    return data
+  }
+
+  /// The on-disk URL of the directory `dir`, checked one level at a time from the root: each level must
+  /// be a directory and not a symlink.
+  private func realDirectory(_ dir: RelativePath) throws -> URL {
+    if dir.string == "." { return root }
+    let segments = dir.string.split(separator: "/")
+    var current = root
+    for count in 1...segments.count {
+      let prefix = RelativePath(segments.prefix(count).joined(separator: "/"))
+      // The raw on-disk name of this level, as `url(_:)` resolves it.
+      current = current.appendingPathComponent(try url(prefix).lastPathComponent, isDirectory: true)
+      guard let values = try? Self.freshValues(current), values.isSymbolicLink != true, values.isDirectory == true
+      else { throw FileSystemError(message: "Not a directory: \(prefix.string)") }
+    }
+    return current
+  }
+
+  /// Resource values read from disk now, not ones an earlier call cached in the URL.
+  private static func freshValues(_ url: URL) throws -> URLResourceValues {
+    var url = url
+    url.removeAllCachedResourceValues()
+    return try url.resourceValues(forKeys: [.isSymbolicLinkKey, .isDirectoryKey, .isRegularFileKey])
+  }
+
   /// What a walk has found so far.
   struct WalkState {
     var files: [RelativePath: URL] = [:]
@@ -300,6 +374,25 @@ public struct LocalFileSystem: ReadOnlyFileSystem {
     (try? entry.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])).map {
       $0.isDirectory == true && $0.isSymbolicLink != true
     } ?? false
+  }
+
+  /// The signature a valid `CACHEDIR.TAG` starts with (https://bford.info/cachedir/).
+  private static let cacheDirSignature = Data("Signature: 8a477f597d28d172789f06886806bc55".utf8)
+
+  /// Whether `children` hold a regular (not symlinked) `workspace-state.json`, or a `CACHEDIR.TAG` that
+  /// starts with the signature. Only the signature's length is read.
+  private static func hasBuildOutputMarker(_ children: [URL]) -> Bool {
+    children.contains { child in
+      let name = child.lastPathComponent
+      guard name == "workspace-state.json" || name == "CACHEDIR.TAG",
+        let values = try? child.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
+        values.isRegularFile == true, values.isSymbolicLink != true
+      else { return false }
+      if name == "workspace-state.json" { return true }
+      guard let handle = try? FileHandle(forReadingFrom: child) else { return false }
+      defer { try? handle.close() }
+      return (try? handle.read(upToCount: cacheDirSignature.count)) == cacheDirSignature
+    }
   }
 
   private func entries(of dir: URL) throws -> [URL] {
@@ -354,6 +447,7 @@ public struct LocalFileSystem: ReadOnlyFileSystem {
           state.skipped[path] = .unreadable
           continue
         }
+        if rules.skipsMarkedDirectories, Self.hasBuildOutputMarker(children) { continue }
         walkEntries(children, in: path, rules: rules, state: &state)
       } else if values.isRegularFile == true, !rules.excludesFile(path) {
         state.files[path] = entry
