@@ -89,6 +89,7 @@ This writes `repo.cdx.json` (CycloneDX 1.6) and `repo.spdx.json` (SPDX 2.3). `-f
 | `cyclonedx@1.7` | CycloneDX 1.7 | `<name>.cdx.json` |
 | `spdx`, `spdx@2.3` | SPDX 2.3 | `<name>.spdx.json` |
 | `spdx@3.0.1` | SPDX 3.0.1 | `<name>.spdx3.json` |
+| `github` | GitHub Dependency Graph snapshot | `<name>.github.json` |
 
 Every CycloneDX version uses the same file name, so a run takes only one of them. Run Martlet again for a second version. CycloneDX 1.7 has the same content as 1.6. CycloneDX 1.5 has no `acknowledgement` field, so it cannot say whether a license was declared by the package or concluded from its license file. SPDX 3.0.1 leaves out a license it does not know, which is how SPDX 3 says NOASSERTION. Each project's `dependsOn` relationship carries how complete its graph is. A project that is not complete and lists no dependency points at `NoAssertionElement`.
 
@@ -205,6 +206,28 @@ Neither repository carries a LICENSE file. The IDs and metadata are widely treat
 - Dependencies from a Swift package registry (SE-0292) use `pkg:swift/<scope>/<name>`. The purl-spec does not define this form, so it is unverified.
 - Local path dependencies and the root package have no purl. They carry a `file:` identifier only. A local package outside the scan root is skipped with a warning and the section is marked incomplete, because its identifier would depend on where the repository is checked out.
 - npm packages installed from git or a `file:` path have no purl, because a registry purl `pkg:npm/<name>@<version>` would name different code and invite false vulnerability matches. They carry a `file:` identifier for their install location (for example `file:node_modules/lib`), and git sources record the repository and commit as a VCS reference. An http(s) `resolved` URL is a registry install, and gets `pkg:npm/<name>@<version>`, when its path has the registry tarball shape (`/-/`, as on the public registry and most private ones) or it comes from GitHub Packages (`npm.pkg.github.com`). Any other tarball URL may hold any code, so it is treated like a `file:` source. A lockfileVersion 1 file records git, file and tarball sources in place of the version, so there such components have no version. npm workspace members are local code too: they have no purl and carry a `file:` identifier for their directory. Only the members that the root `workspaces` globs declare are project code, whose dependencies count as direct. Any other directory a `file:` dependency links to is an ordinary local package with a `file:` identifier for its directory, and one outside the scan root is skipped with a warning and the section is marked incomplete.
+
+## GitHub Dependency Graph
+
+Pass `-f github` to write a [GitHub Dependency Graph snapshot](https://docs.github.com/en/rest/dependency-graph/dependency-submission) instead of an SBOM:
+
+```sh
+martlet scan . --no-swift -f github -o out/
+```
+
+The file is `<name>.github.json`. It contains one manifest entry per lock file (one per `Inventory.Section`), keyed by the lock file's path. Each entry lists its resolved packages, keyed by their full package URL, with `relationship` (`direct` or `indirect`) and `scope` (`runtime` or `development`). First-party components without a package URL are omitted.
+
+The snapshot omits `sha`, `ref`, and `job`; those values are only known at workflow-run time. The workflow sets them with `jq` before calling the submission API:
+
+```sh
+jq '.sha = "${{ github.sha }}" | .ref = "${{ github.ref }}" | .job = {"id": "${{ github.run_id }}", "correlator": "martlet"}' \
+  out/repo.github.json | \
+  curl -X POST \
+    -H "Authorization: Bearer $GITHUB_TOKEN" \
+    -H "Content-Type: application/json" \
+    "https://api.github.com/repos/${{ github.repository }}/dependency-graph/snapshots" \
+    -d @-
+```
 
 ## CBOM
 

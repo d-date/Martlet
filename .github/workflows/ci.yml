@@ -137,6 +137,18 @@ jobs:
           test -e "${files[0]}"
           .venv-jsonschema/bin/check-jsonschema --schemafile spdx-json-schema.json "${files[@]}"
 
+      - name: Generate and validate GitHub snapshot
+        run: |
+          .build/release/martlet scan Tests/Fixtures/repos/mono --no-swift -f github -o out/github
+          SOURCE_DATE_EPOCH=1700000000 .build/release/martlet scan Tests/Fixtures/repos/mono --no-swift -f github -o out/github-again
+          cmp out/github/mono.github.json out/github-again/mono.github.json
+          # sha, ref, and job are set by the workflow; add placeholders for schema validation.
+          jq '.sha = "0000000000000000000000000000000000000000" | .ref = "refs/heads/main" | .job = {"id": "0", "correlator": "martlet"}' \
+            out/github/mono.github.json > out/github/mono-validated.github.json
+          .venv-jsonschema/bin/check-jsonschema \
+            --schemafile Tests/Fixtures/schemas/github-dependency-snapshot.schema.json \
+            out/github/mono-validated.github.json
+
       - name: Generate and validate CBOM
         run: |
           .build/release/martlet scan Tests/Fixtures/repos/crypto --no-swift -f cbom -o out/crypto

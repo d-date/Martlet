@@ -37,3 +37,4 @@ Notes:
 - Tests load fixtures through `fixture(_:)` in `Tests/MartletCatalogersTests/TestSupport.swift` (resolved via `#filePath`).
 - `licenses/` files are byte-for-byte copies of the blobs at the listed commits (read from local clones of those repositories with `git show <commit>:<path>`).
 - npm fixtures: `lock-v1.json` has sha1 integrities and nested `dependencies`; `lock-v2.json` has aliased installs (`string-width-cjs`); `lock-v3-workspaces.json` supplies both the workspace-link and the multiple-versions tests (no hand-written lock was needed).
+- `schemas/github-dependency-snapshot.schema.json`: JSON Schema of the `POST /repos/{owner}/{repo}/dependency-graph/snapshots` request body, derived from <https://docs.github.com/en/rest/dependency-graph/dependency-submission?apiVersion=2022-11-28>.
