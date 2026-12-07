@@ -206,6 +206,21 @@ import Testing
     #expect(inv.assets[Algorithms.ecdsa(curve: .p256).id] == nil)
   }
 
+  @Test func javaLiteralThatStartsAnExpressionIsNotTheAlgorithm() {
+    let inv = inventory(
+      #"""
+      MessageDigest.getInstance("SHA-256".replace("256", "512"));
+      new ECGenParameterSpec("secp256r1".replace("256", "384"));
+      """#, detector: .java)
+    #expect(inv.assets[Algorithms.hash(.sha256).id] == nil)
+    #expect(inv.assets[Algorithms.ecKey(curve: .p256).id] == nil)
+  }
+
+  @Test func javaProviderOverloadStillMatches() {
+    let inv = inventory(#"MessageDigest.getInstance("SHA-256", "BC");"#, detector: .java)
+    #expect(inv.assets[Algorithms.hash(.sha256).id] != nil)
+  }
+
   // MARK: - Kotlin
 
   @Test func kotlinCipherGetInstance() {

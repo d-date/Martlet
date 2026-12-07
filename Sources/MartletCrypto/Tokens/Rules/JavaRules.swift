@@ -19,7 +19,7 @@ private let jcaInstanceRules: [TokenRule] = jcaFactories.flatMap { factory -> [T
   [
     // Factory.getInstance("AES/GCM/NoPadding")
     TokenRule(
-      pattern: [.id(factory), .punct("."), .id("getInstance"), .punct("("), .captureString],
+      pattern: [.id(factory), .punct("."), .id("getInstance"), .punct("("), .captureString, .punct(")")],
       build: { caps, l, p in
         guard let name = caps.first, let result = parseJCA(name, factory: factory) else {
           return CryptoDetection()
@@ -44,7 +44,7 @@ private let jcaInstanceRules: [TokenRule] = jcaFactories.flatMap { factory -> [T
 private let javaECRules: [TokenRule] = [
   // new ECGenParameterSpec("secp256r1") — curve name
   TokenRule(
-    pattern: [.id("ECGenParameterSpec"), .punct("("), .captureString],
+    pattern: [.id("ECGenParameterSpec"), .punct("("), .captureString, .punct(")")],
     build: { caps, l, p in
       guard let curveName = caps.first, let curve = ecCurveFromJCA(curveName) else {
         return CryptoDetection()
