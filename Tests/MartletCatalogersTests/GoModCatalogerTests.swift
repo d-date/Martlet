@@ -211,3 +211,11 @@ private let incomplete = Completeness.incomplete(reason: "go.mod has no dependen
     Issue.record("wrong error: \(error)")
   }
 }
+
+@Test func goModReadsCRLF() throws {
+  let r = try run(content: "module example.com/m\r\n\r\nrequire (\r\n\tgolang.org/x/crypto v0.30.0\r\n\tgolang.org/x/sys v0.28.0 // indirect\r\n)\r\n")
+  #expect(r.components.compactMap { $0.purl?.description } == [
+    "pkg:golang/golang.org/x/crypto@v0.30.0", "pkg:golang/golang.org/x/sys@v0.28.0",
+  ])
+  #expect(r.roots.count == 1)
+}

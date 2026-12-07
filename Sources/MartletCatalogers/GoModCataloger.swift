@@ -116,7 +116,7 @@ private struct ParsedGoMod {
     var requires: [Require] = []
     var replaces: [ReplaceKey: Replacement] = [:]
 
-    let lines = text.components(separatedBy: "\n")
+    let lines = text.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
     var i = 0
 
     while i < lines.count {
