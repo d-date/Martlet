@@ -1,0 +1,142 @@
+import Foundation
+import MartletModel
+
+/// Reads `packages.lock.json` (NuGet lock file format version 1 and 2) into a full graph.
+///
+/// Each `dependencies` section is keyed by TFM (target framework moniker), optionally with a RID
+/// (runtime identifier) suffix like `net8.0/win-x64`. One component is produced per unique
+/// (id, resolved version) pair, merged across all TFM and TFM/RID sections.
+public struct NuGetPackagesLockCataloger: Cataloger {
+  public init() {}
+
+  public var ecosystem: Ecosystem { .nuget }
+
+  public func accepts(_ path: RelativePath) -> Bool {
+    path.lastComponent == "packages.lock.json"
+  }
+
+  public func catalog(_ file: InputFile, in fs: some ReadOnlyFileSystem) throws -> CatalogResult {
+    let fileName = file.path.lastComponent
+    let lock: Lock
+    do {
+      lock = try JSONDecoder().decode(Lock.self, from: file.data)
+    } catch {
+      throw CatalogerError.malformed("\(fileName): \(plainDescription(error))")
+    }
+
+    // "lowercased(id)@version" → ComponentID; deduplicates across TFM sections.
+    var mergeKeys: [String: ComponentID] = [:]
+    var components: [ComponentID: Component] = [:]
+    var roots: Set<ComponentID> = []
+    var edges: [ComponentID: Set<ComponentID>] = [:]
+
+    // Pass 1: build components and collect roots.
+    for (_, packages) in lock.dependencies {
+      for (id, entry) in packages {
+        if entry.isProject {
+          // ponytail: project path is not in the lock file; use lowercase id as the stable local path.
+          // This matches how NuGet normalises ids and gives a deterministic ComponentID.
+          let localPath = RelativePath(id.lowercased())
+          let compID = ComponentID.local(localPath)
+          if components[compID] == nil {
+            components[compID] = Component(
+              id: compID, name: id, scope: .required, foundIn: [file.path])
+          }
+          roots.insert(compID)
+        } else if let resolved = entry.resolved {
+          let mergeKey = "\(id.lowercased())@\(resolved)"
+          let purl = PackageURL.nuget(id: id, version: resolved)
+          let compID: ComponentID
+          if let existing = mergeKeys[mergeKey] {
+            compID = existing
+          } else {
+            compID = .purl(purl)
+            mergeKeys[mergeKey] = compID
+          }
+
+          var hashes: Set<Hash> = []
+          if let contentHash = entry.contentHash, let h = sha512Hash(from: contentHash) {
+            hashes.insert(h)
+          }
+
+          let incoming = Component(
+            id: compID, purl: purl, name: id, version: resolved,
+            scope: .required, hashes: hashes, foundIn: [file.path])
+
+          if var existing = components[compID] {
+            existing.hashes.formUnion(incoming.hashes)
+            existing.foundIn.formUnion(incoming.foundIn)
+            components[compID] = existing
+          } else {
+            components[compID] = incoming
+          }
+
+          if entry.isDirect {
+            roots.insert(compID)
+          }
+        }
+      }
+    }
+
+    // Pass 2: build edges within each TFM section.
+    for (_, packages) in lock.dependencies {
+      // Map lowercase(id) → ComponentID for this TFM section.
+      var tfmLookup: [String: ComponentID] = [:]
+      for (id, entry) in packages {
+        let lowerId = id.lowercased()
+        if entry.isProject {
+          tfmLookup[lowerId] = ComponentID.local(RelativePath(lowerId))
+        } else if let resolved = entry.resolved {
+          if let compID = mergeKeys["\(lowerId)@\(resolved)"] {
+            tfmLookup[lowerId] = compID
+          }
+        }
+      }
+
+      for (id, entry) in packages {
+        guard let deps = entry.dependencies, !deps.isEmpty else { continue }
+        let lowerId = id.lowercased()
+        guard let fromID = tfmLookup[lowerId] else { continue }
+        for (depId, _) in deps {
+          if let toID = tfmLookup[depId.lowercased()], toID != fromID {
+            edges[fromID, default: []].insert(toID)
+          }
+        }
+      }
+    }
+
+    return CatalogResult(
+      ecosystem: .nuget, source: file.path, roots: roots.sorted(),
+      components: components.values.sorted { $0.id < $1.id }, edges: edges,
+      completeness: .complete, diagnostics: [],
+      project: file.path.directory)
+  }
+}
+
+// MARK: - Helpers
+
+/// Decodes a NuGet `contentHash` (base64 SHA-512) into a `Hash`. Returns `nil` for invalid input.
+private func sha512Hash(from base64: String) -> Hash? {
+  guard let data = Data(base64Encoded: base64), data.count == 64 else { return nil }
+  let hex = data.map { String(format: "%02x", $0) }.joined()
+  return Hash(algorithm: .sha512, hex: hex)
+}
+
+// MARK: - Lock file schema
+
+private struct Lock: Decodable {
+  let version: Int
+  let dependencies: [String: [String: PackageEntry]]
+}
+
+private struct PackageEntry: Decodable {
+  let type: String
+  let resolved: String?
+  let contentHash: String?
+  let dependencies: [String: String]?
+
+  /// True for entries declared directly in the project file; CentralTransitive is managed
+  /// via Directory.Packages.props and is transitive, not a project-declared root.
+  var isDirect: Bool { type == "Direct" }
+  var isProject: Bool { type == "Project" }
+}
