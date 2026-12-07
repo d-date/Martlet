@@ -16,7 +16,7 @@ private let lodash = ComponentID(rawValue: "pkg:npm/lodash@4.17.20")
   func license(_ purl: String) -> LicenseInfo? { doc.inventory.components[ComponentID(rawValue: purl)]?.license }
   #expect(license("pkg:swift/github.com/apple/swift-argument-parser@1.8.2")?.concluded == "Apache-2.0 WITH Swift-exception")
   #expect(license("pkg:swift/github.com/apple/swift-log@1.17.2")?.concluded == nil)  // stale checkout
-  #expect(license("pkg:npm/lodash@4.17.20") == LicenseInfo(declared: "MIT", concluded: nil))
+  #expect(license("pkg:npm/lodash@4.17.20") == LicenseInfo(declared: "MIT", inconclusive: true))
   #expect(license("pkg:npm/is-number@7.0.0")?.concluded == "MIT")
   #expect(!doc.diagnostics.contains { $0.message.hasPrefix("License file not read") })
   // The installed lodash is 4.17.21, not the pinned 4.17.20.
@@ -68,7 +68,7 @@ func installOfAnotherPackageOrVersionConcludesNothing(_ packageJSON: String) thr
     "LICENSE": try Data(contentsOf: licenses.appendingPathComponent("Yams.LICENSE")),
     "package.json": Data(packageJSON.utf8),
   ])
-  #expect(r.components[0].license == LicenseInfo(declared: "MIT", concluded: nil))
+  #expect(r.components[0].license == LicenseInfo(declared: "MIT", inconclusive: true))
   #expect(r.diagnostics.map(\.severity) == [.note])
   #expect(r.diagnostics.first?.source == RelativePath("node_modules/lodash/package.json"))
 }
@@ -79,7 +79,7 @@ func installOfAnotherPackageOrVersionConcludesNothing(_ packageJSON: String) thr
   try write(
     try Data(contentsOf: licenses.appendingPathComponent("Yams.LICENSE")), to: "node_modules/lodash/LICENSE", in: root)
   let r = LicenseEnricher.enrich(lodashResult(), in: LocalFileSystem(root: root), sourcePackages: nil)
-  #expect(r.components[0].license == LicenseInfo(declared: "MIT", concluded: nil))
+  #expect(r.components[0].license == LicenseInfo(declared: "MIT", inconclusive: true))
   #expect(r.diagnostics.map(\.severity) == [.note])
 }
 
@@ -101,7 +101,7 @@ private func enrichTwoInstalls(_ a: Data, _ b: Data) throws -> CatalogResult {
   let r = try enrichTwoInstalls(
     try Data(contentsOf: licenses.appendingPathComponent("Yams.LICENSE")),
     try Data(contentsOf: licenses.appendingPathComponent("swift-nio.LICENSE.txt")))
-  #expect(r.components[0].license == LicenseInfo(declared: "MIT", concluded: nil))
+  #expect(r.components[0].license == LicenseInfo(declared: "MIT", inconclusive: true))
   #expect(r.diagnostics.map(\.severity) == [.note])
   #expect(r.diagnostics.first?.message.contains(lodash.rawValue) == true)
   #expect(r.diagnostics.first?.message.hasSuffix("Apache-2.0, MIT") == true)
@@ -119,7 +119,7 @@ private func enrichTwoInstalls(_ a: Data, _ b: Data) throws -> CatalogResult {
     "LICENSE-MIT": try Data(contentsOf: licenses.appendingPathComponent("Yams.LICENSE")),
     "LICENSE-APACHE": try Data(contentsOf: licenses.appendingPathComponent("swift-nio.LICENSE.txt")),
   ])
-  #expect(r.components[0].license == LicenseInfo(declared: "MIT", concluded: nil))
+  #expect(r.components[0].license == LicenseInfo(declared: "MIT", inconclusive: true))
   #expect(r.diagnostics.isEmpty)
 }
 
@@ -143,7 +143,7 @@ func otherNamesAreNotRead(_ name: String) throws {
 
 @Test func unmatchedFileGetsNoDiagnostic() throws {
   let r = try enrich(["LICENSE": Data("All rights reserved.".utf8)])
-  #expect(r.components[0].license == LicenseInfo(declared: "MIT", concluded: nil))
+  #expect(r.components[0].license == LicenseInfo(declared: "MIT", inconclusive: true))
   #expect(r.diagnostics.isEmpty)
 }
 
@@ -170,7 +170,7 @@ func otherNamesAreNotRead(_ name: String) throws {
 
 @Test func oversizedLicenseGetsNote() throws {
   let r = try enrich(["LICENSE": Data(repeating: 0x61, count: LicenseEnricher.maxLicenseFileBytes + 1)])
-  #expect(r.components[0].license == LicenseInfo(declared: "MIT", concluded: nil))
+  #expect(r.components[0].license == LicenseInfo(declared: "MIT", inconclusive: true))
   #expect(r.diagnostics.map(\.severity) == [.note])
   #expect(r.diagnostics.first?.source == RelativePath("node_modules/lodash/LICENSE"))
 }
@@ -252,7 +252,7 @@ func otherNamesAreNotRead(_ name: String) throws {
 
   // Two installs of one version disagree, so neither is trusted; the declared license stays.
   let doc = try await scanner.scan()
-  #expect(doc.inventory.components[isNumber]?.license == LicenseInfo(declared: "MIT", concluded: nil))
+  #expect(doc.inventory.components[isNumber]?.license == LicenseInfo(declared: "MIT", inconclusive: true))
   #expect(doc.diagnostics.contains { $0.severity == .note && $0.message.contains(isNumber.rawValue) })
 
   // Each project on its own has one install, so its document still concludes.
@@ -260,4 +260,17 @@ func otherNamesAreNotRead(_ name: String) throws {
   #expect(split.documents.map { $0.document.inventory.components[isNumber]?.license?.concluded } == [
     "MIT", "Apache-2.0", "MIT",
   ])
+}
+
+@Test func conflictInOneLockfileVetoesAnotherLockfilesConclusion() throws {
+  let mit = try Data(contentsOf: licenses.appendingPathComponent("Yams.LICENSE"))
+  let apache = try Data(contentsOf: licenses.appendingPathComponent("swift-nio.LICENSE.txt"))
+  let a = try enrichTwoInstalls(mit, apache)
+  let b = try enrich(["LICENSE": mit])
+  #expect(b.components[0].license?.concluded == "MIT")
+  for results in [[a, b], [b, a]] {
+    let doc = DocumentAssembler.assemble(results: results, rootName: "root", includeDev: true)
+    #expect(doc.inventory.components[lodash]?.license?.concluded == nil)
+    #expect(doc.inventory.components[lodash]?.license?.declared == "MIT")
+  }
 }

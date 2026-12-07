@@ -156,9 +156,13 @@ public struct Inventory: Sendable, Equatable {
         < (removingUserinfo($1.url), $1.revision == nil ? 1 : 0, $1.revision ?? "", $1.url)
     }
     if existing.license != nil || incoming.license != nil {
+      let a = existing.license?.concluded
+      let b = incoming.license?.concluded
       existing.license = LicenseInfo(
         declared: Self.smaller(existing.license?.declared, incoming.license?.declared),
-        concluded: Self.smaller(existing.license?.concluded, incoming.license?.concluded))
+        concluded: Self.smaller(a, b),
+        inconclusive: existing.license?.inconclusive == true || incoming.license?.inconclusive == true
+          || (a != nil && b != nil && a != b))
     }
     components[incoming.id] = existing
   }
@@ -168,7 +172,8 @@ public struct Inventory: Sendable, Equatable {
   }
 
   /// Merge rules are commutative so the result does not depend on input order: evidence is
-  /// unioned, `scope` is the max, and scalar fields take the smaller non-nil value.
+  /// unioned, `scope` is the max, and scalar fields take the smaller non-nil value, except that a
+  /// license concluded two different ways, or inconclusive anywhere, is concluded nowhere.
   public mutating func merge(_ r: CatalogResult) {
     for incoming in r.components { insert(incoming) }
     for (from, tos) in r.edges { edges[from, default: []].formUnion(tos) }

@@ -16,8 +16,7 @@ public enum DocumentAssembler {
     let renamesTop = top == RelativePath(".")
     // Inventory merging is order-independent; diagnostics are not, so fix their order here.
     let ordered = results.sorted { ($0.source, $0.ecosystem) < ($1.source, $1.ecosystem) }
-    let (pruned, conflicts) = withoutConflictingConclusions(
-      ordered.map { prune($0, includeDev: includeDev, topID: topID, rootName: renamesTop ? rootName : nil) })
+    let pruned = ordered.map { prune($0, includeDev: includeDev, topID: topID, rootName: renamesTop ? rootName : nil) }
 
     var inventory = Inventory()
     for r in pruned { inventory.merge(r) }
@@ -42,36 +41,23 @@ public enum DocumentAssembler {
 
     return SBOMDocument(
       root: inventory.components[topID]!, inventory: inventory,
-      diagnostics: ordered.flatMap(\.diagnostics) + conflicts)
+      diagnostics: ordered.flatMap(\.diagnostics) + conflictNotes(pruned))
   }
 
-  /// `results` with no concluded license on a component whose installs conclude different ones (the
-  /// merge would keep the smaller), and a note for each such component.
-  private static func withoutConflictingConclusions(_ results: [CatalogResult]) -> ([CatalogResult], [Diagnostic]) {
+  /// A note for each component whose results conclude different licenses; the merge concludes none.
+  private static func conflictNotes(_ results: [CatalogResult]) -> [Diagnostic] {
     var concluded: [ComponentID: Set<String>] = [:]
     for r in results {
       for c in r.components {
         if let expression = c.license?.concluded { concluded[c.id, default: []].insert(expression) }
       }
     }
-    let conflicting = concluded.filter { $0.value.count > 1 }
-    guard !conflicting.isEmpty else { return (results, []) }
-    let cleared = results.map { r in
-      r.replacing(
-        components: r.components.map { c in
-          guard conflicting[c.id] != nil, let license = c.license else { return c }
-          var cleared = c
-          cleared.license = license.declared.map { LicenseInfo(declared: $0) }
-          return cleared
-        })
-    }
-    let notes = conflicting.keys.sorted().map { id in
+    return concluded.filter { $0.value.count > 1 }.sorted { $0.key < $1.key }.map { id, expressions in
       Diagnostic(
         severity: .note, source: nil,
         message: "Installs of \(id.rawValue) have license files that conclude different licenses: "
-          + conflicting[id]!.sorted().joined(separator: ", "))
+          + expressions.sorted().joined(separator: ", "))
     }
-    return (cleared, notes)
   }
 
   /// Without `includeDev`, drops this result's `.optional` components (npm dev dependencies, and Swift test
