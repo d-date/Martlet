@@ -1,8 +1,14 @@
 import Foundation
 import MartletModel
 
-public enum CycloneDXVersion: String, Sendable {
-  case v1_6 = "1.6"
+/// The CycloneDX versions Martlet writes. 1.7 has the same content as 1.6; 1.5 has no license
+/// `acknowledgement`, so it cannot tell a declared license from a concluded one.
+public enum CycloneDXVersion: String, Sendable, CaseIterable, Comparable {
+  case v1_5 = "1.5", v1_6 = "1.6", v1_7 = "1.7"
+
+  public static func < (lhs: CycloneDXVersion, rhs: CycloneDXVersion) -> Bool {
+    allCases.firstIndex(of: lhs)! < allCases.firstIndex(of: rhs)!
+  }
 }
 
 /// Writes an `SBOMDocument` as CycloneDX JSON. Every array is sorted, so equal input gives equal bytes.
@@ -34,7 +40,8 @@ public struct CycloneDXEncoder: Sendable {
       // Only the root and project directories are first-party; a local product or path dependency
       // is a dependency and keeps its scope.
       return CDXComponent(
-        c, isFirstParty: c.id == doc.root.id || projectSections[c.id] != nil, extraProperties: completeness,
+        c, isFirstParty: c.id == doc.root.id || projectSections[c.id] != nil,
+        acknowledgesLicenses: version != .v1_5, extraProperties: completeness,
         children: children[c.id, default: []].sorted { $0.id < $1.id }.map(convert))
     }
 
@@ -129,7 +136,10 @@ private struct CDXComponent: Encodable {
     case type, name, version, purl, scope, hashes, licenses, externalReferences, properties, components
   }
 
-  init(_ c: Component, isFirstParty: Bool, extraProperties: [CDXProperty], children: [CDXComponent]) {
+  init(
+    _ c: Component, isFirstParty: Bool, acknowledgesLicenses: Bool, extraProperties: [CDXProperty],
+    children: [CDXComponent]
+  ) {
     bomRef = c.id.rawValue
     type = c.kind.rawValue
     name = c.name
@@ -145,7 +155,7 @@ private struct CDXComponent: Encodable {
         }
       }
     hashes = c.hashes.isEmpty ? nil : c.hashes.sorted().map { CDXHash(alg: $0.algorithm.rawValue, content: $0.hex) }
-    licenses = c.license.flatMap(CDXLicenseChoice.choices)
+    licenses = c.license.flatMap { CDXLicenseChoice.choices($0, acknowledged: acknowledgesLicenses) }
     externalReferences = c.vcs.map { [CDXExternalReference(url: publishableVCSURL($0.url))] }
     let revision = c.vcs?.revision.map { [CDXProperty(name: "martlet:vcs-revision", value: $0)] } ?? []
     let allProperties = (revision + extraProperties).sorted { ($0.name, $0.value) < ($1.name, $1.value) }
@@ -175,11 +185,12 @@ private enum CDXLicenseChoice: Encodable {
   case expression(String, concluded: Bool)
   case named(String, concluded: Bool)
 
-  static func choices(_ info: LicenseInfo) -> [CDXLicenseChoice]? {
-    let entries = [info.declared.map { ($0, false) }, info.concluded.map { ($0, true) }].compactMap { $0 }
+  /// Without `acknowledged` (CycloneDX 1.5) no entry is marked concluded; the entries are the same.
+  static func choices(_ info: LicenseInfo, acknowledged: Bool) -> [CDXLicenseChoice]? {
+    let entries = [info.declared.map { ($0, false) }, info.concluded.map { ($0, acknowledged) }].compactMap { $0 }
     if entries.isEmpty { return nil }
     if let declared = info.declared, declared == info.concluded, isSPDXExpression(declared) {
-      return [.expression(declared, concluded: true)]
+      return [.expression(declared, concluded: acknowledged)]
     }
     if entries.count == 1, isSPDXExpression(entries[0].0) {
       return [.expression(entries[0].0, concluded: entries[0].1)]

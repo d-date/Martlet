@@ -1,4 +1,3 @@
-import Crypto
 import Foundation
 import MartletModel
 
@@ -67,66 +66,6 @@ public struct SPDX23Encoder: Sendable {
   }
 }
 
-private func isBlank(_ text: String) -> Bool { text.allSatisfy(\.isWhitespace) }
-
-/// True for license text that cannot be written as is. An expression naming a LicenseRef or
-/// DocumentRef needs that ref's text, which Martlet does not have, so it is extracted whole.
-private func needsLicenseRef(_ text: String) -> Bool {
-  !isBlank(text) && !(isSPDXExpression(text) && !text.contains("LicenseRef-") && !text.contains("DocumentRef-"))
-}
-
-/// Keeps RFC 3986 unreserved characters; everything else becomes `-`.
-private func urlSafe(_ name: String) -> String {
-  String(name.map { $0.isASCII && ($0.isLetter || $0.isNumber || "-._~".contains($0)) ? $0 : "-" })
-}
-
-/// Maps each raw value to `prefix` + the value with every character outside `[A-Za-z0-9.-]` replaced by
-/// `-`. When several values map to the same id (ignoring case), each of them gets `-` + the first 8 hex
-/// digits of the SHA-256 of its raw value. If a suffixed id still equals another id, every suffix
-/// grows to 16 digits. If even that collides, raw values are taken in sorted order and each id already
-/// taken gets `-2`, `-3`, ... appended until it is free.
-private func spdxIdentifiers(prefix: String, for raws: [String]) -> [String: String] {
-  func sanitized(_ raw: String) -> String {
-    prefix + String(raw.map { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "." || $0 == "-") ? $0 : "-" })
-  }
-  func digest(_ raw: String, hexDigits: Int) -> String {
-    SHA256.hash(data: Data(raw.utf8)).prefix(hexDigits / 2).map { String(format: "%02x", $0) }.joined()
-  }
-  let groups = Dictionary(grouping: Set(raws)) { sanitized($0).lowercased() }
-  var ids: [String: String] = [:]
-  for hexDigits in [8, 16] {
-    ids = [:]
-    for members in groups.values {
-      for raw in members {
-        ids[raw] = members.count == 1 ? sanitized(raw) : sanitized(raw) + "-" + digest(raw, hexDigits: hexDigits)
-      }
-    }
-    if Set(ids.values.map { $0.lowercased() }).count == ids.count { return ids }
-  }
-  var taken: Set<String> = []
-  for raw in ids.keys.sorted() {
-    var id = ids[raw]!
-    var n = 2
-    while taken.contains(id.lowercased()) {
-      id = ids[raw]! + "-\(n)"
-      n += 1
-    }
-    taken.insert(id.lowercased())
-    ids[raw] = id
-  }
-  return ids
-}
-
-/// `git+<url>[@<revision>]` when spdx-tools accepts it as a download location (a dotted host with a
-/// 2-5 letter TLD), otherwise NOASSERTION.
-private func downloadLocation(_ vcs: VCSReference?) -> String {
-  guard let vcs else { return "NOASSERTION" }
-  let location = "git+" + publishableVCSURL(vcs.url) + (vcs.revision.map { "@" + $0 } ?? "")
-  let accepted = /git\+(https?|ssh|git):\/\/(git@)?[a-z0-9]+([\-.][a-z0-9]+)*\.[a-z]{2,5}(:[0-9]{1,5})?(\/.*)?/
-    .ignoresCase()
-  return location.wholeMatch(of: accepted) == nil ? "NOASSERTION" : location
-}
-
 // MARK: - Wire format (the subset of the SPDX 2.3 schema Martlet writes)
 
 private struct SPDXDocument: Encodable {
@@ -164,7 +103,7 @@ private struct SPDXPackage: Encodable {
     name = c.name
     SPDXID = spdxID
     versionInfo = c.version
-    downloadLocation = MartletEncoders.downloadLocation(c.vcs)
+    downloadLocation = gitDownloadLocation(c.vcs) ?? "NOASSERTION"
     licenseConcluded = concluded
     licenseDeclared = declared
     checksums = c.hashes.isEmpty ? nil : c.hashes.sorted().map(SPDXChecksum.init)

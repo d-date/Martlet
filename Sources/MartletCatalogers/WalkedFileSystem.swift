@@ -28,6 +28,11 @@ public struct WalkedFileSystem: ReadOnlyFileSystem {
     return try base.read(p)
   }
 
+  public func readRegularFile(_ p: RelativePath, maxBytes: Int) throws -> Data {
+    guard status(p) == .file else { throw NotListed(path: p) }
+    return try base.readRegularFile(p, maxBytes: maxBytes)
+  }
+
   struct NotListed: Error { let path: RelativePath }
 
   public func exists(_ p: RelativePath) -> Bool { status(p) != .absent }

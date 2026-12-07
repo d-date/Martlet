@@ -21,7 +21,7 @@ private func nativeDocument() throws -> SBOMDocument {
   let doc = try nativeDocument()
   #expect(doc.diagnostics.count == 1)
   #expect(doc.diagnostics.allSatisfy { $0.severity == .note })
-  #expect(!ScanCommand.shouldFail(.warning, doc))
+  #expect(!ScanCommand.shouldFail(.warning, sections: doc.inventory.sections, diagnostics: doc.diagnostics))
   #expect(ScanCommand.diagnosticLines(doc.diagnostics).allSatisfy { $0.hasPrefix("note: Package.swift: ") })
 }
 
@@ -30,7 +30,7 @@ private func nativeDocument() throws -> SBOMDocument {
   let doc = SBOMDocument(
     root: native.root, inventory: native.inventory,
     diagnostics: native.diagnostics + [Diagnostic(severity: .warning, source: nil, message: "w")])
-  #expect(ScanCommand.shouldFail(.warning, doc))
+  #expect(ScanCommand.shouldFail(.warning, sections: doc.inventory.sections, diagnostics: doc.diagnostics))
 }
 
 @Test func incompleteSectionWithoutWarningsTripsFailOnWarning() throws {
@@ -43,6 +43,6 @@ private func nativeDocument() throws -> SBOMDocument {
     in: InMemoryFileSystem([:]))
   let doc = DocumentAssembler.assemble(results: [pins], rootName: "sample", includeDev: false)
   #expect(doc.diagnostics.isEmpty)
-  #expect(ScanCommand.shouldFail(.incomplete, doc))
-  #expect(ScanCommand.shouldFail(.warning, doc))
+  #expect(ScanCommand.shouldFail(.incomplete, sections: doc.inventory.sections, diagnostics: doc.diagnostics))
+  #expect(ScanCommand.shouldFail(.warning, sections: doc.inventory.sections, diagnostics: doc.diagnostics))
 }

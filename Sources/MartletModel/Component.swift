@@ -58,12 +58,16 @@ public struct Hash: Hashable, Comparable, Sendable {
 
 /// SPDX expression strings.
 public struct LicenseInfo: Hashable, Sendable {
-  public var declared: String?
-  public var concluded: String?
+  public private(set) var declared: String?
+  public private(set) var concluded: String?
+  /// Some copy's license files settle no conclusion, so none is drawn from any copy; merging keeps this.
+  public private(set) var inconclusive: Bool
 
-  public init(declared: String? = nil, concluded: String? = nil) {
+  /// `concluded` is dropped when `inconclusive`.
+  public init(declared: String? = nil, concluded: String? = nil, inconclusive: Bool = false) {
     self.declared = declared
-    self.concluded = concluded
+    self.concluded = inconclusive ? nil : concluded
+    self.inconclusive = inconclusive
   }
 }
 

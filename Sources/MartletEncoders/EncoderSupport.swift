@@ -1,3 +1,6 @@
+import Crypto
+import Foundation
+import MartletLicenses
 import MartletModel
 
 // Helpers shared by the encoders.
@@ -44,6 +47,100 @@ private func percentEncodingURIPath(_ path: String) -> String {
     }
   }
   return String(decoding: out, as: UTF8.self)
+}
+
+// MARK: - SPDX identifiers
+
+func isBlank(_ text: String) -> Bool { text.allSatisfy(\.isWhitespace) }
+
+/// True for license text that cannot be written as is. An expression naming a LicenseRef or
+/// DocumentRef needs that ref's text, which Martlet does not have, so it is extracted whole.
+func needsLicenseRef(_ text: String) -> Bool {
+  !isBlank(text) && !(isSPDXExpression(text) && !text.contains("LicenseRef-") && !text.contains("DocumentRef-"))
+}
+
+/// Keeps RFC 3986 unreserved characters; everything else becomes `-`.
+func urlSafe(_ name: String) -> String {
+  String(name.map { $0.isASCII && ($0.isLetter || $0.isNumber || "-._~".contains($0)) ? $0 : "-" })
+}
+
+/// Maps each raw value to `prefix` + the value with every character outside `[A-Za-z0-9.-]` replaced by
+/// `-`, made unique by `disambiguated`.
+func spdxIdentifiers(prefix: String, for raws: [String]) -> [String: String] {
+  disambiguated(raws) { raw in
+    prefix + String(raw.map { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "." || $0 == "-") ? $0 : "-" })
+  }
+}
+
+/// The output file name stem of each `--split` project: its path segments joined with `-`, every
+/// character outside `[A-Za-z0-9._-]` replaced by `_`, and `root` for the scan root; made unique by
+/// `disambiguated` over the path strings, so equal input gives equal names whatever the order.
+/// A stem longer than `maxSanitizedStemBytes` is cut and suffixed with a hash of its path before
+/// `disambiguated` runs, so the final names are checked for uniqueness and still fit a 255-byte file name.
+public func outputSlugs(_ projects: [RelativePath]) -> [RelativePath: String] {
+  let slugs = disambiguated(projects.map(\.string)) { path in
+    guard path != "." else { return "root" }
+    return bounded(
+      path.split(separator: "/").map { segment in
+        String(segment.map { $0.isASCII && ($0.isLetter || $0.isNumber || "._-".contains($0)) ? $0 : "_" })
+      }.joined(separator: "-"), path: path)
+  }
+  return Dictionary(uniqueKeysWithValues: Set(projects).map { ($0, slugs[$0.string]!) })
+}
+
+/// 255 bytes, less `.` and a 16-byte format suffix, less 24 for the suffix `disambiguated` may add
+/// (`-` + 16 hex digits, then `-N`).
+private let maxSanitizedStemBytes = 255 - 1 - 16 - 24
+
+/// `slug` when it fits `maxSanitizedStemBytes`; otherwise its ASCII prefix and `-` + 8 hex digits of the
+/// SHA-256 of `path`. Sanitized slugs are ASCII, so cutting bytes never splits a character.
+private func bounded(_ slug: String, path: String) -> String {
+  guard slug.utf8.count > maxSanitizedStemBytes else { return slug }
+  let hash = SHA256.hash(data: Data(path.utf8)).prefix(4).map { String(format: "%02x", $0) }.joined()
+  return slug.prefix(maxSanitizedStemBytes - 9) + "-" + hash
+}
+
+/// Maps each raw value to `sanitized(raw)`. When several values map to the same name (ignoring case),
+/// each of them gets `-` + the first 8 hex digits of the SHA-256 of its raw value. If a suffixed name
+/// still equals another name, every suffix grows to 16 digits. If even that collides, raw values are
+/// taken in sorted order and each name already taken gets `-2`, `-3`, ... appended until it is free.
+private func disambiguated(_ raws: [String], _ sanitized: (String) -> String) -> [String: String] {
+  func digest(_ raw: String, hexDigits: Int) -> String {
+    SHA256.hash(data: Data(raw.utf8)).prefix(hexDigits / 2).map { String(format: "%02x", $0) }.joined()
+  }
+  let groups = Dictionary(grouping: Set(raws)) { sanitized($0).lowercased() }
+  var ids: [String: String] = [:]
+  for hexDigits in [8, 16] {
+    ids = [:]
+    for members in groups.values {
+      for raw in members {
+        ids[raw] = members.count == 1 ? sanitized(raw) : sanitized(raw) + "-" + digest(raw, hexDigits: hexDigits)
+      }
+    }
+    if Set(ids.values.map { $0.lowercased() }).count == ids.count { return ids }
+  }
+  var taken: Set<String> = []
+  for raw in ids.keys.sorted() {
+    var id = ids[raw]!
+    var n = 2
+    while taken.contains(id.lowercased()) {
+      id = ids[raw]! + "-\(n)"
+      n += 1
+    }
+    taken.insert(id.lowercased())
+    ids[raw] = id
+  }
+  return ids
+}
+
+/// `git+<url>[@<revision>]` when spdx-tools accepts it as a download location (a dotted host with a
+/// 2-5 letter TLD), otherwise nil.
+func gitDownloadLocation(_ vcs: VCSReference?) -> String? {
+  guard let vcs else { return nil }
+  let location = "git+" + publishableVCSURL(vcs.url) + (vcs.revision.map { "@" + $0 } ?? "")
+  let accepted = /git\+(https?|ssh|git):\/\/(git@)?[a-z0-9]+([\-.][a-z0-9]+)*\.[a-z]{2,5}(:[0-9]{1,5})?(\/.*)?/
+    .ignoresCase()
+  return location.wholeMatch(of: accepted) == nil ? nil : location
 }
 
 // MARK: - SPDX expression check

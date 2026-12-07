@@ -75,3 +75,19 @@ func walked(files: [RelativePath] = [], unreadable: [RelativePath]) -> WalkedFil
     base: LocalFileSystem(root: URL(fileURLWithPath: "/nonexistent", isDirectory: true)),
     walk: WalkResult(files: files, unreadable: Dictionary(uniqueKeysWithValues: unreadable.map { ($0, .unreadable) })))
 }
+
+/// A copy of `repos/licensed` at `<temp>/licensed`, with the `.git/HEAD` git leaves in each checkout
+/// (git cannot track a `.git` directory, so the fixture cannot hold them): each names the revision the
+/// workspace state records. The caller removes the returned directory's parent.
+func licensedFixture() throws -> URL {
+  let parent = try makeTemporaryDirectory()
+  let root = parent.appendingPathComponent("licensed", isDirectory: true)
+  try FileManager.default.copyItem(at: fixturesDirectory.appendingPathComponent("repos/licensed"), to: root)
+  for (checkout, revision) in [
+    ("swift-argument-parser", "6a52f3251125d74daf04fcbd5e6f08a75d074382"),
+    ("swift-log", "0000000000000000000000000000000000000001"),
+  ] {
+    try write(Data((revision + "\n").utf8), to: "server/.build/checkouts/\(checkout)/.git/HEAD", in: root)
+  }
+  return root
+}
