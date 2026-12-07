@@ -76,3 +76,7 @@ key was not kept:
 openssl ecparam -name brainpoolP512r1 -genkey -noout -param_enc explicit -out k.pem
 openssl ec -in k.pem -param_enc explicit -pubout -out ec-bp512r1-explicit.pub
 ```
+
+`ec-p256-prime-other-b.pub` is a P-256 public key with explicit curve parameters, made the same way with
+`-name prime256v1`, whose curve coefficient b has its last byte changed from `4b` to `4a`. It uses the
+P-256 prime but is not P-256.

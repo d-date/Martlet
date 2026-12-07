@@ -14,26 +14,29 @@ private struct FakeDetector: CryptoDetector {
   func detect(_ file: InputFile) -> CryptoDetection { CryptoDetection(assets: [asset]) }
 }
 
+// A detector whose one asset occurs in the file it was given, so a test sees which files were read.
+private struct PathEchoDetector: CryptoDetector {
+  let name = "echo"
+  let spec: AlgorithmSpec
+
+  func accepts(_ path: RelativePath) -> Bool { true }
+  func detect(_ file: InputFile) -> CryptoDetection {
+    CryptoDetection(assets: [spec.asset([.encrypt], at: CryptoOccurrence(path: file.path, line: 1))])
+  }
+}
+
 @Suite struct CryptoScannerTests {
   private let aesSpec = Algorithms.aes(bits: 256, mode: .gcm)
   private let ed25519Spec = Algorithms.eddsa(curve: .ed25519)
 
   @Test func detectsAssetsAcrossFiles() async {
-    // Two files, same asset → merged to one with two occurrences.
-    let asset1 = aesSpec.asset(
-      [.encrypt], at: CryptoOccurrence(path: RelativePath("a.swift"), line: 1),
-      provider: Providers.swiftCrypto)
-    let asset2 = aesSpec.asset(
-      [.decrypt], at: CryptoOccurrence(path: RelativePath("b.swift"), line: 2),
-      provider: Providers.cryptoKit)
-    let det = FakeDetector(name: "fake", ext: "swift", asset: asset1)
-    let det2 = FakeDetector(name: "fake2", ext: "swift", asset: asset2)
+    // Each file the scanner reads yields one occurrence at its own path, merged into one asset.
+    let det = PathEchoDetector(spec: aesSpec)
     let fs = InMemoryFileSystem(["a.swift": "code", "b.swift": "code"])
     let files = [RelativePath("a.swift"), RelativePath("b.swift")]
-    let result = await CryptoScanner.scan(files: files, fileSystem: fs, detectors: [det, det2])
+    let result = await CryptoScanner.scan(files: files, fileSystem: fs, detectors: [det])
     let merged = result.inventory.assets[.algorithm("AES-256-GCM")]
-    #expect(merged != nil)
-    #expect(merged?.occurrences.count == 2)
+    #expect(Set(merged?.occurrences.map(\.path) ?? []) == Set(files))
     #expect(result.diagnostics.isEmpty)
   }
 

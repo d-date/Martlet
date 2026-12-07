@@ -386,21 +386,16 @@ public struct CertificateDetector: CryptoDetector {
         let prime = primeBytes.drop(while: { $0 == 0 })
         guard let top = prime.first else { return (nil, nil) }
         let bits = prime.count * 8 - top.leadingZeroBitCount
-        var hex = prime.map { String(format: "%02x", $0) }.joined()
-        while hex.hasPrefix("0") { hex.removeFirst() }
-        guard let candidate = ellipticCurvesByPrime[hex] else { return (nil, bits) }
-        // Brainpool r1 and t1 share the same prime; verify via the a coefficient (RFC 5639 §3.6).
-        if brainpoolR1ACoefficients[candidate] != nil {
-            guard ecParams.count >= 3,
-                  case .constructed(let curveSeq) = ecParams[2].content,
-                  let aNode = Array(curveSeq).first,
-                  case .primitive(let aBytes) = aNode.content
-            else { return (nil, bits) }
-            var aHex = aBytes.drop(while: { $0 == 0 }).map { String(format: "%02x", $0) }.joined()
-            while aHex.hasPrefix("0") { aHex.removeFirst() }
-            guard brainpoolR1ACoefficients[candidate] == aHex else { return (nil, bits) }
+        func hex(_ bytes: some Collection<UInt8>) -> String {
+            let digits = bytes.map { String(format: "%02x", $0) }.joined().drop { $0 == "0" }
+            return digits.isEmpty ? "0" : String(digits)
         }
-        return (candidate, bits)
+        guard ecParams.count >= 3, case .constructed(let curveSeq) = ecParams[2].content else { return (nil, bits) }
+        let coefficients = Array(curveSeq)
+        guard coefficients.count >= 2, case .primitive(let aBytes) = coefficients[0].content,
+              case .primitive(let bBytes) = coefficients[1].content
+        else { return (nil, bits) }
+        return (ellipticCurvesByParameters["\(hex(prime)):\(hex(aBytes)):\(hex(bBytes))"], bits)
     }
 
     private static func curveBits(_ curve: EllipticCurve) -> Int {

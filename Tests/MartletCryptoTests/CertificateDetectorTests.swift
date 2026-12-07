@@ -425,5 +425,10 @@ private func fakePKCS1RSAKey() -> [UInt8] {
         let result = detector.detect(fixture("ec-bp512r1-explicit.pub"))
         #expect(result.assets.contains { $0.name == "EC-brainpoolP512r1 public key" })
     }
+    @Test func explicitKeyWithAStandardPrimeButOtherCoefficientIsNotThatCurve() {
+        let result = detector.detect(fixture("ec-p256-prime-other-b.pub"))
+        #expect(!result.assets.isEmpty)
+        #expect(!result.assets.contains { $0.name.contains("P256") || $0.name.contains("secp256r1") })
+    }
 
 }

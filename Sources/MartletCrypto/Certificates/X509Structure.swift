@@ -100,29 +100,24 @@ struct X509Structure {
   }
 }
 
-/// Standard curves by their field prime (hex, no leading zeros), for EC keys that spell out their curve
-/// parameters instead of naming it.
-/// Caution: brainpool r1 and t1 variants share the same prime; use `brainpoolR1ACoefficients` to
-/// confirm r1 vs t1 by checking the curve's a coefficient before accepting the lookup result.
-let ellipticCurvesByPrime: [String: EllipticCurve] = [
-  "ffffffff00000001000000000000000000000000ffffffffffffffffffffffff": .p256,
-  "fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffeffffffff0000000000000000ffffffff": .p384,
-  "1" + String(repeating: "f", count: 130): .p521,
-  "fffffffffffffffffffffffffffffffffffffffffffffffffffffffefffffc2f": .secp256k1,
-  "a9fb57dba1eea9bc3e660a909d838d726e3bf623d52620282013481d1f6e5377": .brainpoolP256r1,
-  "d35e472036bc4fb7e13c785ed201e065f98fcfa6f6f40def4f92b9ec7893ec28fcd412b1f1b32e27": .brainpoolP320r1,
-  "8cb91e82a3386d280f5d6f7e50e641df152f7109ed5456b412b1da197fb71123acd3a729901d1a71874700133107ec53":
+/// Standard curves by their field prime, a and b (hex, no leading zeros, `p:a:b`), for EC keys that
+/// spell out their curve parameters instead of naming it. All three must match: brainpool r1 and t1
+/// share a prime, and a key may use a standard prime with other coefficients. Generated with
+/// `openssl ecparam -name <curve> -param_enc explicit -text`.
+let ellipticCurvesByParameters: [String: EllipticCurve] = [
+  "ffffffff00000001000000000000000000000000ffffffffffffffffffffffff:ffffffff00000001000000000000000000000000fffffffffffffffffffffffc:5ac635d8aa3a93e7b3ebbd55769886bc651d06b0cc53b0f63bce3c3e27d2604b":
+    .p256,
+  "fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffeffffffff0000000000000000ffffffff:fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffeffffffff0000000000000000fffffffc:b3312fa7e23ee7e4988e056be3f82d19181d9c6efe8141120314088f5013875ac656398d8a2ed19d2a85c8edd3ec2aef":
+    .p384,
+  "1ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff:1fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffc:51953eb9618e1c9a1f929a21a0b68540eea2da725b99b315f3b8b489918ef109e156193951ec7e937b1652c0bd3bb1bf073573df883d2c34f1ef451fd46b503f00":
+    .p521,
+  "fffffffffffffffffffffffffffffffffffffffffffffffffffffffefffffc2f:0:7": .secp256k1,
+  "a9fb57dba1eea9bc3e660a909d838d726e3bf623d52620282013481d1f6e5377:7d5a0975fc2c3057eef67530417affe7fb8055c126dc5c6ce94a4b44f330b5d9:26dc5c6ce94a4b44f330b5d9bbd77cbf958416295cf7e1ce6bccdc18ff8c07b6":
+    .brainpoolP256r1,
+  "d35e472036bc4fb7e13c785ed201e065f98fcfa6f6f40def4f92b9ec7893ec28fcd412b1f1b32e27:3ee30b568fbab0f883ccebd46d3f3bb8a2a73513f5eb79da66190eb085ffa9f492f375a97d860eb4:520883949dfdbc42d3ad198640688a6fe13f41349554b49acc31dccd884539816f5eb4ac8fb1f1a6":
+    .brainpoolP320r1,
+  "8cb91e82a3386d280f5d6f7e50e641df152f7109ed5456b412b1da197fb71123acd3a729901d1a71874700133107ec53:7bc382c63d8c150c3c72080ace05afa0c2bea28e4fb22787139165efba91f90f8aa5814a503ad4eb04a8c7dd22ce2826:4a8c7dd22ce28268b39b55416f0447c2fb77de107dcd2a62e880ea53eeb62d57cb4390295dbc9943ab78696fa504c11":
     .brainpoolP384r1,
-  "aadd9db8dbe9c48b3fd4e6ae33c9fc07cb308db3b3c9d20ed6639cca703308717d4d9b009bc66842aecda12ae6a380e62881ff2f2d82c68528aa6056583a48f3":
+  "aadd9db8dbe9c48b3fd4e6ae33c9fc07cb308db3b3c9d20ed6639cca703308717d4d9b009bc66842aecda12ae6a380e62881ff2f2d82c68528aa6056583a48f3:7830a3318b603b89e2327145ac234cc594cbdd8d3df91610a83441caea9863bc2ded5d5aa8253aa10a2ef1c98b9ac8b57f1117a72bf2c7b9e7c1ac4d77fc94ca:3df91610a83441caea9863bc2ded5d5aa8253aa10a2ef1c98b9ac8b57f1117a72bf2c7b9e7c1ac4d77fc94cadc083e67984050b75ebae5dd2809bd638016f723":
     .brainpoolP512r1,
-]
-
-/// a coefficients of brainpool r1 curves (RFC 5639), hex, no leading zeros.
-/// A brainpool curve whose prime matches but whose a does NOT match is a t1 variant.
-let brainpoolR1ACoefficients: [EllipticCurve: String] = [
-  .brainpoolP256r1: "7d5a0975fc2c3057eef67530417affe7fb8055c126dc5c6ce94a4b44f330b5d9",
-  .brainpoolP320r1: "3ee30b568fbab0f883ccebd46d3f3bb8a2a73513f5eb79da66190eb085ffa9f492f375a97d860eb4",
-  .brainpoolP384r1: "7bc382c63d8c150c3c72080ace05afa0c2bea28e4fb22787139165efba91f90f8aa5814a503ad4eb04a8c7dd22ce2826",
-  .brainpoolP512r1:
-    "7830a3318b603b89e2327145ac234cc594cbdd8d3df91610a83441caea9863bc2ded5d5aa8253aa10a2ef1c98b9ac8b57f1117a72bf2c7b9e7c1ac4d77fc94ca",
 ]
