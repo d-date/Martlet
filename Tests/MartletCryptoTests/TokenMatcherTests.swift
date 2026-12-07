@@ -67,6 +67,11 @@ import Testing
     #expect(result != nil)
   }
 
+  @Test func skipArgsAtTheEndRejectsAnUnterminatedArgumentList() {
+    let tokens = [tok(.identifier, "f"), tok(.punctuation, "("), tok(.identifier, "x")]
+    #expect(matchPattern([.id("f"), .skipArgs], tokens: tokens, from: 0) == nil)
+  }
+
   @Test func anyMatchesOneToken() {
     let tokens = [tok(.identifier, "rand"), tok(.punctuation, "."), tok(.identifier, "Reader")]
     let result = matchPattern([.any, .punct("."), .any], tokens: tokens, from: 0)

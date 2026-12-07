@@ -80,6 +80,8 @@ func matchPattern(_ pattern: [PatternElement], tokens: [Token], from start: Int)
         }
         ti += 1
       }
+      // End of input before the closing parenthesis: the argument list is not terminated.
+      guard depth == 0 else { return nil }
       pi += 1
 
     case .any:
