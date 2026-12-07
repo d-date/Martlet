@@ -90,7 +90,7 @@ public struct Scanner {
   /// is named after its directory unless a result names it (a SwiftPM root package).
   public func scanSplit() async throws -> SplitScan {
     let collected = try await collect()
-    let byProject = Dictionary(grouping: collected.results) { $0.project ?? $0.source.directory }
+    let byProject = Dictionary(grouping: collected.results + collected.covered) { $0.project ?? $0.source.directory }
     let projects = byProject.keys.sorted()
     var crypto: [RelativePath: (inventory: CryptoInventory, diagnostics: [Diagnostic])] = [:]
     var orphanDiagnostics: [Diagnostic] = []
@@ -141,8 +141,11 @@ public struct Scanner {
   }
 
   /// Every result with its licenses, after packages another graph covers are dropped, and the
-  /// diagnostics that belong to no result.
-  private func collect() async throws -> (results: [CatalogResult], diagnostics: [Diagnostic], walked: WalkedFileSystem) {
+  /// diagnostics that belong to no result. `covered` holds each dropped package as its part of the graph
+  /// covering it, for a split scan to keep as its own project.
+  private func collect() async throws -> (
+    results: [CatalogResult], diagnostics: [Diagnostic], walked: WalkedFileSystem, covered: [CatalogResult]
+  ) {
     let fs = LocalFileSystem(root: options.root)
     let walk = try fs.walk(excluding: options.excludes)
     let walked = WalkedFileSystem(base: fs, walk: walk)
@@ -179,33 +182,49 @@ public struct Scanner {
     }
     return (
       results, Self.skipWarnings(walk) + Self.defaultExclusionNotes(walk) + inputs.diagnostics + coverage.notes,
-      walked)
+      walked, coverage.covered)
   }
 
   /// A package the integration could only list alone for want of resolving, but that another package's
   /// complete SwiftPM graph lists (as a path dependency), is described there in full: its section is
   /// dropped and its warning becomes a note. Complete results are never dropped, so the outcome does not
   /// depend on result order. A dev-only dependency covers it only with `includeDev`, since it is pruned
-  /// otherwise.
+  /// otherwise. `covered` is each dropped package as the part of its covering graph reachable from it.
   static func droppingCoveredPackages(
     _ results: [CatalogResult], includeDev: Bool
-  ) -> (results: [CatalogResult], notes: [Diagnostic]) {
+  ) -> (results: [CatalogResult], notes: [Diagnostic], covered: [CatalogResult]) {
     let complete = results.filter { $0.ecosystem == .swiftpm && $0.completeness == .complete }
     var notes: [Diagnostic] = []
+    var covered: [CatalogResult] = []
     let kept = results.filter { r in
       guard let package = SwiftPMIntegration.unresolvedPackage(r) else { return true }
       let id = ComponentID.local(package)
       let covering = complete.filter { other in
         other.components.contains { $0.id == id && (includeDev || $0.scope != .optional) }
       }
-      guard let by = covering.map(\.source).min() else { return true }
+      guard let by = covering.min(by: { $0.source < $1.source }) else { return true }
+      covered.append(subgraph(of: by, from: id, as: r))
       notes.append(
         Diagnostic(
           severity: .note, source: r.source,
-          message: "Not resolved locally; covered by the dependency graph of \(by.string)"))
+          message: "Not resolved locally; covered by the dependency graph of \(by.source.string)"))
       return false
     }
-    return (kept, notes.sorted { ($0.source?.string ?? "") < ($1.source?.string ?? "") })
+    return (kept, notes.sorted { ($0.source?.string ?? "") < ($1.source?.string ?? "") }, covered)
+  }
+
+  /// What `graph` lists from `id` on, as `package`'s complete result.
+  private static func subgraph(of graph: CatalogResult, from id: ComponentID, as package: CatalogResult) -> CatalogResult {
+    var reachable: Set<ComponentID> = []
+    var pending = [id]
+    while let next = pending.popLast() {
+      if reachable.insert(next).inserted { pending += graph.edges[next] ?? [] }
+    }
+    return CatalogResult(
+      ecosystem: .swiftpm, source: package.source, roots: [id],
+      components: graph.components.filter { reachable.contains($0.id) },
+      edges: graph.edges.filter { reachable.contains($0.key) }, completeness: .complete, project: package.project,
+      packageDirectories: graph.packageDirectories.filter { reachable.contains($0.key) })
   }
 
   /// Ecosystems whose catalogers run; see `catalogInputs`.
