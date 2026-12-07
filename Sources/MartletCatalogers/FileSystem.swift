@@ -1,6 +1,12 @@
 import Foundation
 import MartletModel
 
+#if canImport(Glibc)
+  import Glibc
+#elseif canImport(Musl)
+  import Musl
+#endif
+
 public protocol ReadOnlyFileSystem: Sendable {
   func read(_ p: RelativePath) throws -> Data
   /// The contents of `p`, throwing when it is longer than `maxBytes`. Implementations backed by a disk read
@@ -299,11 +305,34 @@ public struct LocalFileSystem: ReadOnlyFileSystem {
   /// At most `maxBytes + 1` bytes are read, so a file that grows while read cannot make it unbounded.
   public func readRegularFile(_ p: RelativePath, maxBytes: Int) throws -> Data {
     let levels = try rawLevels(p)
-    guard let name = levels.last else { throw FileSystemError(message: "Not a regular file: \(p.string)") }
-    let file = try realDirectory(levels.dropLast()).appendingPathComponent(name)
-    guard let values = try? Self.freshValues(file), values.isSymbolicLink != true, values.isRegularFile == true
-    else { throw FileSystemError(message: "Not a regular file: \(p.string)") }
-    let handle = try FileHandle(forReadingFrom: file)
+    let notRegular = FileSystemError(message: "Not a regular file: \(p.string)")
+    guard let name = levels.last else { throw notRegular }
+    #if os(Windows)
+      let file = try realDirectory(levels.dropLast()).appendingPathComponent(name)
+      guard let values = try? Self.freshValues(file), values.isSymbolicLink != true, values.isRegularFile == true
+      else { throw notRegular }
+      let handle = try FileHandle(forReadingFrom: file)
+    #else
+      // Each level is opened relative to the descriptor of the one above, never following a symlink, and
+      // the file is checked on its own descriptor, so swapping a path after a check cannot redirect the read.
+      var dir = root.withUnsafeFileSystemRepresentation { open($0!, O_RDONLY | O_DIRECTORY | O_CLOEXEC) }
+      guard dir >= 0 else { throw FileSystemError(message: "Not a directory: .") }
+      defer { close(dir) }
+      var checked: [String] = []
+      for level in levels.dropLast() {
+        checked.append(level)
+        let next = openat(dir, level, O_RDONLY | O_NOFOLLOW | O_DIRECTORY | O_CLOEXEC)
+        guard next >= 0 else { throw FileSystemError(message: "Not a directory: \(checked.joined(separator: "/"))") }
+        close(dir)
+        dir = next
+      }
+      // O_NONBLOCK keeps a FIFO from blocking the open; fstat then refuses it.
+      let fd = openat(dir, name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+      guard fd >= 0 else { throw notRegular }
+      let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+      var info = stat()
+      guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG else { throw notRegular }
+    #endif
     defer { try? handle.close() }
     let data = try handle.read(upToCount: maxBytes + 1) ?? Data()
     guard data.count <= maxBytes else {
