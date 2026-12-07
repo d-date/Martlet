@@ -46,19 +46,31 @@ private func scan(_ options: ScanOptions) async throws -> SBOMDocument {
   let server = ComponentID.local(RelativePath("server"))
   let ios = ComponentID.local(RelativePath("ios"))
   let web = ComponentID.local(RelativePath("web"))
+  let android = ComponentID.local(RelativePath("android/app"))
+  let desktop = ComponentID.local(RelativePath("desktop"))
+  let tools = ComponentID.local(RelativePath("tools"))
+  let sqliteCore = ComponentID.purl(PackageURL.nuget(id: "Microsoft.Data.Sqlite.Core", version: "10.0.12"))
+  let sqlitePCL = ComponentID.purl(PackageURL.nuget(id: "SQLitePCLRaw.core", version: "2.1.12"))
+  let okio = ComponentID.purl(PackageURL.maven(group: "com.squareup.okio", artifact: "okio", version: "3.9.1"))
+  let xText = ComponentID.purl(try #require(PackageURL.golang(module: "golang.org/x/text", version: "v0.21.0")))
 
   #expect(doc.root.id == top)
   #expect(doc.root.name == "mono")
   #expect(doc.root.kind == .application)
   #expect(doc.inventory.components[top] == doc.root)
-  #expect(doc.inventory.edges[top] == [server, ios, web])
+  #expect(doc.inventory.edges[top] == [server, ios, web, android, desktop, tools])
   #expect(doc.inventory.edges[server] == [argumentParser, swiftLog])
   #expect(doc.inventory.edges[ios] == [cryptoSwift])
   #expect(doc.inventory.edges[web] == [lodash])
+  // junit and hamcrest are test-only, so they are pruned without --include-dev.
+  #expect(doc.inventory.edges[android] == [okio])
+  #expect(doc.inventory.edges[desktop] == [sqliteCore])
+  #expect(doc.inventory.edges[sqliteCore] == [sqlitePCL])
+  #expect(doc.inventory.edges[tools] == [xText])
   #expect(doc.inventory.components[web]?.name == "web")
   #expect(doc.inventory.components[web]?.kind == .application)
-  #expect(doc.inventory.sections.map(\.ecosystem) == [.swiftpm, .xcode, .npm])
-  #expect(doc.inventory.sections.map(\.project.string) == ["server", "ios", "web"])
+  #expect(doc.inventory.sections.map(\.ecosystem) == [.swiftpm, .xcode, .npm, .gradle, .nuget, .go])
+  #expect(doc.inventory.sections.map(\.project.string) == ["server", "ios", "web", "android/app", "desktop", "tools"])
 }
 
 @Test func nameOptionNamesTheTopLevelComponent() async throws {
@@ -859,7 +871,7 @@ private func scanSplit(_ options: ScanOptions) async throws -> SplitScan {
 
 @Test func splitWritesOneDocumentPerProject() async throws {
   let split = try await scanSplit(options(mono))
-  #expect(split.documents.map(\.project.string) == ["ios", "server", "web"])
+  #expect(split.documents.map(\.project.string) == ["android/app", "desktop", "ios", "server", "tools", "web"])
   for entry in split.documents {
     let doc = entry.document
     #expect(doc.root.id == .local(entry.project))

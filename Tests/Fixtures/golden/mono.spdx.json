@@ -7,7 +7,7 @@
     ]
   },
   "dataLicense" : "CC0-1.0",
-  "documentNamespace" : "https://github.com/d-date/swift-sbom/spdxdocs/mono-d51a0511-afb2-5209-8834-ac678102569a",
+  "documentNamespace" : "https://github.com/d-date/swift-sbom/spdxdocs/mono-e2d894b5-7840-590a-82b1-f25943691cf2",
   "name" : "mono",
   "packages" : [
     {
@@ -18,6 +18,28 @@
       "licenseConcluded" : "NOASSERTION",
       "licenseDeclared" : "NOASSERTION",
       "name" : "mono",
+      "primaryPackagePurpose" : "APPLICATION",
+      "supplier" : "NOASSERTION"
+    },
+    {
+      "SPDXID" : "SPDXRef-file-android-app",
+      "copyrightText" : "NOASSERTION",
+      "downloadLocation" : "NOASSERTION",
+      "filesAnalyzed" : false,
+      "licenseConcluded" : "NOASSERTION",
+      "licenseDeclared" : "NOASSERTION",
+      "name" : "app",
+      "primaryPackagePurpose" : "APPLICATION",
+      "supplier" : "NOASSERTION"
+    },
+    {
+      "SPDXID" : "SPDXRef-file-desktop",
+      "copyrightText" : "NOASSERTION",
+      "downloadLocation" : "NOASSERTION",
+      "filesAnalyzed" : false,
+      "licenseConcluded" : "NOASSERTION",
+      "licenseDeclared" : "NOASSERTION",
+      "name" : "desktop",
       "primaryPackagePurpose" : "APPLICATION",
       "supplier" : "NOASSERTION"
     },
@@ -44,6 +66,17 @@
       "supplier" : "NOASSERTION"
     },
     {
+      "SPDXID" : "SPDXRef-file-tools",
+      "copyrightText" : "NOASSERTION",
+      "downloadLocation" : "NOASSERTION",
+      "filesAnalyzed" : false,
+      "licenseConcluded" : "NOASSERTION",
+      "licenseDeclared" : "NOASSERTION",
+      "name" : "tools",
+      "primaryPackagePurpose" : "APPLICATION",
+      "supplier" : "NOASSERTION"
+    },
+    {
       "SPDXID" : "SPDXRef-file-web",
       "copyrightText" : "NOASSERTION",
       "downloadLocation" : "NOASSERTION",
@@ -53,6 +86,63 @@
       "name" : "web",
       "primaryPackagePurpose" : "APPLICATION",
       "supplier" : "NOASSERTION"
+    },
+    {
+      "SPDXID" : "SPDXRef-pkg-golang-golang.org-x-sys-v0.28.0",
+      "copyrightText" : "NOASSERTION",
+      "downloadLocation" : "NOASSERTION",
+      "externalRefs" : [
+        {
+          "referenceCategory" : "PACKAGE-MANAGER",
+          "referenceLocator" : "pkg:golang/golang.org/x/sys@v0.28.0",
+          "referenceType" : "purl"
+        }
+      ],
+      "filesAnalyzed" : false,
+      "licenseConcluded" : "NOASSERTION",
+      "licenseDeclared" : "NOASSERTION",
+      "name" : "sys",
+      "primaryPackagePurpose" : "LIBRARY",
+      "supplier" : "NOASSERTION",
+      "versionInfo" : "v0.28.0"
+    },
+    {
+      "SPDXID" : "SPDXRef-pkg-golang-golang.org-x-text-v0.21.0",
+      "copyrightText" : "NOASSERTION",
+      "downloadLocation" : "NOASSERTION",
+      "externalRefs" : [
+        {
+          "referenceCategory" : "PACKAGE-MANAGER",
+          "referenceLocator" : "pkg:golang/golang.org/x/text@v0.21.0",
+          "referenceType" : "purl"
+        }
+      ],
+      "filesAnalyzed" : false,
+      "licenseConcluded" : "NOASSERTION",
+      "licenseDeclared" : "NOASSERTION",
+      "name" : "text",
+      "primaryPackagePurpose" : "LIBRARY",
+      "supplier" : "NOASSERTION",
+      "versionInfo" : "v0.21.0"
+    },
+    {
+      "SPDXID" : "SPDXRef-pkg-maven-com.squareup.okio-okio-3.9.1",
+      "copyrightText" : "NOASSERTION",
+      "downloadLocation" : "NOASSERTION",
+      "externalRefs" : [
+        {
+          "referenceCategory" : "PACKAGE-MANAGER",
+          "referenceLocator" : "pkg:maven/com.squareup.okio/okio@3.9.1",
+          "referenceType" : "purl"
+        }
+      ],
+      "filesAnalyzed" : false,
+      "licenseConcluded" : "NOASSERTION",
+      "licenseDeclared" : "NOASSERTION",
+      "name" : "okio",
+      "primaryPackagePurpose" : "LIBRARY",
+      "supplier" : "NOASSERTION",
+      "versionInfo" : "3.9.1"
     },
     {
       "SPDXID" : "SPDXRef-pkg-npm-lodash-4.17.20",
@@ -78,6 +168,56 @@
       "primaryPackagePurpose" : "LIBRARY",
       "supplier" : "NOASSERTION",
       "versionInfo" : "4.17.20"
+    },
+    {
+      "SPDXID" : "SPDXRef-pkg-nuget-Microsoft.Data.Sqlite.Core-10.0.12",
+      "checksums" : [
+        {
+          "algorithm" : "SHA512",
+          "checksumValue" : "d9a2fd78be4742bd15e1bf15f74f520fe8d0031eaa9d34e5eec4ffbf70fc748be6af6506769648431aa6d698f626cddee04613be9c34a0c1fb0e36a9249b8f3f"
+        }
+      ],
+      "copyrightText" : "NOASSERTION",
+      "downloadLocation" : "NOASSERTION",
+      "externalRefs" : [
+        {
+          "referenceCategory" : "PACKAGE-MANAGER",
+          "referenceLocator" : "pkg:nuget/Microsoft.Data.Sqlite.Core@10.0.12",
+          "referenceType" : "purl"
+        }
+      ],
+      "filesAnalyzed" : false,
+      "licenseConcluded" : "NOASSERTION",
+      "licenseDeclared" : "NOASSERTION",
+      "name" : "Microsoft.Data.Sqlite.Core",
+      "primaryPackagePurpose" : "LIBRARY",
+      "supplier" : "NOASSERTION",
+      "versionInfo" : "10.0.12"
+    },
+    {
+      "SPDXID" : "SPDXRef-pkg-nuget-SQLitePCLRaw.core-2.1.12",
+      "checksums" : [
+        {
+          "algorithm" : "SHA512",
+          "checksumValue" : "113a4dc3d0d8ddc9162e045101e0878fe18a3ae3e2eb569e7339178601dec54beaa19040620f11604484d89eced4cefea3a41b752119c2bc3d6dfab3b545565e"
+        }
+      ],
+      "copyrightText" : "NOASSERTION",
+      "downloadLocation" : "NOASSERTION",
+      "externalRefs" : [
+        {
+          "referenceCategory" : "PACKAGE-MANAGER",
+          "referenceLocator" : "pkg:nuget/SQLitePCLRaw.core@2.1.12",
+          "referenceType" : "purl"
+        }
+      ],
+      "filesAnalyzed" : false,
+      "licenseConcluded" : "NOASSERTION",
+      "licenseDeclared" : "NOASSERTION",
+      "name" : "SQLitePCLRaw.core",
+      "primaryPackagePurpose" : "LIBRARY",
+      "supplier" : "NOASSERTION",
+      "versionInfo" : "2.1.12"
     },
     {
       "SPDXID" : "SPDXRef-pkg-swift-github.com-apple-swift-argument-parser-1.8.2",
@@ -144,6 +284,16 @@
       "spdxElementId" : "SPDXRef-DOCUMENT"
     },
     {
+      "relatedSpdxElement" : "SPDXRef-file-android-app",
+      "relationshipType" : "DEPENDS_ON",
+      "spdxElementId" : "SPDXRef-file-."
+    },
+    {
+      "relatedSpdxElement" : "SPDXRef-file-desktop",
+      "relationshipType" : "DEPENDS_ON",
+      "spdxElementId" : "SPDXRef-file-."
+    },
+    {
       "relatedSpdxElement" : "SPDXRef-file-ios",
       "relationshipType" : "DEPENDS_ON",
       "spdxElementId" : "SPDXRef-file-."
@@ -154,9 +304,30 @@
       "spdxElementId" : "SPDXRef-file-."
     },
     {
+      "relatedSpdxElement" : "SPDXRef-file-tools",
+      "relationshipType" : "DEPENDS_ON",
+      "spdxElementId" : "SPDXRef-file-."
+    },
+    {
       "relatedSpdxElement" : "SPDXRef-file-web",
       "relationshipType" : "DEPENDS_ON",
       "spdxElementId" : "SPDXRef-file-."
+    },
+    {
+      "comment" : "gradle: incomplete: gradle.lockfile has no dependency graph",
+      "relatedSpdxElement" : "NOASSERTION",
+      "relationshipType" : "DEPENDS_ON",
+      "spdxElementId" : "SPDXRef-file-android-app"
+    },
+    {
+      "relatedSpdxElement" : "SPDXRef-pkg-maven-com.squareup.okio-okio-3.9.1",
+      "relationshipType" : "DEPENDS_ON",
+      "spdxElementId" : "SPDXRef-file-android-app"
+    },
+    {
+      "relatedSpdxElement" : "SPDXRef-pkg-nuget-Microsoft.Data.Sqlite.Core-10.0.12",
+      "relationshipType" : "DEPENDS_ON",
+      "spdxElementId" : "SPDXRef-file-desktop"
     },
     {
       "comment" : "xcode: incomplete: Package.resolved has no dependency graph",
@@ -186,9 +357,25 @@
       "spdxElementId" : "SPDXRef-file-server"
     },
     {
+      "comment" : "go: incomplete: go.mod has no dependency graph",
+      "relatedSpdxElement" : "NOASSERTION",
+      "relationshipType" : "DEPENDS_ON",
+      "spdxElementId" : "SPDXRef-file-tools"
+    },
+    {
+      "relatedSpdxElement" : "SPDXRef-pkg-golang-golang.org-x-text-v0.21.0",
+      "relationshipType" : "DEPENDS_ON",
+      "spdxElementId" : "SPDXRef-file-tools"
+    },
+    {
       "relatedSpdxElement" : "SPDXRef-pkg-npm-lodash-4.17.20",
       "relationshipType" : "DEPENDS_ON",
       "spdxElementId" : "SPDXRef-file-web"
+    },
+    {
+      "relatedSpdxElement" : "SPDXRef-pkg-nuget-SQLitePCLRaw.core-2.1.12",
+      "relationshipType" : "DEPENDS_ON",
+      "spdxElementId" : "SPDXRef-pkg-nuget-Microsoft.Data.Sqlite.Core-10.0.12"
     }
   ],
   "spdxVersion" : "SPDX-2.3"

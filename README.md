@@ -152,6 +152,9 @@ The CI workflow runs this comparison on the test fixtures in every format, with 
 | SwiftPM | `swift package generate-sbom` (Swift 6.4 or later), then `Package.resolved` | `swift` | Complete with Swift 6.4 and resolved dependencies. Incomplete from `Package.resolved` alone. |
 | Swift in Xcode | `Package.resolved` in `*.xcodeproj` and `*.xcworkspace` | `swift` | Incomplete. Pinned packages only, no edges. |
 | npm | `package-lock.json` and `npm-shrinkwrap.json` (lockfileVersion 1, 2, and 3) | `npm` | Complete. A lockfileVersion 1 file is complete only next to its `package.json`. |
+| Gradle | `gradle.lockfile` ([dependency locking](https://docs.gradle.org/current/userguide/dependency_locking.html)) | `maven` | Incomplete. Locked versions only, no edges. A dependency used only by test configurations is optional. |
+| NuGet | `packages.lock.json` | `nuget` | Complete. All target frameworks and runtime identifiers are merged. |
+| Go | `go.mod` | `golang` | Incomplete. Required modules only, no edges. `// indirect` modules are not roots. `replace` is applied. |
 
 For npm, Martlet reads the declared license and the integrity hash from the lockfile. When a directory has both files, Martlet reads only `npm-shrinkwrap.json`, as npm does, and notes that it ignored `package-lock.json`.
 

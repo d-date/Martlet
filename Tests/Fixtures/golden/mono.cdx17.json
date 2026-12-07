@@ -3,6 +3,28 @@
   "bomFormat" : "CycloneDX",
   "components" : [
     {
+      "bom-ref" : "file:android/app",
+      "name" : "app",
+      "properties" : [
+        {
+          "name" : "martlet:completeness:gradle",
+          "value" : "incomplete: gradle.lockfile has no dependency graph"
+        }
+      ],
+      "type" : "application"
+    },
+    {
+      "bom-ref" : "file:desktop",
+      "name" : "desktop",
+      "properties" : [
+        {
+          "name" : "martlet:completeness:nuget",
+          "value" : "complete"
+        }
+      ],
+      "type" : "application"
+    },
+    {
       "bom-ref" : "file:ios",
       "name" : "ios",
       "properties" : [
@@ -25,6 +47,17 @@
       "type" : "application"
     },
     {
+      "bom-ref" : "file:tools",
+      "name" : "tools",
+      "properties" : [
+        {
+          "name" : "martlet:completeness:go",
+          "value" : "incomplete: go.mod has no dependency graph"
+        }
+      ],
+      "type" : "application"
+    },
+    {
       "bom-ref" : "file:web",
       "name" : "web",
       "properties" : [
@@ -34,6 +67,30 @@
         }
       ],
       "type" : "application"
+    },
+    {
+      "bom-ref" : "pkg:golang/golang.org/x/sys@v0.28.0",
+      "name" : "sys",
+      "purl" : "pkg:golang/golang.org/x/sys@v0.28.0",
+      "scope" : "required",
+      "type" : "library",
+      "version" : "v0.28.0"
+    },
+    {
+      "bom-ref" : "pkg:golang/golang.org/x/text@v0.21.0",
+      "name" : "text",
+      "purl" : "pkg:golang/golang.org/x/text@v0.21.0",
+      "scope" : "required",
+      "type" : "library",
+      "version" : "v0.21.0"
+    },
+    {
+      "bom-ref" : "pkg:maven/com.squareup.okio/okio@3.9.1",
+      "name" : "okio",
+      "purl" : "pkg:maven/com.squareup.okio/okio@3.9.1",
+      "scope" : "required",
+      "type" : "library",
+      "version" : "3.9.1"
     },
     {
       "bom-ref" : "pkg:npm/lodash@4.17.20",
@@ -53,6 +110,34 @@
       "scope" : "required",
       "type" : "library",
       "version" : "4.17.20"
+    },
+    {
+      "bom-ref" : "pkg:nuget/Microsoft.Data.Sqlite.Core@10.0.12",
+      "hashes" : [
+        {
+          "alg" : "SHA-512",
+          "content" : "d9a2fd78be4742bd15e1bf15f74f520fe8d0031eaa9d34e5eec4ffbf70fc748be6af6506769648431aa6d698f626cddee04613be9c34a0c1fb0e36a9249b8f3f"
+        }
+      ],
+      "name" : "Microsoft.Data.Sqlite.Core",
+      "purl" : "pkg:nuget/Microsoft.Data.Sqlite.Core@10.0.12",
+      "scope" : "required",
+      "type" : "library",
+      "version" : "10.0.12"
+    },
+    {
+      "bom-ref" : "pkg:nuget/SQLitePCLRaw.core@2.1.12",
+      "hashes" : [
+        {
+          "alg" : "SHA-512",
+          "content" : "113a4dc3d0d8ddc9162e045101e0878fe18a3ae3e2eb569e7339178601dec54beaa19040620f11604484d89eced4cefea3a41b752119c2bc3d6dfab3b545565e"
+        }
+      ],
+      "name" : "SQLitePCLRaw.core",
+      "purl" : "pkg:nuget/SQLitePCLRaw.core@2.1.12",
+      "scope" : "required",
+      "type" : "library",
+      "version" : "2.1.12"
     },
     {
       "bom-ref" : "pkg:swift/github.com/apple/swift-argument-parser@1.8.2",
@@ -119,6 +204,24 @@
     {
       "aggregate" : "incomplete",
       "assemblies" : [
+        "file:android/app"
+      ],
+      "dependencies" : [
+        "file:android/app"
+      ]
+    },
+    {
+      "aggregate" : "complete",
+      "assemblies" : [
+        "file:desktop"
+      ],
+      "dependencies" : [
+        "file:desktop"
+      ]
+    },
+    {
+      "aggregate" : "incomplete",
+      "assemblies" : [
         "file:ios"
       ],
       "dependencies" : [
@@ -135,6 +238,15 @@
       ]
     },
     {
+      "aggregate" : "incomplete",
+      "assemblies" : [
+        "file:tools"
+      ],
+      "dependencies" : [
+        "file:tools"
+      ]
+    },
+    {
       "aggregate" : "complete",
       "assemblies" : [
         "file:web"
@@ -147,11 +259,26 @@
   "dependencies" : [
     {
       "dependsOn" : [
+        "file:android/app",
+        "file:desktop",
         "file:ios",
         "file:server",
+        "file:tools",
         "file:web"
       ],
       "ref" : "file:."
+    },
+    {
+      "dependsOn" : [
+        "pkg:maven/com.squareup.okio/okio@3.9.1"
+      ],
+      "ref" : "file:android/app"
+    },
+    {
+      "dependsOn" : [
+        "pkg:nuget/Microsoft.Data.Sqlite.Core@10.0.12"
+      ],
+      "ref" : "file:desktop"
     },
     {
       "dependsOn" : [
@@ -168,6 +295,12 @@
     },
     {
       "dependsOn" : [
+        "pkg:golang/golang.org/x/text@v0.21.0"
+      ],
+      "ref" : "file:tools"
+    },
+    {
+      "dependsOn" : [
         "pkg:npm/lodash@4.17.20"
       ],
       "ref" : "file:web"
@@ -177,6 +310,18 @@
 
       ],
       "ref" : "pkg:npm/lodash@4.17.20"
+    },
+    {
+      "dependsOn" : [
+        "pkg:nuget/SQLitePCLRaw.core@2.1.12"
+      ],
+      "ref" : "pkg:nuget/Microsoft.Data.Sqlite.Core@10.0.12"
+    },
+    {
+      "dependsOn" : [
+
+      ],
+      "ref" : "pkg:nuget/SQLitePCLRaw.core@2.1.12"
     }
   ],
   "metadata" : {
@@ -196,7 +341,7 @@
       ]
     }
   },
-  "serialNumber" : "urn:uuid:340161b8-4cc3-5dc5-ad80-de14a192f10c",
+  "serialNumber" : "urn:uuid:39afcfb4-31e1-5be0-9e0d-e349d2ad7e83",
   "specVersion" : "1.7",
   "version" : 1
 }

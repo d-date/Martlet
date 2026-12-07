@@ -157,7 +157,9 @@ private let mono = fixturesDirectory.appendingPathComponent("repos/mono").path
   #expect(run.status == 0, "\(run.stderr)")
   let files = try FileManager.default.contentsOfDirectory(atPath: out.path).sorted()
   #expect(files == [
-    "ios.cdx.json", "ios.spdx3.json", "server.cdx.json", "server.spdx3.json", "web.cdx.json", "web.spdx3.json",
+    "android-app.cdx.json", "android-app.spdx3.json", "desktop.cdx.json", "desktop.spdx3.json",
+    "ios.cdx.json", "ios.spdx3.json", "server.cdx.json", "server.spdx3.json",
+    "tools.cdx.json", "tools.spdx3.json", "web.cdx.json", "web.spdx3.json",
   ])
   let web = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: out.appendingPathComponent("web.cdx.json"))) as? [String: Any])
   let root = (web["metadata"] as? [String: Any])?["component"] as? [String: Any]
@@ -204,13 +206,15 @@ private let mono = fixturesDirectory.appendingPathComponent("repos/mono").path
   #expect(try martlet(["scan", mono, "--no-swift", "-o", out.path]).status == 0)
 }
 
-@Test func ecosystemsListsThreeRows() throws {
+@Test func ecosystemsListsEveryEcosystem() throws {
   let run = try martlet(["ecosystems"])
   #expect(run.status == 0)
   let lines = String(decoding: run.stdout, as: UTF8.self).split(whereSeparator: \.isNewline)
-  let tableLines = Array(lines.prefix(4))
-  try #require(tableLines.count == 4)
-  #expect(tableLines.dropFirst().map { $0.split(separator: " ").first! } == ["swiftpm", "xcode", "npm"])
+  let tableLines = Array(lines.prefix(7))
+  try #require(tableLines.count == 7)
+  #expect(
+    tableLines.dropFirst().map { $0.split(separator: " ").first! }
+      == ["swiftpm", "xcode", "npm", "gradle", "nuget", "go"])
   #expect(tableLines[3].contains("npm-shrinkwrap.json") && tableLines[3].contains("lockfileVersion 1-3"))
 }
 
@@ -243,7 +247,10 @@ private let cryptoFixture = fixturesDirectory.appendingPathComponent("repos/cryp
   let run = try martlet(["scan", mono, "--no-swift", "-f", "cbom", "--split", "-o", out.path])
   #expect(run.status == 0, "\(run.stderr)")
   let files = try FileManager.default.contentsOfDirectory(atPath: out.path).sorted()
-  #expect(files == ["ios.cbom.json", "server.cbom.json", "web.cbom.json"])
+  #expect(files == [
+    "android-app.cbom.json", "desktop.cbom.json", "ios.cbom.json", "server.cbom.json", "tools.cbom.json",
+    "web.cbom.json",
+  ])
 }
 
 @Test func parsesFormatCbom() throws {

@@ -37,10 +37,12 @@ public struct GitHubSnapshotEncoder: Sendable {
   private func buildResolved(
     section: Inventory.Section, inventory: Inventory
   ) -> [String: GHPackage] {
-    // BFS from section roots through global edges to collect all reachable components.
+    // Components the manifest lists, plus everything reachable from its roots. A manifest without
+    // edges (go.mod) lists indirect modules that no root reaches.
     let rootIDs = Set(section.roots)
     var visited: Set<ComponentID> = []
-    var queue: [ComponentID] = Array(rootIDs)
+    var queue: [ComponentID] =
+      Array(rootIDs) + inventory.components.values.filter { $0.foundIn.contains(section.source) }.map(\.id)
     while let id = queue.first {
       queue.removeFirst()
       guard visited.insert(id).inserted else { continue }
