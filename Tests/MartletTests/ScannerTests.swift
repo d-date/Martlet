@@ -833,6 +833,26 @@ func pathDependencyIsCoveredWithTheRealToolchain() async throws {
   #expect(doc.diagnostics.allSatisfy { $0.severity == .note }, "\(doc.diagnostics)")
 }
 
+/// A split scan still writes a document for a package another package's graph covers: its part of that
+/// graph, complete, with its own files' crypto.
+@Test func splitKeepsAProjectCoveredByAnotherPackagesGraph() async throws {
+  let root = try pathdepRoot(app: "App")
+  defer { try? FileManager.default.removeItem(at: root) }
+  try markResolved(root.appendingPathComponent("App", isDirectory: true))
+  try write(cryptoPython, to: "Lib/Sources/Lib/x.py", in: root)
+  var opts = options(root, ecosystems: [.swiftpm], useSwift: true)
+  opts.detectCrypto = true
+  let split = try await Scanner(options: opts, runner: pathdepToolchain).scanSplit()
+  #expect(split.documents.map(\.project.string) == ["App", "Lib"])
+  let lib = try #require(split.documents.last?.document)
+  #expect(lib.root.id == .local(RelativePath("Lib")))
+  #expect(lib.inventory.sections.map(\.source) == [RelativePath("Lib/Package.swift")])
+  #expect(lib.inventory.sections.map(\.completeness) == [.complete])
+  #expect(lib.inventory.components[.local(RelativePath("App"))] == nil)
+  #expect(cryptoPaths(lib) == ["Lib/Sources/Lib/x.py"])
+  #expect(split.diagnostics.allSatisfy { $0.severity == .note }, "\(split.diagnostics)")
+}
+
 private func scanSplit(_ options: ScanOptions) async throws -> SplitScan {
   try await Scanner(options: options, runner: NoToolsRunner()).scanSplit()
 }

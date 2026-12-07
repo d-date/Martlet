@@ -355,18 +355,15 @@ private struct Graph {
     if !unresolved.isEmpty {
       incompleteReasons.append("unresolved: " + unresolved.sorted().joined(separator: ", "))
     }
-    // Each component's install directory; a link's component is its target's. A package installed at
-    // several places keeps the smallest path, so the choice does not depend on dictionary order.
-    var directories: [ComponentID: RelativePath] = [:]
-    for (key, id) in keyToID {
-      let location = source.directory.appending(key)
-      directories[id] = min(directories[id] ?? location, location)
-    }
+    // Each component's install directories; a link's component is its target's. Every copy is kept,
+    // sorted, so the license enricher can check that they agree.
+    var directories: [ComponentID: [RelativePath]] = [:]
+    for (key, id) in keyToID { directories[id, default: []].append(source.directory.appending(key)) }
     return CatalogResult(
       ecosystem: .npm, source: source, roots: roots.sorted(),
       components: components.values.sorted { $0.id < $1.id }, edges: edges,
       completeness: incompleteReasons.isEmpty ? .complete : .incomplete(reason: incompleteReasons.joined(separator: "; ")),
-      diagnostics: diagnostics, packageDirectories: directories.mapValues(PackageLocation.scan))
+      diagnostics: diagnostics, packageDirectories: directories.mapValues { $0.sorted().map(PackageLocation.scan) })
   }
 
   private mutating func addRoots(

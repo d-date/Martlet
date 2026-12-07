@@ -19,6 +19,12 @@ private let lodash = ComponentID(rawValue: "pkg:npm/lodash@4.17.20")
   #expect(license("pkg:npm/lodash@4.17.20") == LicenseInfo(declared: "MIT", concluded: nil))
   #expect(license("pkg:npm/is-number@7.0.0")?.concluded == "MIT")
   #expect(!doc.diagnostics.contains { $0.message.hasPrefix("License file not read") })
+  // The installed lodash is 4.17.21, not the pinned 4.17.20.
+  #expect(
+    doc.diagnostics.contains {
+      $0.source == RelativePath("web/node_modules/lodash/package.json")
+        && $0.message == "License files not used: package.json is lodash@4.17.21, not lodash@4.17.20"
+    })
 }
 
 @Test func checkoutWithoutGitHeadIsNotRead() async throws {
@@ -38,14 +44,74 @@ private func lodashResult(declared: String? = "MIT") -> CatalogResult {
     ecosystem: .npm, source: RelativePath("package-lock.json"), roots: [lodash],
     components: [Component(id: lodash, name: "lodash", version: "4.17.20", license: LicenseInfo(declared: declared))],
     edges: [:], completeness: .complete,
-    packageDirectories: [lodash: .scan(RelativePath("node_modules/lodash"))])
+    packageDirectories: [lodash: [.scan(RelativePath("node_modules/lodash"))]])
 }
 
+private let lodashPackageJSON = Data(#"{"name": "lodash", "version": "4.17.20"}"#.utf8)
+
+/// `files` in `node_modules/lodash`, beside the installed package.json of lodash@4.17.20 unless `files` has one.
 private func enrich(_ files: [String: Data], declared: String? = "MIT") throws -> CatalogResult {
   let root = try makeTemporaryDirectory()
   defer { try? FileManager.default.removeItem(at: root) }
-  for (name, data) in files { try write(data, to: "node_modules/lodash/\(name)", in: root) }
+  for (name, data) in files.merging(["package.json": lodashPackageJSON], uniquingKeysWith: { a, _ in a }) {
+    try write(data, to: "node_modules/lodash/\(name)", in: root)
+  }
   return LicenseEnricher.enrich(lodashResult(declared: declared), in: LocalFileSystem(root: root), sourcePackages: nil)
+}
+
+@Test(arguments: [
+  #"{"name": "lodash", "version": "4.17.21"}"#, #"{"name": "lodash-es", "version": "4.17.20"}"#,
+  #"{"name": "lodash"}"#, "not json",
+])
+func installOfAnotherPackageOrVersionConcludesNothing(_ packageJSON: String) throws {
+  let r = try enrich([
+    "LICENSE": try Data(contentsOf: licenses.appendingPathComponent("Yams.LICENSE")),
+    "package.json": Data(packageJSON.utf8),
+  ])
+  #expect(r.components[0].license == LicenseInfo(declared: "MIT", concluded: nil))
+  #expect(r.diagnostics.map(\.severity) == [.note])
+  #expect(r.diagnostics.first?.source == RelativePath("node_modules/lodash/package.json"))
+}
+
+@Test func installWithoutPackageJSONConcludesNothing() throws {
+  let root = try makeTemporaryDirectory()
+  defer { try? FileManager.default.removeItem(at: root) }
+  try write(
+    try Data(contentsOf: licenses.appendingPathComponent("Yams.LICENSE")), to: "node_modules/lodash/LICENSE", in: root)
+  let r = LicenseEnricher.enrich(lodashResult(), in: LocalFileSystem(root: root), sourcePackages: nil)
+  #expect(r.components[0].license == LicenseInfo(declared: "MIT", concluded: nil))
+  #expect(r.diagnostics.map(\.severity) == [.note])
+}
+
+/// lodash@4.17.20 installed at `a/node_modules/lodash` and `b/node_modules/lodash`, with these license files.
+private func enrichTwoInstalls(_ a: Data, _ b: Data) throws -> CatalogResult {
+  let root = try makeTemporaryDirectory()
+  defer { try? FileManager.default.removeItem(at: root) }
+  for (dir, license) in [("a", a), ("b", b)] {
+    try write(license, to: "\(dir)/node_modules/lodash/LICENSE", in: root)
+    try write(lodashPackageJSON, to: "\(dir)/node_modules/lodash/package.json", in: root)
+  }
+  let r = lodashResult().replacing(packageDirectories: [
+    lodash: [.scan(RelativePath("a/node_modules/lodash")), .scan(RelativePath("b/node_modules/lodash"))]
+  ])
+  return LicenseEnricher.enrich(r, in: LocalFileSystem(root: root), sourcePackages: nil)
+}
+
+@Test func installsThatConcludeDifferentLicensesConcludeNothing() throws {
+  let r = try enrichTwoInstalls(
+    try Data(contentsOf: licenses.appendingPathComponent("Yams.LICENSE")),
+    try Data(contentsOf: licenses.appendingPathComponent("swift-nio.LICENSE.txt")))
+  #expect(r.components[0].license == LicenseInfo(declared: "MIT", concluded: nil))
+  #expect(r.diagnostics.map(\.severity) == [.note])
+  #expect(r.diagnostics.first?.message.contains(lodash.rawValue) == true)
+  #expect(r.diagnostics.first?.message.hasSuffix("Apache-2.0, MIT") == true)
+}
+
+@Test func installsThatAgreeConclude() throws {
+  let mit = try Data(contentsOf: licenses.appendingPathComponent("Yams.LICENSE"))
+  let r = try enrichTwoInstalls(mit, mit)
+  #expect(r.components[0].license == LicenseInfo(declared: "MIT", concluded: "MIT"))
+  #expect(r.diagnostics.isEmpty)
 }
 
 @Test func disagreeingLicenseFilesConcludeNothing() throws {
@@ -89,6 +155,7 @@ func otherNamesAreNotRead(_ name: String) throws {
       at: root.appendingPathComponent("node_modules/lodash"), withIntermediateDirectories: true)
     try FileManager.default.createSymbolicLink(
       atPath: root.appendingPathComponent("node_modules/lodash/LICENSE").path, withDestinationPath: "/etc/hosts")
+    try lodashPackageJSON.write(to: root.appendingPathComponent("node_modules/lodash/package.json"))
     // A regular candidate beside it does not make up for the one that could not be read.
     try Data(contentsOf: licenses.appendingPathComponent("Yams.LICENSE"))
       .write(to: root.appendingPathComponent("node_modules/lodash/LICENSE.md"))
@@ -122,7 +189,7 @@ func otherNamesAreNotRead(_ name: String) throws {
   let r = CatalogResult(
     ecosystem: .xcode, source: RelativePath("App.xcodeproj/Package.resolved"), roots: [id],
     components: [Component(id: id, name: "swift-nio")], edges: [:], completeness: .incomplete(reason: "pins"),
-    packageDirectories: [id: .sourcePackages(RelativePath("checkouts/nio"))])
+    packageDirectories: [id: [.sourcePackages(RelativePath("checkouts/nio"))]])
   let enriched = LicenseEnricher.enrich(
     r, in: LocalFileSystem(root: scanRoot), sourcePackages: LocalFileSystem(root: sourcePackages))
   #expect(enriched.components[0].license == LicenseInfo(declared: nil, concluded: "Apache-2.0"))
@@ -176,6 +243,9 @@ func otherNamesAreNotRead(_ name: String) throws {
   for (project, license) in [("a", mit), ("b", apache), ("c", mit)] {
     try write(lock, to: "\(project)/package-lock.json", in: root)
     try write(license, to: "\(project)/node_modules/is-number/LICENSE", in: root)
+    try write(
+      Data(#"{"name": "is-number", "version": "7.0.0"}"#.utf8), to: "\(project)/node_modules/is-number/package.json",
+      in: root)
   }
   let isNumber = ComponentID(rawValue: "pkg:npm/is-number@7.0.0")
   let scanner = Scanner(options: ScanOptions(root: root, useSwift: false, includeDev: true), runner: NoToolsRunner())

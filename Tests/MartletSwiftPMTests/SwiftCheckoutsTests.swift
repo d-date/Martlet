@@ -62,7 +62,7 @@ private func resolvedPackage(at path: String = "pkg/Package.resolved") throws ->
 }
 
 /// The location recorded for the component whose VCS URL ends with `/<name>`.
-private func location(_ r: CatalogResult, _ name: String) -> PackageLocation? {
+private func location(_ r: CatalogResult, _ name: String) -> [PackageLocation]? {
   guard let c = r.components.first(where: { $0.vcs?.url.hasSuffix("/\(name)") == true }) else { return nil }
   return r.packageDirectories[c.id]
 }
@@ -72,8 +72,8 @@ private func location(_ r: CatalogResult, _ name: String) -> PackageLocation? {
   defer { try? FileManager.default.removeItem(at: root) }
   try writeBuild(root)
   let located = SwiftCheckouts.locate(r, in: fs, sourcePackages: nil)
-  #expect(location(located, "swift-argument-parser") == .scan(RelativePath("pkg/.build/checkouts/swift-argument-parser")))
-  #expect(location(located, "swift-log") == .scan(RelativePath("pkg/.build/checkouts/swift-log")))
+  #expect(location(located, "swift-argument-parser") == [.scan(RelativePath("pkg/.build/checkouts/swift-argument-parser"))])
+  #expect(location(located, "swift-log") == [.scan(RelativePath("pkg/.build/checkouts/swift-log"))])
   #expect(located.components == r.components)
 }
 
@@ -148,7 +148,7 @@ func rejectsUnsafeSubpath(subpath: String) throws {
       Component(
         id: id, name: "a", version: "1.0.0",
         vcs: VCSReference(url: "https://github.com/apple/swift-argument-parser", revision: parserRevision))
-    ], edges: [:], completeness: .complete, packageDirectories: [id: .scan(RelativePath("pkg/node_modules/a"))])
+    ], edges: [:], completeness: .complete, packageDirectories: [id: [.scan(RelativePath("pkg/node_modules/a"))]])
   #expect(SwiftCheckouts.locate(npm, in: fs, sourcePackages: fs).packageDirectories == npm.packageDirectories)
 }
 
@@ -173,7 +173,7 @@ private func makeSourcePackages() throws -> URL {
   }
   #expect(r.ecosystem == .xcode)
   let located = SwiftCheckouts.locate(r, in: fs, sourcePackages: LocalFileSystem(root: sourcePackages))
-  #expect(location(located, "swift-argument-parser") == .sourcePackages(RelativePath("checkouts/swift-argument-parser")))
+  #expect(location(located, "swift-argument-parser") == [.sourcePackages(RelativePath("checkouts/swift-argument-parser"))])
   // Its HEAD is at another commit.
   #expect(location(located, "swift-log") == nil)
 }

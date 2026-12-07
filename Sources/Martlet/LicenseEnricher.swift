@@ -8,34 +8,64 @@ public enum LicenseEnricher {
   /// Largest license file read; a larger one is reported and not matched.
   public static let maxLicenseFileBytes = 1_048_576
 
-  /// `r` with a concluded license on each component whose package directory holds license files that
+  /// Largest installed npm package.json read.
+  public static let maxPackageJSONBytes = 1_048_576
+
+  /// `r` with a concluded license on each component whose package directories hold license files that
   /// all match the same SPDX template. Files are read from `fs` for `.scan` locations and from
   /// `sourcePackages` for `.sourcePackages` ones (none when it is nil). A candidate that cannot be read
   /// (a symlink, too large, unreadable) adds a note and leaves that component without a conclusion;
-  /// a missing or unmatched file adds nothing.
+  /// a missing or unmatched file adds nothing. An npm install is used only when its package.json names
+  /// the component's name and version, since a stale `node_modules` may hold another release; otherwise
+  /// it adds a note and the component gets no conclusion. Installs whose files conclude different
+  /// licenses add a note too.
   public static func enrich(_ r: CatalogResult, in fs: LocalFileSystem, sourcePackages: LocalFileSystem?)
     -> CatalogResult
   {
     var concluded: [ComponentID: String] = [:]
     var notes: [Diagnostic] = []
-    for (id, location) in r.packageDirectories.sorted(by: { $0.key < $1.key }) {
-      let (files, dir): (LocalFileSystem?, RelativePath) =
-        switch location {
-        case .scan(let dir): (fs, dir)
-        case .sourcePackages(let dir): (sourcePackages, dir)
+    let npmComponents =
+      r.ecosystem == .npm ? Dictionary(r.components.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a }) : [:]
+    for (id, locations) in r.packageDirectories.sorted(by: { $0.key < $1.key }) {
+      var installs: [Set<String?>] = []
+      for location in locations {
+        let (files, dir): (LocalFileSystem?, RelativePath) =
+          switch location {
+          case .scan(let dir): (fs, dir)
+          case .sourcePackages(let dir): (sourcePackages, dir)
+          }
+        guard let files else { continue }
+        let candidates = files.entryNames(in: dir).filter(isCandidate)
+        guard !candidates.isEmpty else { continue }
+        if let c = npmComponents[id], let problem = installMismatch(c, in: files, dir: dir) {
+          installs.append([nil])
+          notes.append(
+            note(dir.appending("package.json"), location: location, source: r.source, "License files not used", problem))
+          continue
         }
-      guard let files else { continue }
-      var expressions: Set<String?> = []
-      for name in files.entryNames(in: dir) where isCandidate(name) {
-        let path = dir.appending(name)
-        do {
-          expressions.insert(LicenseMatcher.identify(try files.readRegularFile(path, maxBytes: maxLicenseFileBytes)))
-        } catch {
-          expressions.insert(nil)
-          notes.append(note(path, location: location, source: r.source, error: error))
+        var expressions: Set<String?> = []
+        for name in candidates {
+          let path = dir.appending(name)
+          do {
+            let data = try files.readRegularFile(path, maxBytes: maxLicenseFileBytes)
+            expressions.insert(LicenseMatcher.identify(data))
+          } catch {
+            expressions.insert(nil)
+            notes.append(note(path, location: location, source: r.source, "License file not read", reason(error)))
+          }
         }
+        installs.append(expressions)
       }
-      if expressions.count == 1, let expression = expressions.first ?? nil { concluded[id] = expression }
+      let all = installs.reduce(into: Set<String?>()) { $0.formUnion($1) }
+      if all.count == 1, let expression = all.first ?? nil { concluded[id] = expression }
+      let licenses = all.compactMap { $0 }.sorted()
+      if Set(installs).count > 1 && licenses.count > 1 {
+        notes.append(
+          Diagnostic(
+            severity: .note, source: r.source,
+            message: "Installs of \(id.rawValue) have license files that conclude different licenses: "
+              + licenses.joined(separator: ", ")))
+      }
     }
     guard !concluded.isEmpty || !notes.isEmpty else { return r }
     let components = r.components.map { c in
@@ -59,17 +89,38 @@ public enum LicenseEnricher {
       || stem.hasPrefix("licence-")
   }
 
+  /// Why the npm install in `dir` is not `c`: its package.json is missing or unreadable, or names another
+  /// package or version. `nil` when it is `c`.
+  private static func installMismatch(_ c: Component, in files: LocalFileSystem, dir: RelativePath) -> String? {
+    let data: Data
+    do {
+      data = try files.readRegularFile(dir.appending("package.json"), maxBytes: maxPackageJSONBytes)
+    } catch {
+      return reason(error)
+    }
+    guard let manifest = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
+      return "package.json is not a JSON object"
+    }
+    let name = manifest["name"] as? String
+    let version = manifest["version"] as? String
+    guard name != c.name || version != c.version else { return nil }
+    return "package.json is \(name ?? "unnamed")@\(version ?? "unversioned"), "
+      + "not \(c.name)@\(c.version ?? "unversioned")"
+  }
+
+  private static func reason(_ error: any Error) -> String {
+    (error as? FileSystemError)?.message ?? plainDescription(error)
+  }
+
   /// A file below the scan root is the note's source. One in the SourcePackages directory is not a path
   /// below the root, so the note names it in the message and takes the result's source instead.
-  private static func note(_ path: RelativePath, location: PackageLocation, source: RelativePath, error: any Error)
-    -> Diagnostic
-  {
-    let reason = (error as? FileSystemError)?.message ?? plainDescription(error)
-    return switch location {
-    case .scan: Diagnostic(severity: .note, source: path, message: "License file not read: \(reason)")
+  private static func note(
+    _ path: RelativePath, location: PackageLocation, source: RelativePath, _ what: String, _ reason: String
+  ) -> Diagnostic {
+    switch location {
+    case .scan: Diagnostic(severity: .note, source: path, message: "\(what): \(reason)")
     case .sourcePackages:
-      Diagnostic(
-        severity: .note, source: source, message: "License file not read in --source-packages: \(reason)")
+      Diagnostic(severity: .note, source: source, message: "\(what) in --source-packages: \(reason)")
     }
   }
 }
