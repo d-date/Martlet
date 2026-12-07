@@ -44,6 +44,11 @@ private func shortDigest(_ path: String) -> String { shortDigests[path]! }
   let path = RelativePath("\(longA)/\(longB)")
   let slug = outputSlugs([path])[path]!
   #expect(slug.utf8.count <= 238, "slug must fit in 238 bytes (255 − 1 − 16 suffix reserve)")
+  // A sibling directory named exactly the bounded stem must not get the same file name.
+  let sibling = RelativePath(slug)
+  let withSibling = outputSlugs([path, sibling])
+  #expect(withSibling[path]! != withSibling[sibling]!)
+  #expect(withSibling.values.allSatisfy { $0.utf8.count <= 238 })
   // A different long path must produce a different slug.
   let longC = String(repeating: "c", count: 140)
   let path2 = RelativePath("\(longA)/\(longC)")

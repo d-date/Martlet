@@ -75,38 +75,29 @@ func spdxIdentifiers(prefix: String, for raws: [String]) -> [String: String] {
 /// The output file name stem of each `--split` project: its path segments joined with `-`, every
 /// character outside `[A-Za-z0-9._-]` replaced by `_`, and `root` for the scan root; made unique by
 /// `disambiguated` over the path strings, so equal input gives equal names whatever the order.
-/// Slugs that exceed `maxStemBytes` are truncated on a scalar boundary and suffixed with a path hash
-/// so the filename stays within the 255-byte POSIX limit across all supported format suffixes.
+/// A stem longer than `maxSanitizedStemBytes` is cut and suffixed with a hash of its path before
+/// `disambiguated` runs, so the final names are checked for uniqueness and still fit a 255-byte file name.
 public func outputSlugs(_ projects: [RelativePath]) -> [RelativePath: String] {
   let slugs = disambiguated(projects.map(\.string)) { path in
     guard path != "." else { return "root" }
-    return path.split(separator: "/").map { segment in
-      String(segment.map { $0.isASCII && ($0.isLetter || $0.isNumber || "._-".contains($0)) ? $0 : "_" })
-    }.joined(separator: "-")
+    return bounded(
+      path.split(separator: "/").map { segment in
+        String(segment.map { $0.isASCII && ($0.isLetter || $0.isNumber || "._-".contains($0)) ? $0 : "_" })
+      }.joined(separator: "-"), path: path)
   }
-  return Dictionary(uniqueKeysWithValues: Set(projects).map { ($0, boundedSlug(slugs[$0.string]!, forPath: $0.string)) })
+  return Dictionary(uniqueKeysWithValues: Set(projects).map { ($0, slugs[$0.string]!) })
 }
 
-// ponytail: 255-byte POSIX limit minus 1 (".") and 16-byte suffix reserve (longest current suffix
-//           is "spdx3.json"=9; "github.json"=11 is planned, so reserving 16 gives headroom).
-private let maxStemBytes = 238
-private let truncHashBytes = 4  // 8 hex chars: short but collision-resistant enough for this use
+/// 255 bytes, less `.` and a 16-byte format suffix, less 24 for the suffix `disambiguated` may add
+/// (`-` + 16 hex digits, then `-N`).
+private let maxSanitizedStemBytes = 255 - 1 - 16 - 24
 
-/// Returns `slug` unchanged when it is within `maxStemBytes`. When it exceeds that, truncates to
-/// `maxStemBytes - 9` bytes on a Unicode scalar boundary and appends `-` + 8 hex digits of the
-/// SHA-256 of `path`, making the result deterministic and effectively unique across distinct paths.
-private func boundedSlug(_ slug: String, forPath path: String) -> String {
-  guard slug.utf8.count > maxStemBytes else { return slug }
-  let prefixLimit = maxStemBytes - 1 - truncHashBytes * 2  // reserve "-" + 8 hex chars
-  var prefix = Substring(slug)
-  while prefix.utf8.count > prefixLimit {
-    prefix = Substring(prefix.unicodeScalars.dropLast())
-  }
-  let hash = SHA256.hash(data: Data(path.utf8))
-    .prefix(truncHashBytes)
-    .map { String(format: "%02x", $0) }
-    .joined()
-  return "\(prefix)-\(hash)"
+/// `slug` when it fits `maxSanitizedStemBytes`; otherwise its ASCII prefix and `-` + 8 hex digits of the
+/// SHA-256 of `path`. Sanitized slugs are ASCII, so cutting bytes never splits a character.
+private func bounded(_ slug: String, path: String) -> String {
+  guard slug.utf8.count > maxSanitizedStemBytes else { return slug }
+  let hash = SHA256.hash(data: Data(path.utf8)).prefix(4).map { String(format: "%02x", $0) }.joined()
+  return slug.prefix(maxSanitizedStemBytes - 9) + "-" + hash
 }
 
 /// Maps each raw value to `sanitized(raw)`. When several values map to the same name (ignoring case),
