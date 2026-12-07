@@ -73,6 +73,21 @@ func installOfAnotherPackageOrVersionConcludesNothing(_ packageJSON: String) thr
   #expect(r.diagnostics.first?.source == RelativePath("node_modules/lodash/package.json"))
 }
 
+@Test func installOfAGitDependencyConcludesNothing() throws {
+  let root = try makeTemporaryDirectory()
+  defer { try? FileManager.default.removeItem(at: root) }
+  try write(
+    try Data(contentsOf: licenses.appendingPathComponent("Yams.LICENSE")), to: "node_modules/lodash/LICENSE", in: root)
+  try write(lodashPackageJSON, to: "node_modules/lodash/package.json", in: root)
+  let git = Component(
+    id: lodash, name: "lodash", version: "4.17.20", license: LicenseInfo(declared: "MIT"),
+    vcs: VCSReference(url: "https://github.com/lodash/lodash.git", revision: "0123456789abcdef"))
+  let r = LicenseEnricher.enrich(
+    lodashResult().replacing(components: [git]), in: LocalFileSystem(root: root), sourcePackages: nil)
+  #expect(r.components[0].license == LicenseInfo(declared: "MIT", inconclusive: true))
+  #expect(r.diagnostics.map(\.severity) == [.note])
+}
+
 @Test func installWithoutPackageJSONConcludesNothing() throws {
   let root = try makeTemporaryDirectory()
   defer { try? FileManager.default.removeItem(at: root) }

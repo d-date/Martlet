@@ -97,9 +97,11 @@ public enum LicenseEnricher {
       || stem.hasPrefix("licence-")
   }
 
-  /// Why the npm install in `dir` is not `c`: its package.json is missing or unreadable, or names another
-  /// package or version. `nil` when it is `c`.
+  /// Why the npm install in `dir` is not `c`: `c` comes from git, or its package.json is missing or
+  /// unreadable, or names another package or version. `nil` when it is `c`.
   private static func installMismatch(_ c: Component, in files: LocalFileSystem, dir: RelativePath) -> String? {
+    // package.json keeps the same version across git revisions, so it cannot show the pinned one.
+    if c.vcs != nil { return "an install of a git dependency cannot be matched to its pinned revision" }
     let data: Data
     do {
       data = try files.readRegularFile(dir.appending("package.json"), maxBytes: maxPackageJSONBytes)
