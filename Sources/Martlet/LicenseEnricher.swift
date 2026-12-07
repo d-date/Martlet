@@ -18,11 +18,13 @@ public enum LicenseEnricher {
   /// a missing or unmatched file adds nothing. An npm install is used only when its package.json names
   /// the component's name and version, since a stale `node_modules` may hold another release; otherwise
   /// it adds a note and the component gets no conclusion. Installs whose files conclude different
-  /// licenses add a note too.
+  /// licenses add a note too. A component with candidates that conclude nothing is marked inconclusive,
+  /// so a copy elsewhere cannot conclude it when results are merged.
   public static func enrich(_ r: CatalogResult, in fs: LocalFileSystem, sourcePackages: LocalFileSystem?)
     -> CatalogResult
   {
     var concluded: [ComponentID: String] = [:]
+    var inconclusive: Set<ComponentID> = []
     var notes: [Diagnostic] = []
     let npmComponents =
       r.ecosystem == .npm ? Dictionary(r.components.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a }) : [:]
@@ -57,7 +59,11 @@ public enum LicenseEnricher {
         installs.append(expressions)
       }
       let all = installs.reduce(into: Set<String?>()) { $0.formUnion($1) }
-      if all.count == 1, let expression = all.first ?? nil { concluded[id] = expression }
+      if all.count == 1, let expression = all.first ?? nil {
+        concluded[id] = expression
+      } else if !installs.isEmpty {
+        inconclusive.insert(id)
+      }
       let licenses = all.compactMap { $0 }.sorted()
       if Set(installs).count > 1 && licenses.count > 1 {
         notes.append(
@@ -67,11 +73,13 @@ public enum LicenseEnricher {
               + licenses.joined(separator: ", ")))
       }
     }
-    guard !concluded.isEmpty || !notes.isEmpty else { return r }
+    guard !concluded.isEmpty || !inconclusive.isEmpty else { return r }
     let components = r.components.map { c in
-      guard let expression = concluded[c.id] else { return c }
+      let expression = concluded[c.id]
+      guard expression != nil || inconclusive.contains(c.id) else { return c }
       var enriched = c
-      enriched.license = LicenseInfo(declared: c.license?.declared, concluded: expression)
+      enriched.license = LicenseInfo(
+        declared: c.license?.declared, concluded: expression, inconclusive: expression == nil)
       return enriched
     }
     return r.replacing(components: components).adding(diagnostics: notes)
