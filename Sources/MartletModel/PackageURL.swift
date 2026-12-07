@@ -2,6 +2,12 @@
 public enum PurlType: String, Sendable, CaseIterable {
   case swift
   case npm
+  case maven
+  case nuget
+  case golang
+
+  /// purl-spec requires a namespace for these types: the host and path, or the Maven group.
+  var requiresNamespace: Bool { self == .swift || self == .maven || self == .golang }
 }
 
 public enum PurlError: Error, Equatable, Sendable {
@@ -9,7 +15,7 @@ public enum PurlError: Error, Equatable, Sendable {
   case notAPurl
   case unsupportedType(String)
   case missingName
-  /// The type requires a namespace (swift) but none was given.
+  /// The type requires a namespace (swift, maven, golang) but none was given.
   case missingNamespace
   /// Bad percent-escape, empty/duplicate qualifier key, or a segment that decodes to contain `/`.
   case malformed(String)
@@ -120,7 +126,7 @@ public struct PackageURL: Hashable, Comparable, Sendable, CustomStringConvertibl
     guard let rawName = segments.popLast() else { throw .missingName }
     let name = try PurlCoding.decodeSegment(rawName)
     let namespace = segments.isEmpty ? nil : try PurlCoding.decodePath(segments)
-    if type == .swift && namespace == nil { throw .missingNamespace }
+    if type.requiresNamespace && namespace == nil { throw .missingNamespace }
 
     self.init(
       type: type, namespace: namespace, name: name, version: version,
@@ -205,6 +211,25 @@ public struct PackageURL: Hashable, Comparable, Sendable, CustomStringConvertibl
         name: String(name[name.index(after: slash)...]), version: version)
     }
     return PackageURL(type: .npm, namespace: nil, name: name, version: version)
+  }
+
+  /// `pkg:maven/<group>/<artifact>@<version>`.
+  public static func maven(group: String, artifact: String, version: String?) -> PackageURL {
+    PackageURL(type: .maven, namespace: group, name: artifact, version: version)
+  }
+
+  /// `pkg:nuget/<id>@<version>`. NuGet ids are case-insensitive; the case is kept as written.
+  public static func nuget(id: String, version: String?) -> PackageURL {
+    PackageURL(type: .nuget, namespace: nil, name: id, version: version)
+  }
+
+  /// `pkg:golang/<host>/<path>/<last>@<version>` from a module path such as `golang.org/x/crypto`.
+  /// nil when the path has no `/`, which no fetchable module has.
+  public static func golang(module: String, version: String?) -> PackageURL? {
+    guard let slash = module.lastIndex(of: "/") else { return nil }
+    return PackageURL(
+      type: .golang, namespace: String(module[..<slash]), name: String(module[module.index(after: slash)...]),
+      version: version)
   }
 }
 
