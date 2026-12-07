@@ -732,13 +732,12 @@ private func singleAsset(_ source: String) -> CryptoAsset? {
 // MARK: - Non-UTF8 input
 
 @Suite struct InputHandlingTests {
-    @Test func nonUTF8ReturnsEmpty() {
-        // Insert a byte sequence that is not valid UTF-8.
-        var data = Data([0xFF, 0xFE, 0x00])
-        let file = InputFile(path: RelativePath("bad.swift"), data: data)
-        let result = SwiftCryptoDetector().detect(file)
-        #expect(result.assets.isEmpty)
-        _ = data  // suppress warning
+    @Test func nonUTF8BytesDoNotHideTheRestOfTheFile() {
+        var data = Data("// ".utf8)
+        data.append(contentsOf: [0xFF, 0xFE])
+        data.append(Data("\nimport CryptoKit\nlet d = SHA256.hash(data: x)\n".utf8))
+        let result = SwiftCryptoDetector().detect(InputFile(path: RelativePath("latin1.swift"), data: data))
+        #expect(result.assets.map(\.name).contains("SHA-256"))
     }
 
     @Test func emptFileReturnsEmpty() {

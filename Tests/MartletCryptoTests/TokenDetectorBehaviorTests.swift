@@ -192,7 +192,8 @@ import Testing
 
   @Test func javaSecureRandom() {
     let inv = inventory("SecureRandom sr = new SecureRandom();", detector: .java)
-    #expect(inv.assets[Algorithms.systemRandom.id] != nil)
+    #expect(inv.assets[Algorithms.unspecified(.drbg).id] != nil)
+    #expect(inv.assets[Algorithms.systemRandom.id] == nil)
   }
 
   @Test func javaCommentDoesNotMatch() {
@@ -246,7 +247,7 @@ import Testing
 
   @Test func kotlinSecureRandom() {
     let inv = inventory("val sr = SecureRandom()", detector: .kotlin)
-    #expect(inv.assets[Algorithms.systemRandom.id] != nil)
+    #expect(inv.assets[Algorithms.unspecified(.drbg).id] != nil)
   }
 
   // MARK: - C#

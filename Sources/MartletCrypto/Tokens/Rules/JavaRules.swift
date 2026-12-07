@@ -60,12 +60,13 @@ private let javaECRules: [TokenRule] = [
 // MARK: - SecureRandom
 
 private let javaSecureRandomRules: [TokenRule] = [
-  // new SecureRandom() or SecureRandom.getInstanceStrong()
+  // new SecureRandom() or SecureRandom.getInstanceStrong(): the provider and the java.security settings
+  // choose the generator, so the source does not say which one it is.
   TokenRule(
     pattern: [.id("SecureRandom"), .punct("(")],
     build: { _, l, p in
       CryptoDetection(assets: [
-        Algorithms.systemRandom.asset([.generate], at: occ(p, l, "SecureRandom()"),
+        Algorithms.unspecified(.drbg).asset([.generate], at: occ(p, l, "SecureRandom()"),
           provider: Providers.javaCryptographyArchitecture)
       ])
     }),
@@ -73,7 +74,7 @@ private let javaSecureRandomRules: [TokenRule] = [
     pattern: [.id("SecureRandom"), .punct("."), .id("getInstanceStrong")],
     build: { _, l, p in
       CryptoDetection(assets: [
-        Algorithms.systemRandom.asset([.generate], at: occ(p, l, "SecureRandom.getInstanceStrong()"),
+        Algorithms.unspecified(.drbg).asset([.generate], at: occ(p, l, "SecureRandom.getInstanceStrong()"),
           provider: Providers.javaCryptographyArchitecture)
       ])
     }),
