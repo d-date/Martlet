@@ -298,9 +298,9 @@ public struct LocalFileSystem: ReadOnlyFileSystem {
   /// the root is a symlink, `p` is not a regular file (a directory, FIFO or device), or it is longer.
   /// At most `maxBytes + 1` bytes are read, so a file that grows while read cannot make it unbounded.
   public func readRegularFile(_ p: RelativePath, maxBytes: Int) throws -> Data {
-    let parent = p.string.split(separator: "/").dropLast().joined(separator: "/")
-    let dir = try realDirectory(RelativePath(parent.isEmpty ? "." : parent))
-    let file = dir.appendingPathComponent(try url(p).lastPathComponent)
+    let levels = try rawLevels(p)
+    guard let name = levels.last else { throw FileSystemError(message: "Not a regular file: \(p.string)") }
+    let file = try realDirectory(levels.dropLast()).appendingPathComponent(name)
     guard let values = try? Self.freshValues(file), values.isSymbolicLink != true, values.isRegularFile == true
     else { throw FileSystemError(message: "Not a regular file: \(p.string)") }
     let handle = try FileHandle(forReadingFrom: file)
@@ -314,18 +314,38 @@ public struct LocalFileSystem: ReadOnlyFileSystem {
 
   /// The on-disk URL of the directory `dir`, checked one level at a time from the root: each level must
   /// be a directory and not a symlink.
-  private func realDirectory(_ dir: RelativePath) throws -> URL {
-    if dir.string == "." { return root }
-    let segments = dir.string.split(separator: "/")
+  private func realDirectory(_ dir: RelativePath) throws -> URL { try realDirectory(rawLevels(dir)) }
+
+  private func realDirectory(_ levels: some Collection<String>) throws -> URL {
     var current = root
-    for count in 1...segments.count {
-      let prefix = RelativePath(segments.prefix(count).joined(separator: "/"))
-      // The raw on-disk name of this level, as `url(_:)` resolves it.
-      current = current.appendingPathComponent(try url(prefix).lastPathComponent, isDirectory: true)
+    var checked: [String] = []
+    for name in levels {
+      checked.append(name)
+      current.appendPathComponent(name, isDirectory: true)
       guard let values = try? Self.freshValues(current), values.isSymbolicLink != true, values.isDirectory == true
-      else { throw FileSystemError(message: "Not a directory: \(prefix.string)") }
+      else { throw FileSystemError(message: "Not a directory: \(checked.joined(separator: "/"))") }
     }
     return current
+  }
+
+  /// The raw on-disk names of `p`'s levels below the root, as `url(_:)` resolves them. A raw name such as
+  /// `we\ird` is one level but two of `p`'s segments, so the levels are peeled off the end of the URL.
+  private func rawLevels(_ p: RelativePath) throws -> [String] {
+    var url = try url(p)
+    var remaining = p.string == "." ? 0 : p.string.split(separator: "/").count
+    var levels: [String] = []
+    while remaining > 0 {
+      let name = url.lastPathComponent
+      guard name != ".", name != ".." else { break }
+      levels.insert(name, at: 0)
+      remaining -= RelativePath(name).string.split(separator: "/").count
+      url.deleteLastPathComponent()
+    }
+    // A raw name that does not fold back into `p` could have peeled a level above the root.
+    guard remaining == 0, RelativePath(levels.joined(separator: "/")) == p else {
+      throw FileSystemError(message: "Unsafe path: \(p.string)")
+    }
+    return levels
   }
 
   /// Resource values read from disk now, not ones an earlier call cached in the URL.

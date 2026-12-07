@@ -409,6 +409,15 @@ private struct StubCataloger: Cataloger {
     #expect(throws: FileSystemError.self) { try fs.readRegularFile(RelativePath("d/link"), maxBytes: 100) }
   }
 
+  @Test func readsFileInBackslashNamedDirectory() throws {
+    let root = try makeTempTree(["we\\ird/x.py": "import hashlib"])
+    defer { try? FileManager.default.removeItem(at: root) }
+    let fs = LocalFileSystem(root: root)
+    #expect(try fs.walk(excluding: .defaults).files.map(\.string) == ["we/ird/x.py"])
+    #expect(fs.entryNames(in: RelativePath("we/ird")) == ["x.py"])
+    #expect(try fs.readRegularFile(RelativePath("we/ird/x.py"), maxBytes: 100) == Data("import hashlib".utf8))
+  }
+
   @Test func refusesSymlinkedFile() throws {
     let root = try makeTempTree([:])
     try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
