@@ -192,3 +192,8 @@ private let incomplete = Completeness.incomplete(reason: "gradle.lockfile has no
   #expect(!test("debugCompileClasspath"))
   #expect(!test("releaseRuntimeClasspath"))
 }
+
+@Test func crlfLineEndingsAreRead() throws {
+  let r = try run("# header\r\njunit:junit:4.13.2=testRuntimeClasspath\r\nempty=\r\n")
+  #expect(purls(r) == ["pkg:maven/junit/junit@4.13.2"])
+}

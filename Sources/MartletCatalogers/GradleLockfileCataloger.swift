@@ -21,7 +21,7 @@ public struct GradleLockfileCataloger: Cataloger {
 
     var components: [ComponentID: Component] = [:]
 
-    for rawLine in content.split(separator: "\n", omittingEmptySubsequences: false) {
+    for rawLine in content.split(whereSeparator: \.isNewline) {
       let line = rawLine.trimmingCharacters(in: .whitespaces)
       if line.isEmpty || line.hasPrefix("#") { continue }
       // `empty=configs` marks configurations with no locked dependencies — not a component.
