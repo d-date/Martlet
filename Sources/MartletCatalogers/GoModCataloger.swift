@@ -1,0 +1,235 @@
+import Foundation
+import MartletModel
+
+/// Reads `go.mod` and emits the module's dependencies as SBOM components.
+///
+/// Since Go 1.17, `go.mod` lists every transitive module the build needs; `go.sum` is not required.
+///
+/// For `replace` directives:
+/// - Module-to-module replacement: the purl uses the replacement module path and version.
+/// - Local-path replacement: the component is first-party code, identified by `.local(...)` — the same
+///   treatment npm gives `file:` links — because there is no registry identity to assign a purl to.
+public struct GoModCataloger: Cataloger {
+  public init() {}
+
+  public var ecosystem: Ecosystem { .go }
+
+  public func accepts(_ path: RelativePath) -> Bool {
+    path.lastComponent == "go.mod"
+  }
+
+  public func catalog(_ file: InputFile, in fs: some ReadOnlyFileSystem) throws -> CatalogResult {
+    guard let text = String(data: file.data, encoding: .utf8) else {
+      throw CatalogerError.malformed("go.mod: not valid UTF-8")
+    }
+    let goMod = try ParsedGoMod(text, source: file.path)
+
+    var components: [ComponentID: Component] = [:]
+    var roots: Set<ComponentID> = []
+    var diagnostics: [Diagnostic] = []
+
+    for req in goMod.requires {
+      let (id, component): (ComponentID, Component)
+
+      switch goMod.replacement(for: req.module, version: req.version) {
+      case .none:
+        guard let purl = PackageURL.golang(module: req.module, version: req.version) else {
+          diagnostics.append(Diagnostic(
+            severity: .warning, source: file.path,
+            message: "Skipped '\(req.module)': module path has no namespace separator"))
+          continue
+        }
+        id = .purl(purl)
+        component = Component(id: id, purl: purl, name: purl.name, version: req.version, foundIn: [file.path])
+
+      case .module(let newModule, let newVersion):
+        guard let purl = PackageURL.golang(module: newModule, version: newVersion) else {
+          diagnostics.append(Diagnostic(
+            severity: .warning, source: file.path,
+            message: "Skipped '\(req.module)': replacement '\(newModule)' has no namespace separator"))
+          continue
+        }
+        id = .purl(purl)
+        component = Component(id: id, purl: purl, name: purl.name, version: newVersion, foundIn: [file.path])
+
+      case .local(let localPath):
+        guard !RelativePath.isAbsolute(localPath) else {
+          diagnostics.append(Diagnostic(
+            severity: .warning, source: file.path,
+            message: "Skipped '\(req.module)': local replacement path is absolute"))
+          continue
+        }
+        let resolved = file.path.directory.appending(localPath)
+        guard !resolved.escapesRoot else {
+          diagnostics.append(Diagnostic(
+            severity: .warning, source: file.path,
+            message: "Skipped '\(req.module)': local replacement path '\(localPath)' is outside the scan root"))
+          continue
+        }
+        id = .local(resolved)
+        component = Component(id: id, name: resolved.lastComponent, foundIn: [file.path])
+      }
+
+      if components[id] == nil { components[id] = component }
+      if !req.isIndirect { roots.insert(id) }
+    }
+
+    return CatalogResult(
+      ecosystem: .go, source: file.path,
+      roots: roots.sorted(),
+      components: components.values.sorted { $0.id < $1.id },
+      edges: [:],
+      completeness: .incomplete(reason: "go.mod has no dependency graph"),
+      diagnostics: diagnostics)
+  }
+}
+
+// MARK: - go.mod parser
+
+private struct ParsedGoMod {
+  struct Require {
+    let module: String
+    let version: String
+    let isIndirect: Bool
+  }
+
+  private struct ReplaceKey: Hashable {
+    let module: String
+    let version: String? // nil matches all versions of the old module
+  }
+
+  enum Replacement {
+    case module(String, String) // newModule, newVersion
+    case local(String)          // local path (may be relative or absolute)
+  }
+
+  let requires: [Require]
+  private let replaces: [ReplaceKey: Replacement]
+
+  /// Returns the replacement for `module@version`, preferring an exact version match over a wildcard.
+  func replacement(for module: String, version: String) -> Replacement? {
+    replaces[ReplaceKey(module: module, version: version)]
+      ?? replaces[ReplaceKey(module: module, version: nil)]
+  }
+
+  init(_ text: String, source: RelativePath) throws {
+    var requires: [Require] = []
+    var replaces: [ReplaceKey: Replacement] = [:]
+
+    let lines = text.components(separatedBy: "\n")
+    var i = 0
+
+    while i < lines.count {
+      let raw = lines[i]
+      let line = Self.trimComment(raw).trimmingCharacters(in: .whitespaces)
+
+      defer { i += 1 }
+      guard !line.isEmpty else { continue }
+
+      if let rest = Self.after(keyword: "require", in: line) {
+        let trimmed = rest.trimmingCharacters(in: .whitespaces)
+        if trimmed.hasPrefix("(") {
+          i += 1
+          while i < lines.count {
+            let inner = lines[i]
+            let isIndirect = inner.contains("// indirect")
+            let spec = Self.trimComment(inner).trimmingCharacters(in: .whitespaces)
+            if spec == ")" { break }
+            if !spec.isEmpty {
+              guard let req = Self.requireSpec(spec, isIndirect: isIndirect) else {
+                throw CatalogerError.malformed("go.mod: malformed require: \(spec)")
+              }
+              requires.append(req)
+            }
+            i += 1
+          }
+        } else if !trimmed.isEmpty {
+          let isIndirect = raw.contains("// indirect")
+          guard let req = Self.requireSpec(trimmed, isIndirect: isIndirect) else {
+            throw CatalogerError.malformed("go.mod: malformed require: \(trimmed)")
+          }
+          requires.append(req)
+        }
+      } else if let rest = Self.after(keyword: "replace", in: line) {
+        let trimmed = rest.trimmingCharacters(in: .whitespaces)
+        if trimmed.hasPrefix("(") {
+          i += 1
+          while i < lines.count {
+            let spec = Self.trimComment(lines[i]).trimmingCharacters(in: .whitespaces)
+            if spec == ")" { break }
+            if !spec.isEmpty {
+              guard let (key, value) = Self.replaceSpec(spec) else {
+                throw CatalogerError.malformed("go.mod: malformed replace: \(spec)")
+              }
+              replaces[key] = value
+            }
+            i += 1
+          }
+        } else if !trimmed.isEmpty {
+          guard let (key, value) = Self.replaceSpec(trimmed) else {
+            throw CatalogerError.malformed("go.mod: malformed replace: \(trimmed)")
+          }
+          replaces[key] = value
+        }
+      }
+      // module, go, toolchain, godebug, exclude, retract, tool — not relevant to the dependency set
+    }
+
+    self.requires = requires
+    self.replaces = replaces
+  }
+
+  /// Strips everything from `//` onward. Module paths in go.mod never contain `//`.
+  private static func trimComment(_ line: String) -> String {
+    guard let range = line.range(of: "//") else { return line }
+    return String(line[..<range.lowerBound])
+  }
+
+  /// Returns the substring after `keyword` when the line starts with that keyword followed by a space,
+  /// tab, `(`, or end-of-line. Returns `nil` otherwise.
+  private static func after(keyword: String, in line: String) -> String? {
+    guard line.hasPrefix(keyword) else { return nil }
+    let rest = line.dropFirst(keyword.count)
+    guard rest.isEmpty || rest.first == " " || rest.first == "\t" || rest.first == "(" else { return nil }
+    return String(rest)
+  }
+
+  /// Removes surrounding double-quote or backtick pairs from a go.mod token.
+  private static func unquote(_ s: String) -> String {
+    guard s.count >= 2 else { return s }
+    if (s.hasPrefix("\"") && s.hasSuffix("\"")) || (s.hasPrefix("`") && s.hasSuffix("`")) {
+      return String(s.dropFirst().dropLast())
+    }
+    return s
+  }
+
+  private static func tokens(_ line: String) -> [String] {
+    line.split(whereSeparator: { $0 == " " || $0 == "\t" }).map { unquote(String($0)) }
+  }
+
+  /// Parses one require spec: `<module> <version>`.
+  private static func requireSpec(_ line: String, isIndirect: Bool) -> Require? {
+    let t = tokens(line)
+    guard t.count >= 2, !t[0].isEmpty, !t[1].isEmpty else { return nil }
+    return Require(module: t[0], version: t[1], isIndirect: isIndirect)
+  }
+
+  /// Parses one replace spec: `<old> [<oldVer>] => <new> [<newVer>]`.
+  private static func replaceSpec(_ line: String) -> (ReplaceKey, Replacement)? {
+    guard let arrowRange = line.range(of: " => ") else { return nil }
+    let leftTokens = tokens(String(line[..<arrowRange.lowerBound]))
+    let rightTokens = tokens(String(line[arrowRange.upperBound...]))
+    guard !leftTokens.isEmpty, !rightTokens.isEmpty else { return nil }
+
+    let key = ReplaceKey(
+      module: leftTokens[0],
+      version: leftTokens.count >= 2 ? leftTokens[1] : nil)
+
+    let newPath = rightTokens[0]
+    if newPath.hasPrefix("./") || newPath.hasPrefix("../") || RelativePath.isAbsolute(newPath) {
+      return (key, .local(newPath))
+    }
+    guard rightTokens.count >= 2 else { return nil }
+    return (key, .module(newPath, rightTokens[1]))
+  }
+}
