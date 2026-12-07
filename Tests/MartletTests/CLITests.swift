@@ -208,14 +208,48 @@ private let mono = fixturesDirectory.appendingPathComponent("repos/mono").path
   let run = try martlet(["ecosystems"])
   #expect(run.status == 0)
   let lines = String(decoding: run.stdout, as: UTF8.self).split(whereSeparator: \.isNewline)
-  try #require(lines.count == 4)
-  #expect(lines.dropFirst().map { $0.split(separator: " ").first! } == ["swiftpm", "xcode", "npm"])
-  #expect(lines[3].contains("npm-shrinkwrap.json") && lines[3].contains("lockfileVersion 1-3"))
+  let tableLines = Array(lines.prefix(4))
+  try #require(tableLines.count == 4)
+  #expect(tableLines.dropFirst().map { $0.split(separator: " ").first! } == ["swiftpm", "xcode", "npm"])
+  #expect(tableLines[3].contains("npm-shrinkwrap.json") && tableLines[3].contains("lockfileVersion 1-3"))
 }
 
 @Test func versionIsReported() throws {
   let version = String(decoding: try martlet(["--version"]).stdout, as: UTF8.self)
   #expect(version.trimmingCharacters(in: .newlines) == "0.1.0")
+}
+
+// MARK: - CBOM
+
+private let cryptoFixture = fixturesDirectory.appendingPathComponent("repos/crypto").path
+
+@Test func cbomFormat() throws {
+  let out = try makeTemporaryDirectory()
+  defer { try? FileManager.default.removeItem(at: out) }
+  let run = try martlet(["scan", cryptoFixture, "--no-swift", "-f", "cbom", "-o", out.path])
+  #expect(run.status == 0, "\(run.stderr)")
+  let files = try FileManager.default.contentsOfDirectory(atPath: out.path).sorted()
+  #expect(files == ["crypto.cbom.json"])
+  let bom = try #require(
+    JSONSerialization.jsonObject(
+      with: Data(contentsOf: out.appendingPathComponent("crypto.cbom.json"))) as? [String: Any])
+  #expect(bom["bomFormat"] as? String == "CycloneDX")
+  #expect(bom["specVersion"] as? String == "1.6")
+}
+
+@Test func cbomSplitWritesOneCbomPerProject() throws {
+  let out = try makeTemporaryDirectory()
+  defer { try? FileManager.default.removeItem(at: out) }
+  let run = try martlet(["scan", mono, "--no-swift", "-f", "cbom", "--split", "-o", out.path])
+  #expect(run.status == 0, "\(run.stderr)")
+  let files = try FileManager.default.contentsOfDirectory(atPath: out.path).sorted()
+  #expect(files == ["ios.cbom.json", "server.cbom.json", "web.cbom.json"])
+}
+
+@Test func parsesFormatCbom() throws {
+  #expect(try FormatSpec(argument: "cbom") == .cbom)
+  #expect(try FormatSpec(argument: "cbom@1.6") == .cbom)
+  #expect(throws: (any Error).self) { try FormatSpec(argument: "cbom@1.5") }
 }
 
 @Test func outputPathThatIsAFileExitsTwo() throws {
