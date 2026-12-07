@@ -38,7 +38,7 @@ public enum SwiftCheckouts {
         let subpath = checkoutSubpath(state, identity: NativeSBOMReader.identity(fromURL: vcs.url), revision: revision)
       else { continue }
       let checkout = place.base.appending("checkouts").appending(subpath)
-      if isCheckedOut(checkout, at: revision, in: place.fs) { directories[component.id] = place.location(checkout) }
+      if isCheckedOut(checkout, at: revision, in: place.fs) { directories[component.id] = [place.location(checkout)] }
     }
     return r.replacing(packageDirectories: directories)
   }

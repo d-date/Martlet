@@ -49,15 +49,15 @@ public struct CatalogResult: Sendable {
   public let diagnostics: [Diagnostic]
   /// Project directory this result belongs to; `nil` means the directory containing `source`.
   public let project: RelativePath?
-  /// Where each component's files should be, so its license file can be read. Catalogers record it
-  /// without I/O, so the directory may not exist. `Inventory.merge` does not read it.
-  public let packageDirectories: [ComponentID: PackageLocation]
+  /// Where each component's files should be, so its license file can be read: every install, sorted.
+  /// Catalogers record it without I/O, so a directory may not exist. `Inventory.merge` does not read it.
+  public let packageDirectories: [ComponentID: [PackageLocation]]
 
   public init(
     ecosystem: Ecosystem, source: RelativePath, roots: [ComponentID], components: [Component],
     edges: [ComponentID: Set<ComponentID>], completeness: Completeness,
     diagnostics: [Diagnostic] = [], project: RelativePath? = nil,
-    packageDirectories: [ComponentID: PackageLocation] = [:]
+    packageDirectories: [ComponentID: [PackageLocation]] = [:]
   ) {
     self.project = project
     self.packageDirectories = packageDirectories
@@ -94,7 +94,7 @@ public struct CatalogResult: Sendable {
       completeness: completeness, diagnostics: diagnostics, project: project, packageDirectories: packageDirectories)
   }
 
-  public func replacing(packageDirectories: [ComponentID: PackageLocation]) -> CatalogResult {
+  public func replacing(packageDirectories: [ComponentID: [PackageLocation]]) -> CatalogResult {
     CatalogResult(
       ecosystem: ecosystem, source: source, roots: roots, components: components, edges: edges,
       completeness: completeness, diagnostics: diagnostics, project: project, packageDirectories: packageDirectories)
