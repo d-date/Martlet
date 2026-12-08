@@ -30,14 +30,15 @@ public struct NuGetPackagesLockCataloger: Cataloger {
     var roots: Set<ComponentID> = []
     var edges: [ComponentID: Set<ComponentID>] = [:]
 
+    // Sorted so the spelling kept for an id is the one in the first TFM section, every run.
+    let sections = lock.dependencies.sorted { $0.key < $1.key }
+      .map { $0.value.sorted { $0.key < $1.key } }
+
     // Pass 1: build components and collect roots.
-    for (_, packages) in lock.dependencies {
+    for packages in sections {
       for (id, entry) in packages {
         if entry.isProject {
-          // ponytail: project path is not in the lock file; use lowercase id as the stable local path.
-          // This matches how NuGet normalises ids and gives a deterministic ComponentID.
-          let localPath = RelativePath(id.lowercased())
-          let compID = ComponentID.local(localPath)
+          let compID = projectID(id, in: file.path)
           if components[compID] == nil {
             components[compID] = Component(
               id: compID, name: id, scope: .required, foundIn: [file.path])
@@ -79,13 +80,13 @@ public struct NuGetPackagesLockCataloger: Cataloger {
     }
 
     // Pass 2: build edges within each TFM section.
-    for (_, packages) in lock.dependencies {
+    for packages in sections {
       // Map lowercase(id) → ComponentID for this TFM section.
       var tfmLookup: [String: ComponentID] = [:]
       for (id, entry) in packages {
         let lowerId = id.lowercased()
         if entry.isProject {
-          tfmLookup[lowerId] = ComponentID.local(RelativePath(lowerId))
+          tfmLookup[lowerId] = projectID(id, in: file.path)
         } else if let resolved = entry.resolved {
           if let compID = mergeKeys["\(lowerId)@\(resolved)"] {
             tfmLookup[lowerId] = compID
@@ -114,6 +115,12 @@ public struct NuGetPackagesLockCataloger: Cataloger {
 }
 
 // MARK: - Helpers
+
+/// The lock file names a referenced project but not its directory, so the id is scoped to the lock
+/// file and kept out of the `file:` space, where it could merge with an unrelated directory.
+private func projectID(_ name: String, in lockFile: RelativePath) -> ComponentID {
+  ComponentID(rawValue: "nuget-project:\(lockFile.string):\(name.lowercased())")
+}
 
 /// Decodes a NuGet `contentHash` (base64 SHA-512) into a `Hash`. Returns `nil` for invalid input.
 private func sha512Hash(from base64: String) -> Hash? {
