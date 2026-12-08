@@ -43,7 +43,8 @@ import Testing
     #expect(r.roots.count == 3)
     #expect(r.roots.contains(id("CommunityToolkit.Mvvm", "8.4.2")))
     #expect(r.roots.contains(id("Microsoft.Data.Sqlite", "10.0.12")))
-    #expect(r.roots.contains(ComponentID.local(RelativePath("mnccheck.win.interop"))))
+    let project = ComponentID(rawValue: "nuget-project:packages.lock.json:mnccheck.win.interop")
+    #expect(r.roots.contains(project))
     // source is the lock file
     #expect(r.source == RelativePath("packages.lock.json"))
   }
@@ -71,8 +72,8 @@ import Testing
     #expect((r.edges[id("SQLitePCLRaw.core", "2.1.12")] ?? []).isEmpty)
   }
 
-  @Test func projectEntryIsLocal() throws {
-    let localID = ComponentID.local(RelativePath("mnccheck.win.interop"))
+  @Test func projectEntryIsLockScoped() throws {
+    let localID = ComponentID(rawValue: "nuget-project:packages.lock.json:mnccheck.win.interop")
     let r = try run(try fixture("nuget/packages.lock.json"))
     let comp = try component(r, localID)
     // Name is the original key from the lock file
@@ -114,6 +115,37 @@ import Testing
       """)
     let edges = r.edges[id("Newtonsoft.Json", "13.0.3")] ?? []
     #expect(edges.contains(id("Serilog", "4.0.2")))
+  }
+
+  @Test func projectIDCannotCollideWithADirectory() throws {
+    // A Project entry named "tools" must not claim the scan-root directory tools/.
+    let r = try run(json: """
+      {"version":1,"dependencies":{"net8.0":{
+        "tools":{"type":"Project","dependencies":{"Serilog":"[4.0.2, )"}},
+        "Serilog":{"type":"Transitive","resolved":"4.0.2"}
+      }}}
+      """, path: "desktop/packages.lock.json")
+    let projectID = ComponentID(rawValue: "nuget-project:desktop/packages.lock.json:tools")
+    #expect(!r.components.contains { $0.id == ComponentID.local(RelativePath("tools")) })
+    #expect(try component(r, projectID).name == "tools")
+    #expect(r.roots.contains(projectID))
+    #expect(r.edges[projectID] == [id("Serilog", "4.0.2")])
+  }
+
+  @Test func casingVariantsAcrossFrameworksPickTheFirstFrameworkInSortedOrder() throws {
+    // Twelve TFMs spell the package differently; the sorted-first TFM ("net10.0") must win
+    // regardless of dictionary iteration order.
+    let spellings = [
+      "NEWTONSOFT.JSON", "Newtonsoft.Json", "newtonsoft.json", "NewtonSoft.Json", "newtonsoft.JSON",
+      "NEWTONSOFT.json", "NeWtOnSoFt.JsOn", "nEwToNsOfT.jSoN", "Newtonsoft.JSON", "newtonSoft.json",
+      "NewtonSOFT.Json", "newtonsofT.Json",
+    ]
+    let sections = spellings.enumerated().map { i, name in
+      #""net\#(10 + i).0":{"\#(name)":{"type":"Direct","resolved":"13.0.3"}}"#
+    }
+    let r = try run(json: #"{"version":1,"dependencies":{\#(sections.joined(separator: ","))}}"#)
+    #expect(r.components.map(\.id) == [id("NEWTONSOFT.JSON", "13.0.3")])
+    #expect(r.components.map(\.name) == ["NEWTONSOFT.JSON"])
   }
 
   @Test func malformedJSONThrows() {
