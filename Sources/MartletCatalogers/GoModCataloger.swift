@@ -33,20 +33,22 @@ public struct GoModCataloger: Cataloger {
 
       switch goMod.replacement(for: req.module, version: req.version) {
       case .none:
-        guard let purl = PackageURL.golang(module: req.module, version: req.version) else {
+        guard ParsedGoMod.isValidModulePath(req.module), let purl = PackageURL.golang(module: req.module, version: req.version)
+        else {
           diagnostics.append(Diagnostic(
             severity: .warning, source: file.path,
-            message: "Skipped '\(req.module)': module path has no domain"))
+            message: "Skipped '\(req.module)': not a valid module path"))
           continue
         }
         id = .purl(purl)
         component = Component(id: id, purl: purl, name: req.module, version: req.version, foundIn: [file.path])
 
       case .module(let newModule, let newVersion):
-        guard let purl = PackageURL.golang(module: newModule, version: newVersion) else {
+        guard ParsedGoMod.isValidModulePath(newModule), let purl = PackageURL.golang(module: newModule, version: newVersion)
+        else {
           diagnostics.append(Diagnostic(
             severity: .warning, source: file.path,
-            message: "Skipped '\(req.module)': replacement '\(newModule)' has no domain"))
+            message: "Skipped '\(req.module)': replacement '\(newModule)' is not a valid module path"))
           continue
         }
         id = .purl(purl)
@@ -218,13 +220,26 @@ private struct ParsedGoMod {
     return String(line[..<idx])
   }
 
-  /// True when the trailing comment on `line` is exactly "indirect" or starts with "indirect;",
-  /// matching Go's modfile.isIndirect rule (leading spaces after `//` are stripped).
+  /// Go's modfile.isIndirect: the comment's words are exactly `indirect`, or more than one word
+  /// starting with `indirect;`.
   private static func isIndirectLine(_ line: String) -> Bool {
     guard let idx = commentStart(in: line) else { return false }
-    let afterSlashes = line.index(idx, offsetBy: 2)
-    let comment = line[afterSlashes...].drop(while: { $0 == " " || $0 == "\t" })
-    return comment == "indirect" || comment.hasPrefix("indirect;")
+    let words = line[line.index(idx, offsetBy: 2)...].split(whereSeparator: \.isWhitespace)
+    return words == ["indirect"] || (words.count > 1 && words[0] == "indirect;")
+  }
+
+  /// Go's module.CheckPath, without the Windows reserved-name and gopkg.in rules: `/`-separated
+  /// elements of ASCII letters, digits, `-._~`, none empty or starting or ending with `.`; the first
+  /// element is a lowercase domain that contains a dot and does not start with `-`.
+  static func isValidModulePath(_ path: String) -> Bool {
+    let elements = path.split(separator: "/", omittingEmptySubsequences: false)
+    guard let first = elements.first, first.contains("."), first.first != "-",
+      first.allSatisfy({ $0.isASCII && ($0.isLowercase || $0.isNumber || $0 == "-" || $0 == ".") })
+    else { return false }
+    return elements.allSatisfy { e in
+      !e.isEmpty && e.first != "." && e.last != "."
+        && e.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "-._~".contains($0)) }
+    }
   }
 
   /// Returns the substring after `keyword` when the line starts with that keyword followed by a space,

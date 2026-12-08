@@ -354,3 +354,37 @@ func goModReplacePathEscapesAreDecodedLikeGo(_ quoted: String, _ expected: Strin
     try run(content: "module example.com/m\n\nrequire example.com/dep v1.0.0\n\nreplace example.com/dep => \"./a\\qb\"\n")
   }
 }
+
+@Test(arguments: ["// indirect ", "// indirect\t", "//indirect  "])
+func goModIndirectWithTrailingWhitespaceIsIndirect(_ comment: String) throws {
+  let r = try run(content: "module example.com/m\n\nrequire example.com/dep v1.0.0 \(comment)\n")
+  #expect(r.components.count == 1)
+  #expect(r.roots.isEmpty)
+}
+
+@Test(arguments: ["// indirect;", "// indirect foo"])
+func goModIndirectCommentFollowsModfileWords(_ comment: String) throws {
+  let r = try run(content: "module example.com/m\n\nrequire example.com/dep v1.0.0 \(comment)\n")
+  #expect(r.roots.count == 1)
+}
+
+@Test(arguments: [
+  "example.com/a b", "Example.com/a", "example.com//a", "example.com/a/", "example.com/.a",
+  "-example.com/a", "example.com/a\u{e9}", "nodot/a",
+])
+func goModInvalidModulePathIsSkipped(_ module: String) throws {
+  let r = try run(content: "module example.com/m\n\nrequire \"\(module)\" v1.0.0\n")
+  #expect(r.components.isEmpty)
+  #expect(r.diagnostics.count == 1)
+}
+
+@Test func goModInvalidReplacementModulePathIsSkipped() throws {
+  let r = try run(content: "module example.com/m\n\nrequire example.com/a v1.0.0\n\nreplace example.com/a => \"example.com/b c\" v1.0.0\n")
+  #expect(r.components.isEmpty)
+  #expect(r.diagnostics.count == 1)
+}
+
+@Test func goModValidModulePathWithMixedCaseIsRead() throws {
+  let r = try run(content: "module example.com/m\n\nrequire github.com/BurntSushi/toml v1.3.2\n")
+  #expect(r.components.first?.purl?.description == "pkg:golang/github.com/BurntSushi/toml@v1.3.2")
+}
