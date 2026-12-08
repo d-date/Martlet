@@ -118,6 +118,16 @@ import Testing
     #expect(r.edges[id("Microsoft.Windows.AI.MachineLearning", "1.0.0")] == [id("System.Numerics.Tensors", "9.0.0")])
   }
 
+  @Test(arguments: [
+    #"{"version":1,"dependencies":{"net8.0":{"A":{"type":"Direct"}}}}"#,
+    #"{"version":1,"dependencies":{"net8.0":{"A":{"type":"Direct","resolved":"1.0.0","dependencies":{"B":"2.0.0"}}}}}"#,
+  ])
+  func unresolvableEntriesWarnAndMakeTheGraphIncomplete(_ json: String) throws {
+    let r = try run(json: json)
+    #expect(r.completeness != .complete)
+    #expect(r.diagnostics.map(\.severity) == [.warning])
+  }
+
   @Test func edgesResolvedCaseInsensitively() throws {
     // Dependency key uses different casing than the entry key
     let r = try run(json: """

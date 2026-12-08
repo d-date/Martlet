@@ -29,6 +29,10 @@ public struct NuGetPackagesLockCataloger: Cataloger {
     var components: [ComponentID: Component] = [:]
     var roots: Set<ComponentID> = []
     var edges: [ComponentID: Set<ComponentID>] = [:]
+    var diagnostics: [Diagnostic] = []
+    func warn(_ message: String) {
+      diagnostics.append(Diagnostic(severity: .warning, source: file.path, message: message))
+    }
 
     // Sorted so the spelling kept for an id is the one in the first TFM section, every run.
     let named = lock.dependencies.sorted { $0.key < $1.key }.map { (name: $0.key, packages: $0.value.sorted { $0.key < $1.key }) }
@@ -75,6 +79,8 @@ public struct NuGetPackagesLockCataloger: Cataloger {
           if entry.isDirect {
             roots.insert(compID)
           }
+        } else {
+          warn("Skipped '\(id)': no resolved version")
         }
       }
     }
@@ -101,9 +107,11 @@ public struct NuGetPackagesLockCataloger: Cataloger {
       for (id, entry) in packages {
         guard let deps = entry.dependencies, !deps.isEmpty, let fromID = own[id.lowercased()] else { continue }
         for (depId, _) in deps {
-          if let toID = own[depId.lowercased()] ?? base[depId.lowercased()], toID != fromID {
-            edges[fromID, default: []].insert(toID)
+          guard let toID = own[depId.lowercased()] ?? base[depId.lowercased()] else {
+            warn("Dropped the dependency of '\(id)' on '\(depId)', which the lock file does not list")
+            continue
           }
+          if toID != fromID { edges[fromID, default: []].insert(toID) }
         }
       }
     }
@@ -111,7 +119,9 @@ public struct NuGetPackagesLockCataloger: Cataloger {
     return CatalogResult(
       ecosystem: .nuget, source: file.path, roots: roots.sorted(),
       components: components.values.sorted { $0.id < $1.id }, edges: edges,
-      completeness: .complete, diagnostics: [],
+      completeness: diagnostics.isEmpty
+        ? .complete : .incomplete(reason: "some packages.lock.json entries could not be resolved"),
+      diagnostics: diagnostics,
       project: file.path.directory)
   }
 }
