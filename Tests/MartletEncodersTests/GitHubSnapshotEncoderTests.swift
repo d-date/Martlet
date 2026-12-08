@@ -53,6 +53,24 @@ private func resolved(_ json: [String: Any], key: String = "web/package-lock.jso
 // MARK: - Tests
 
 @Suite struct GitHubSnapshotEncoderTests {
+  @Test func dependenciesOfALocalRootAreDirect() throws {
+    // A native SwiftPM graph is rooted at the package itself, which has no purl.
+    var inventory = Inventory()
+    inventory.merge(
+      CatalogResult(
+        ecosystem: .swiftpm, source: RelativePath("Package.swift"), roots: [app],
+        components: [
+          Component(id: app, name: "app", kind: .application),
+          Component(id: lib, purl: libPURL, name: "lib", version: "1.0.0"),
+          Component(id: sub, purl: subPURL, name: "sub", version: "2.0.0"),
+        ],
+        edges: [app: [lib], lib: [sub]], completeness: .complete))
+    let json = try decoded(SBOMDocument(root: Component(id: top, name: "repo", kind: .application), inventory: inventory, diagnostics: []))
+    let r = resolved(json, key: "Package.swift")
+    #expect((r[libPURL.description] as? [String: Any])?["relationship"] as? String == "direct")
+    #expect((r[subPURL.description] as? [String: Any])?["relationship"] as? String == "indirect")
+  }
+
   @Test func manifestListsOnlyWhatItsOwnLockfileRecords() throws {
     // Both lock files pin lib@1.0.0; only the second has it depend on sub, and only the first calls it dev-only.
     var inventory = Inventory()
