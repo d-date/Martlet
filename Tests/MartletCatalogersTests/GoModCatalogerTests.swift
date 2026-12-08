@@ -232,3 +232,100 @@ func goModReplaceWithAnyGoDirectoryFormIsLocal(_ target: String) throws {
   let r = try run(content: "module example.com/m\n\nrequire github.com/foo/bar/v2 v2.1.0\n")
   #expect(r.components.map(\.name) == ["github.com/foo/bar/v2"])
 }
+
+// MARK: - Bug fixes (Copilot findings on PR #8)
+
+// Finding 1: indirect detection must match Go's modfile.isIndirect rule.
+
+@Test func goModIndirectlyRelatedCommentIsNotIndirect() throws {
+  // "// indirectly related" contains "// indirect" as substring — must NOT be indirect.
+  let r = try run(content: """
+    module example.com/m
+    go 1.21
+    require golang.org/x/text v0.3.7 // indirectly related
+    """)
+  #expect(r.roots.count == 1, "indirectly related comment must not mark the dep as indirect")
+}
+
+@Test func goModNoSpaceIndirectComment() throws {
+  // "//indirect" (no space after //) — must be indirect.
+  let r = try run(content: """
+    module example.com/m
+    go 1.21
+    require (
+        golang.org/x/text v0.3.7 //indirect
+    )
+    """)
+  #expect(r.roots.isEmpty, "//indirect (no space) must mark the dep as indirect")
+}
+
+@Test func goModExtraSpaceIndirectComment() throws {
+  // "//  indirect" (extra space) — must be indirect.
+  let r = try run(content: """
+    module example.com/m
+    go 1.21
+    require (
+        golang.org/x/text v0.3.7 //  indirect
+    )
+    """)
+  #expect(r.roots.isEmpty, "//  indirect (extra space) must mark the dep as indirect")
+}
+
+@Test func goModIndirectSemicolonComment() throws {
+  // "// indirect; go-generated" starts with "indirect;" — must be indirect.
+  let r = try run(content: """
+    module example.com/m
+    go 1.21
+    require (
+        golang.org/x/text v0.3.7 // indirect; go-generated
+    )
+    """)
+  #expect(r.roots.isEmpty, "// indirect; note must mark the dep as indirect")
+}
+
+// Finding 2: quoted paths with spaces must be tokenized as one token.
+
+@Test func goModReplaceQuotedPathWithSpace() throws {
+  let r = try run("sub/go.mod", content: """
+    module example.com/m
+    go 1.21
+    require example.com/dep v1.0.0
+    replace example.com/dep => "./local dep"
+    """)
+  #expect(r.components.count == 1)
+  let comp = try #require(r.components.first)
+  #expect(comp.purl == nil, "quoted local path must resolve as local component")
+  #expect(comp.id == ComponentID.local(RelativePath("sub/local dep")))
+}
+
+@Test func goModReplaceBacktickPath() throws {
+  let r = try run("sub/go.mod", content: "module example.com/m\ngo 1.21\nrequire example.com/dep v1.0.0\nreplace example.com/dep => `./local dep`\n")
+  #expect(r.components.count == 1)
+  let comp = try #require(r.components.first)
+  #expect(comp.id == ComponentID.local(RelativePath("sub/local dep")))
+}
+
+// Finding 3: "=>" must be found as its own token; spacing around it is flexible.
+
+@Test func goModReplaceTabbedArrow() throws {
+  // Tabs around => instead of single spaces.
+  let r = try run(content: "module example.com/m\ngo 1.21\nrequire example.com/dep v1.0.0\nreplace example.com/dep\t=>\t./local\n")
+  #expect(r.components.count == 1)
+  let comp = try #require(r.components.first)
+  #expect(comp.purl == nil, "tab-separated => must still parse as local replacement")
+}
+
+// Cross-cutting: "//" inside a quoted string must not be treated as a comment.
+
+@Test func goModDoubleSlashInQuotedPath() throws {
+  let r = try run("root/go.mod", content: """
+    module example.com/m
+    go 1.21
+    require example.com/dep v1.0.0
+    replace example.com/dep => "./path//sub"
+    """)
+  #expect(r.components.count == 1)
+  let comp = try #require(r.components.first)
+  // The "//" is inside the quoted string, not a comment.
+  #expect(comp.id == ComponentID.local(RelativePath("root/path//sub")))
+}

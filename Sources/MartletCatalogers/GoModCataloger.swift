@@ -132,7 +132,7 @@ private struct ParsedGoMod {
           i += 1
           while i < lines.count {
             let inner = lines[i]
-            let isIndirect = inner.contains("// indirect")
+            let isIndirect = Self.isIndirectLine(inner)
             let spec = Self.trimComment(inner).trimmingCharacters(in: .whitespaces)
             if spec == ")" { break }
             if !spec.isEmpty {
@@ -144,7 +144,7 @@ private struct ParsedGoMod {
             i += 1
           }
         } else if !trimmed.isEmpty {
-          let isIndirect = raw.contains("// indirect")
+          let isIndirect = Self.isIndirectLine(raw)
           guard let req = Self.requireSpec(trimmed, isIndirect: isIndirect) else {
             throw CatalogerError.malformed("go.mod: malformed require: \(trimmed)")
           }
@@ -179,10 +179,50 @@ private struct ParsedGoMod {
     self.replaces = replaces
   }
 
-  /// Strips everything from `//` onward. Module paths in go.mod never contain `//`.
+  /// Returns the index of the first `//` that is outside a quoted string, or `nil`.
+  /// go.mod allows double-quoted interpreted strings and backtick raw strings.
+  private static func commentStart(in line: String) -> String.Index? {
+    var i = line.startIndex
+    while i < line.endIndex {
+      let c = line[i]
+      if c == "\"" {
+        i = line.index(after: i)
+        while i < line.endIndex {
+          let q = line[i]
+          i = line.index(after: i)
+          if q == "\\" { if i < line.endIndex { i = line.index(after: i) } }
+          else if q == "\"" { break }
+        }
+      } else if c == "`" {
+        i = line.index(after: i)
+        while i < line.endIndex {
+          let q = line[i]; i = line.index(after: i)
+          if q == "`" { break }
+        }
+      } else if c == "/" {
+        let j = line.index(after: i)
+        if j < line.endIndex && line[j] == "/" { return i }
+        i = j
+      } else {
+        i = line.index(after: i)
+      }
+    }
+    return nil
+  }
+
+  /// Strips everything from the first `//` outside a quoted string onward.
   private static func trimComment(_ line: String) -> String {
-    guard let range = line.range(of: "//") else { return line }
-    return String(line[..<range.lowerBound])
+    guard let idx = commentStart(in: line) else { return line }
+    return String(line[..<idx])
+  }
+
+  /// True when the trailing comment on `line` is exactly "indirect" or starts with "indirect;",
+  /// matching Go's modfile.isIndirect rule (leading spaces after `//` are stripped).
+  private static func isIndirectLine(_ line: String) -> Bool {
+    guard let idx = commentStart(in: line) else { return false }
+    let afterSlashes = line.index(idx, offsetBy: 2)
+    let comment = line[afterSlashes...].drop(while: { $0 == " " || $0 == "\t" })
+    return comment == "indirect" || comment.hasPrefix("indirect;")
   }
 
   /// Returns the substring after `keyword` when the line starts with that keyword followed by a space,
@@ -194,17 +234,41 @@ private struct ParsedGoMod {
     return String(rest)
   }
 
-  /// Removes surrounding double-quote or backtick pairs from a go.mod token.
-  private static func unquote(_ s: String) -> String {
-    guard s.count >= 2 else { return s }
-    if (s.hasPrefix("\"") && s.hasSuffix("\"")) || (s.hasPrefix("`") && s.hasSuffix("`")) {
-      return String(s.dropFirst().dropLast())
-    }
-    return s
-  }
-
+  /// Splits `line` on whitespace, treating double-quoted (interpreted) and backtick (raw) strings
+  /// as single tokens. Decodes `\"` and `\\` inside double-quoted strings.
   private static func tokens(_ line: String) -> [String] {
-    line.split(whereSeparator: { $0 == " " || $0 == "\t" }).map { unquote(String($0)) }
+    var result: [String] = []
+    var i = line.startIndex
+    while i < line.endIndex {
+      while i < line.endIndex && (line[i] == " " || line[i] == "\t") { i = line.index(after: i) }
+      guard i < line.endIndex else { break }
+      var token = ""
+      if line[i] == "\"" {
+        i = line.index(after: i)
+        while i < line.endIndex && line[i] != "\"" {
+          if line[i] == "\\" {
+            i = line.index(after: i)
+            if i < line.endIndex {
+              switch line[i] {
+              case "\"": token.append("\"")
+              case "\\": token.append("\\")
+              default: token.append("\\"); token.append(line[i])
+              }
+              i = line.index(after: i)
+            }
+          } else { token.append(line[i]); i = line.index(after: i) }
+        }
+        if i < line.endIndex { i = line.index(after: i) }
+      } else if line[i] == "`" {
+        i = line.index(after: i)
+        while i < line.endIndex && line[i] != "`" { token.append(line[i]); i = line.index(after: i) }
+        if i < line.endIndex { i = line.index(after: i) }
+      } else {
+        while i < line.endIndex && line[i] != " " && line[i] != "\t" { token.append(line[i]); i = line.index(after: i) }
+      }
+      if !token.isEmpty { result.append(token) }
+    }
+    return result
   }
 
   /// Parses one require spec: `<module> <version>`.
@@ -216,9 +280,10 @@ private struct ParsedGoMod {
 
   /// Parses one replace spec: `<old> [<oldVer>] => <new> [<newVer>]`.
   private static func replaceSpec(_ line: String) -> (ReplaceKey, Replacement)? {
-    guard let arrowRange = line.range(of: " => ") else { return nil }
-    let leftTokens = tokens(String(line[..<arrowRange.lowerBound]))
-    let rightTokens = tokens(String(line[arrowRange.upperBound...]))
+    let t = tokens(line)
+    guard let arrowIdx = t.firstIndex(of: "=>") else { return nil }
+    let leftTokens = Array(t[..<arrowIdx])
+    let rightTokens = Array(t[(arrowIdx + 1)...])
     guard !leftTokens.isEmpty, !rightTokens.isEmpty else { return nil }
 
     let key = ReplaceKey(
