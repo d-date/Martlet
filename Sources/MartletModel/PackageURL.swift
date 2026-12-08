@@ -126,7 +126,10 @@ public struct PackageURL: Hashable, Comparable, Sendable, CustomStringConvertibl
     guard let rawName = segments.popLast() else { throw .missingName }
     let name = try PurlCoding.decodeSegment(rawName)
     let namespace = segments.isEmpty ? nil : try PurlCoding.decodePath(segments)
-    if type.requiresNamespace && namespace == nil { throw .missingNamespace }
+    // A Go module path may be a bare domain such as `example.com`, which has no namespace.
+    if type.requiresNamespace && namespace == nil && !(type == .golang && name.contains(".")) {
+      throw .missingNamespace
+    }
 
     self.init(
       type: type, namespace: namespace, name: name, version: version,
@@ -223,10 +226,13 @@ public struct PackageURL: Hashable, Comparable, Sendable, CustomStringConvertibl
     PackageURL(type: .nuget, namespace: nil, name: id, version: version)
   }
 
-  /// `pkg:golang/<host>/<path>/<last>@<version>` from a module path such as `golang.org/x/crypto`.
-  /// nil when the path has no `/`, which no fetchable module has.
+  /// `pkg:golang/<host>/<path>/<last>@<version>` from a module path such as `golang.org/x/crypto`, or
+  /// `pkg:golang/<domain>@<version>` for a bare domain such as `example.com`. nil for a path whose first
+  /// element has no dot, which no fetchable module has.
   public static func golang(module: String, version: String?) -> PackageURL? {
-    guard let slash = module.lastIndex(of: "/") else { return nil }
+    guard let slash = module.lastIndex(of: "/") else {
+      return module.contains(".") ? PackageURL(type: .golang, namespace: nil, name: module, version: version) : nil
+    }
     return PackageURL(
       type: .golang, namespace: String(module[..<slash]), name: String(module[module.index(after: slash)...]),
       version: version)

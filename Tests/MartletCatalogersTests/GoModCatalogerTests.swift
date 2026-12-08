@@ -329,3 +329,14 @@ func goModReplaceWithAnyGoDirectoryFormIsLocal(_ target: String) throws {
   // The "//" is inside the quoted string, not a comment.
   #expect(comp.id == ComponentID.local(RelativePath("root/path//sub")))
 }
+
+@Test func goModBareDomainModuleIsRead() throws {
+  let r = try run(content: "module example.com/m\n\nrequire example.com v1.0.0\n")
+  #expect(r.components.compactMap { $0.purl?.description } == ["pkg:golang/example.com@v1.0.0"])
+  #expect(r.diagnostics.isEmpty)
+}
+
+@Test(arguments: ["require (\n\texample.com/a v1.0.0\n", "replace (\n\texample.com/a => ./a\n"])
+func goModUnclosedBlockIsMalformed(_ block: String) {
+  #expect(throws: CatalogerError.self) { try run(content: "module example.com/m\n\n" + block) }
+}

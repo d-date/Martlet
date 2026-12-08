@@ -91,6 +91,9 @@ import Testing
     #expect(go.description == "pkg:golang/golang.org/x/crypto@v0.30.0")
     #expect(try PackageURL(parsing: go.description) == go)
     #expect(PackageURL.golang(module: "example", version: nil) == nil)
+    let bare = try #require(PackageURL.golang(module: "example.com", version: "v1.0.0"))
+    #expect(bare.description == "pkg:golang/example.com@v1.0.0")
+    #expect(try PackageURL(parsing: bare.description) == bare)
   }
 
   @Test func npmScoped() {

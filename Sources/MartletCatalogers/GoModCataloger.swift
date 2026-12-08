@@ -36,7 +36,7 @@ public struct GoModCataloger: Cataloger {
         guard let purl = PackageURL.golang(module: req.module, version: req.version) else {
           diagnostics.append(Diagnostic(
             severity: .warning, source: file.path,
-            message: "Skipped '\(req.module)': module path has no namespace separator"))
+            message: "Skipped '\(req.module)': module path has no domain"))
           continue
         }
         id = .purl(purl)
@@ -46,7 +46,7 @@ public struct GoModCataloger: Cataloger {
         guard let purl = PackageURL.golang(module: newModule, version: newVersion) else {
           diagnostics.append(Diagnostic(
             severity: .warning, source: file.path,
-            message: "Skipped '\(req.module)': replacement '\(newModule)' has no namespace separator"))
+            message: "Skipped '\(req.module)': replacement '\(newModule)' has no domain"))
           continue
         }
         id = .purl(purl)
@@ -143,6 +143,7 @@ private struct ParsedGoMod {
             }
             i += 1
           }
+          guard i < lines.count else { throw CatalogerError.malformed("go.mod: require block is not closed") }
         } else if !trimmed.isEmpty {
           let isIndirect = Self.isIndirectLine(raw)
           guard let req = Self.requireSpec(trimmed, isIndirect: isIndirect) else {
@@ -165,6 +166,7 @@ private struct ParsedGoMod {
             }
             i += 1
           }
+          guard i < lines.count else { throw CatalogerError.malformed("go.mod: replace block is not closed") }
         } else if !trimmed.isEmpty {
           guard let (key, value) = Self.replaceSpec(trimmed) else {
             throw CatalogerError.malformed("go.mod: malformed replace: \(trimmed)")
