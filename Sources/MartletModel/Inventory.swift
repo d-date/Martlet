@@ -115,16 +115,22 @@ public struct Inventory: Sendable, Equatable {
     public let project: RelativePath
     public let roots: [ComponentID]
     public let completeness: Completeness
+    /// The components `source` lists, with the scope it gives each; the merged component may differ.
+    public let scopes: [ComponentID: Scope]
+    /// The edges `source` records; the merged inventory also has those of other sources.
+    public let edges: [ComponentID: Set<ComponentID>]
 
     public init(
       ecosystem: Ecosystem, source: RelativePath, project: RelativePath, roots: [ComponentID],
-      completeness: Completeness
+      completeness: Completeness, scopes: [ComponentID: Scope] = [:], edges: [ComponentID: Set<ComponentID>] = [:]
     ) {
       self.ecosystem = ecosystem
       self.source = source
       self.project = project
       self.roots = roots
       self.completeness = completeness
+      self.scopes = scopes
+      self.edges = edges
     }
   }
 
@@ -179,7 +185,8 @@ public struct Inventory: Sendable, Equatable {
     for (from, tos) in r.edges { edges[from, default: []].formUnion(tos) }
     let section = Section(
       ecosystem: r.ecosystem, source: r.source, project: r.project ?? r.source.directory,
-      roots: r.roots, completeness: r.completeness)
+      roots: r.roots, completeness: r.completeness,
+      scopes: Dictionary(r.components.map { ($0.id, $0.scope) }, uniquingKeysWith: max), edges: r.edges)
     let at = sections.firstIndex { Self.sectionKey(section).lexicographicallyPrecedes(Self.sectionKey($0)) } ?? sections.endIndex
     sections.insert(section, at: at)
   }

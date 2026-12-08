@@ -70,7 +70,7 @@
     },
     {
       "bom-ref" : "pkg:golang/golang.org/x/sys@v0.28.0",
-      "name" : "sys",
+      "name" : "golang.org/x/sys",
       "purl" : "pkg:golang/golang.org/x/sys@v0.28.0",
       "scope" : "required",
       "type" : "library",
@@ -78,7 +78,7 @@
     },
     {
       "bom-ref" : "pkg:golang/golang.org/x/text@v0.21.0",
-      "name" : "text",
+      "name" : "golang.org/x/text",
       "purl" : "pkg:golang/golang.org/x/text@v0.21.0",
       "scope" : "required",
       "type" : "library",
@@ -341,7 +341,7 @@
       ]
     }
   },
-  "serialNumber" : "urn:uuid:39afcfb4-31e1-5be0-9e0d-e349d2ad7e83",
+  "serialNumber" : "urn:uuid:d67decc7-6480-5b4f-a27d-f55a84d73187",
   "specVersion" : "1.7",
   "version" : 1
 }

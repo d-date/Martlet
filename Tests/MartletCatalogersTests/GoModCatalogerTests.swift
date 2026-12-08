@@ -219,3 +219,16 @@ private let incomplete = Completeness.incomplete(reason: "go.mod has no dependen
   ])
   #expect(r.roots.count == 1)
 }
+
+@Test(arguments: ["..", ".\\sub", "..\\sibling", "."])
+func goModReplaceWithAnyGoDirectoryFormIsLocal(_ target: String) throws {
+  let r = try run("tools/go.mod", content: "module example.com/m\n\nrequire example.com/dep v1.0.0\n\nreplace example.com/dep => \(target)\n")
+  let id = try #require(r.roots.first)
+  #expect(id.rawValue.hasPrefix("file:"))
+  #expect(r.diagnostics.isEmpty)
+}
+
+@Test func goModComponentIsNamedByItsModulePath() throws {
+  let r = try run(content: "module example.com/m\n\nrequire github.com/foo/bar/v2 v2.1.0\n")
+  #expect(r.components.map(\.name) == ["github.com/foo/bar/v2"])
+}

@@ -5,10 +5,10 @@
       "@id" : "_:creationinfo",
       "created" : "1970-01-01T00:00:00Z",
       "createdBy" : [
-        "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#SoftwareAgent-martlet"
+        "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#SoftwareAgent-martlet"
       ],
       "createdUsing" : [
-        "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#Tool-martlet"
+        "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#Tool-martlet"
       ],
       "specVersion" : "3.0.1",
       "type" : "CreationInfo"
@@ -17,18 +17,18 @@
       "creationInfo" : "_:creationinfo",
       "simplelicensing_licenseExpression" : "MIT",
       "simplelicensing_licenseListVersion" : "3.27.0",
-      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#LicenseExpression-MIT",
+      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#LicenseExpression-MIT",
       "type" : "simplelicensing_LicenseExpression"
     },
     {
       "comment" : "gradle: incomplete: gradle.lockfile has no dependency graph",
       "completeness" : "incomplete",
       "creationInfo" : "_:creationinfo",
-      "from" : "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#SPDXRef-file-android-app",
+      "from" : "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#SPDXRef-file-android-app",
       "relationshipType" : "dependsOn",
-      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#Relationship-28fe5a250fd2d41d",
+      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#Relationship-28fe5a250fd2d41d",
       "to" : [
-        "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#SPDXRef-pkg-maven-com.squareup.okio-okio-3.9.1"
+        "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#SPDXRef-pkg-maven-com.squareup.okio-okio-3.9.1"
       ],
       "type" : "Relationship"
     },
@@ -36,21 +36,21 @@
       "comment" : "go: incomplete: go.mod has no dependency graph",
       "completeness" : "incomplete",
       "creationInfo" : "_:creationinfo",
-      "from" : "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#SPDXRef-file-tools",
+      "from" : "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#SPDXRef-file-tools",
       "relationshipType" : "dependsOn",
-      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#Relationship-58af7a4bef035f33",
+      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#Relationship-58af7a4bef035f33",
       "to" : [
-        "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#SPDXRef-pkg-golang-golang.org-x-text-v0.21.0"
+        "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#SPDXRef-pkg-golang-golang.org-x-text-v0.21.0"
       ],
       "type" : "Relationship"
     },
     {
       "creationInfo" : "_:creationinfo",
-      "from" : "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#SPDXRef-pkg-npm-lodash-4.17.20",
+      "from" : "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#SPDXRef-pkg-npm-lodash-4.17.20",
       "relationshipType" : "hasDeclaredLicense",
-      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#Relationship-5c3e7e6cc75cbdb7",
+      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#Relationship-5c3e7e6cc75cbdb7",
       "to" : [
-        "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#LicenseExpression-MIT"
+        "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#LicenseExpression-MIT"
       ],
       "type" : "Relationship"
     },
@@ -58,44 +58,44 @@
       "comment" : "swiftpm: incomplete: Package.resolved has no dependency graph",
       "completeness" : "incomplete",
       "creationInfo" : "_:creationinfo",
-      "from" : "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#SPDXRef-file-server",
+      "from" : "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#SPDXRef-file-server",
       "relationshipType" : "dependsOn",
-      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#Relationship-71a16747a29c7803",
+      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#Relationship-71a16747a29c7803",
       "to" : [
-        "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#SPDXRef-pkg-swift-github.com-apple-swift-argument-parser-1.8.2",
-        "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#SPDXRef-pkg-swift-github.com-apple-swift-log-1.17.2"
+        "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#SPDXRef-pkg-swift-github.com-apple-swift-argument-parser-1.8.2",
+        "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#SPDXRef-pkg-swift-github.com-apple-swift-log-1.17.2"
       ],
       "type" : "Relationship"
     },
     {
       "completeness" : "complete",
       "creationInfo" : "_:creationinfo",
-      "from" : "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#SPDXRef-file-web",
+      "from" : "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#SPDXRef-file-web",
       "relationshipType" : "dependsOn",
-      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#Relationship-71f2ed3818c94b24",
+      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#Relationship-71f2ed3818c94b24",
       "to" : [
-        "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#SPDXRef-pkg-npm-lodash-4.17.20"
+        "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#SPDXRef-pkg-npm-lodash-4.17.20"
       ],
       "type" : "Relationship"
     },
     {
       "creationInfo" : "_:creationinfo",
-      "from" : "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#SPDXRef-pkg-nuget-Microsoft.Data.Sqlite.Core-10.0.12",
+      "from" : "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#SPDXRef-pkg-nuget-Microsoft.Data.Sqlite.Core-10.0.12",
       "relationshipType" : "dependsOn",
-      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#Relationship-7c3d5ffdf9230ac9",
+      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#Relationship-7c3d5ffdf9230ac9",
       "to" : [
-        "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#SPDXRef-pkg-nuget-SQLitePCLRaw.core-2.1.12"
+        "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#SPDXRef-pkg-nuget-SQLitePCLRaw.core-2.1.12"
       ],
       "type" : "Relationship"
     },
     {
       "completeness" : "complete",
       "creationInfo" : "_:creationinfo",
-      "from" : "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#SPDXRef-file-desktop",
+      "from" : "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#SPDXRef-file-desktop",
       "relationshipType" : "dependsOn",
-      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#Relationship-9bf4be8074b4560f",
+      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#Relationship-9bf4be8074b4560f",
       "to" : [
-        "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#SPDXRef-pkg-nuget-Microsoft.Data.Sqlite.Core-10.0.12"
+        "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#SPDXRef-pkg-nuget-Microsoft.Data.Sqlite.Core-10.0.12"
       ],
       "type" : "Relationship"
     },
@@ -103,26 +103,26 @@
       "comment" : "xcode: incomplete: Package.resolved has no dependency graph",
       "completeness" : "incomplete",
       "creationInfo" : "_:creationinfo",
-      "from" : "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#SPDXRef-file-ios",
+      "from" : "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#SPDXRef-file-ios",
       "relationshipType" : "dependsOn",
-      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#Relationship-a274d35333212b10",
+      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#Relationship-a274d35333212b10",
       "to" : [
-        "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#SPDXRef-pkg-swift-github.com-krzyzanowskim-CryptoSwift-1.10.0"
+        "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#SPDXRef-pkg-swift-github.com-krzyzanowskim-CryptoSwift-1.10.0"
       ],
       "type" : "Relationship"
     },
     {
       "creationInfo" : "_:creationinfo",
-      "from" : "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#SPDXRef-file-.",
+      "from" : "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#SPDXRef-file-.",
       "relationshipType" : "dependsOn",
-      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#Relationship-b548e6d64f90edb4",
+      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#Relationship-b548e6d64f90edb4",
       "to" : [
-        "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#SPDXRef-file-android-app",
-        "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#SPDXRef-file-desktop",
-        "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#SPDXRef-file-ios",
-        "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#SPDXRef-file-server",
-        "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#SPDXRef-file-tools",
-        "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#SPDXRef-file-web"
+        "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#SPDXRef-file-android-app",
+        "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#SPDXRef-file-desktop",
+        "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#SPDXRef-file-ios",
+        "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#SPDXRef-file-server",
+        "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#SPDXRef-file-tools",
+        "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#SPDXRef-file-web"
       ],
       "type" : "Relationship"
     },
@@ -130,34 +130,34 @@
       "creationInfo" : "_:creationinfo",
       "dataLicense" : "https://spdx.org/licenses/CC0-1.0",
       "element" : [
-        "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#LicenseExpression-MIT",
-        "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#Relationship-28fe5a250fd2d41d",
-        "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#Relationship-58af7a4bef035f33",
-        "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#Relationship-5c3e7e6cc75cbdb7",
-        "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#Relationship-71a16747a29c7803",
-        "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#Relationship-71f2ed3818c94b24",
-        "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#Relationship-7c3d5ffdf9230ac9",
-        "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#Relationship-9bf4be8074b4560f",
-        "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#Relationship-a274d35333212b10",
-        "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#Relationship-b548e6d64f90edb4",
-        "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#SPDXRef-file-.",
-        "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#SPDXRef-file-android-app",
-        "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#SPDXRef-file-desktop",
-        "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#SPDXRef-file-ios",
-        "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#SPDXRef-file-server",
-        "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#SPDXRef-file-tools",
-        "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#SPDXRef-file-web",
-        "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#SPDXRef-pkg-golang-golang.org-x-sys-v0.28.0",
-        "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#SPDXRef-pkg-golang-golang.org-x-text-v0.21.0",
-        "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#SPDXRef-pkg-maven-com.squareup.okio-okio-3.9.1",
-        "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#SPDXRef-pkg-npm-lodash-4.17.20",
-        "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#SPDXRef-pkg-nuget-Microsoft.Data.Sqlite.Core-10.0.12",
-        "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#SPDXRef-pkg-nuget-SQLitePCLRaw.core-2.1.12",
-        "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#SPDXRef-pkg-swift-github.com-apple-swift-argument-parser-1.8.2",
-        "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#SPDXRef-pkg-swift-github.com-apple-swift-log-1.17.2",
-        "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#SPDXRef-pkg-swift-github.com-krzyzanowskim-CryptoSwift-1.10.0",
-        "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#SoftwareAgent-martlet",
-        "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#Tool-martlet"
+        "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#LicenseExpression-MIT",
+        "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#Relationship-28fe5a250fd2d41d",
+        "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#Relationship-58af7a4bef035f33",
+        "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#Relationship-5c3e7e6cc75cbdb7",
+        "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#Relationship-71a16747a29c7803",
+        "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#Relationship-71f2ed3818c94b24",
+        "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#Relationship-7c3d5ffdf9230ac9",
+        "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#Relationship-9bf4be8074b4560f",
+        "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#Relationship-a274d35333212b10",
+        "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#Relationship-b548e6d64f90edb4",
+        "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#SPDXRef-file-.",
+        "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#SPDXRef-file-android-app",
+        "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#SPDXRef-file-desktop",
+        "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#SPDXRef-file-ios",
+        "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#SPDXRef-file-server",
+        "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#SPDXRef-file-tools",
+        "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#SPDXRef-file-web",
+        "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#SPDXRef-pkg-golang-golang.org-x-sys-v0.28.0",
+        "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#SPDXRef-pkg-golang-golang.org-x-text-v0.21.0",
+        "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#SPDXRef-pkg-maven-com.squareup.okio-okio-3.9.1",
+        "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#SPDXRef-pkg-npm-lodash-4.17.20",
+        "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#SPDXRef-pkg-nuget-Microsoft.Data.Sqlite.Core-10.0.12",
+        "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#SPDXRef-pkg-nuget-SQLitePCLRaw.core-2.1.12",
+        "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#SPDXRef-pkg-swift-github.com-apple-swift-argument-parser-1.8.2",
+        "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#SPDXRef-pkg-swift-github.com-apple-swift-log-1.17.2",
+        "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#SPDXRef-pkg-swift-github.com-krzyzanowskim-CryptoSwift-1.10.0",
+        "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#SoftwareAgent-martlet",
+        "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#Tool-martlet"
       ],
       "name" : "mono",
       "profileConformance" : [
@@ -166,76 +166,76 @@
         "software"
       ],
       "rootElement" : [
-        "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#SPDXRef-file-."
+        "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#SPDXRef-file-."
       ],
-      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#SPDXRef-DOCUMENT",
+      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#SPDXRef-DOCUMENT",
       "type" : "SpdxDocument"
     },
     {
       "creationInfo" : "_:creationinfo",
       "name" : "mono",
       "software_primaryPurpose" : "application",
-      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#SPDXRef-file-.",
+      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#SPDXRef-file-.",
       "type" : "software_Package"
     },
     {
       "creationInfo" : "_:creationinfo",
       "name" : "app",
       "software_primaryPurpose" : "application",
-      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#SPDXRef-file-android-app",
+      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#SPDXRef-file-android-app",
       "type" : "software_Package"
     },
     {
       "creationInfo" : "_:creationinfo",
       "name" : "desktop",
       "software_primaryPurpose" : "application",
-      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#SPDXRef-file-desktop",
+      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#SPDXRef-file-desktop",
       "type" : "software_Package"
     },
     {
       "creationInfo" : "_:creationinfo",
       "name" : "ios",
       "software_primaryPurpose" : "application",
-      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#SPDXRef-file-ios",
+      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#SPDXRef-file-ios",
       "type" : "software_Package"
     },
     {
       "creationInfo" : "_:creationinfo",
       "name" : "server",
       "software_primaryPurpose" : "application",
-      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#SPDXRef-file-server",
+      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#SPDXRef-file-server",
       "type" : "software_Package"
     },
     {
       "creationInfo" : "_:creationinfo",
       "name" : "tools",
       "software_primaryPurpose" : "application",
-      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#SPDXRef-file-tools",
+      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#SPDXRef-file-tools",
       "type" : "software_Package"
     },
     {
       "creationInfo" : "_:creationinfo",
       "name" : "web",
       "software_primaryPurpose" : "application",
-      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#SPDXRef-file-web",
+      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#SPDXRef-file-web",
       "type" : "software_Package"
     },
     {
       "creationInfo" : "_:creationinfo",
-      "name" : "sys",
+      "name" : "golang.org/x/sys",
       "software_packageUrl" : "pkg:golang/golang.org/x/sys@v0.28.0",
       "software_packageVersion" : "v0.28.0",
       "software_primaryPurpose" : "library",
-      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#SPDXRef-pkg-golang-golang.org-x-sys-v0.28.0",
+      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#SPDXRef-pkg-golang-golang.org-x-sys-v0.28.0",
       "type" : "software_Package"
     },
     {
       "creationInfo" : "_:creationinfo",
-      "name" : "text",
+      "name" : "golang.org/x/text",
       "software_packageUrl" : "pkg:golang/golang.org/x/text@v0.21.0",
       "software_packageVersion" : "v0.21.0",
       "software_primaryPurpose" : "library",
-      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#SPDXRef-pkg-golang-golang.org-x-text-v0.21.0",
+      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#SPDXRef-pkg-golang-golang.org-x-text-v0.21.0",
       "type" : "software_Package"
     },
     {
@@ -244,7 +244,7 @@
       "software_packageUrl" : "pkg:maven/com.squareup.okio/okio@3.9.1",
       "software_packageVersion" : "3.9.1",
       "software_primaryPurpose" : "library",
-      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#SPDXRef-pkg-maven-com.squareup.okio-okio-3.9.1",
+      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#SPDXRef-pkg-maven-com.squareup.okio-okio-3.9.1",
       "type" : "software_Package"
     },
     {
@@ -253,7 +253,7 @@
       "software_packageUrl" : "pkg:npm/lodash@4.17.20",
       "software_packageVersion" : "4.17.20",
       "software_primaryPurpose" : "library",
-      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#SPDXRef-pkg-npm-lodash-4.17.20",
+      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#SPDXRef-pkg-npm-lodash-4.17.20",
       "type" : "software_Package",
       "verifiedUsing" : [
         {
@@ -269,7 +269,7 @@
       "software_packageUrl" : "pkg:nuget/Microsoft.Data.Sqlite.Core@10.0.12",
       "software_packageVersion" : "10.0.12",
       "software_primaryPurpose" : "library",
-      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#SPDXRef-pkg-nuget-Microsoft.Data.Sqlite.Core-10.0.12",
+      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#SPDXRef-pkg-nuget-Microsoft.Data.Sqlite.Core-10.0.12",
       "type" : "software_Package",
       "verifiedUsing" : [
         {
@@ -285,7 +285,7 @@
       "software_packageUrl" : "pkg:nuget/SQLitePCLRaw.core@2.1.12",
       "software_packageVersion" : "2.1.12",
       "software_primaryPurpose" : "library",
-      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#SPDXRef-pkg-nuget-SQLitePCLRaw.core-2.1.12",
+      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#SPDXRef-pkg-nuget-SQLitePCLRaw.core-2.1.12",
       "type" : "software_Package",
       "verifiedUsing" : [
         {
@@ -302,7 +302,7 @@
       "software_packageUrl" : "pkg:swift/github.com/apple/swift-argument-parser@1.8.2",
       "software_packageVersion" : "1.8.2",
       "software_primaryPurpose" : "library",
-      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#SPDXRef-pkg-swift-github.com-apple-swift-argument-parser-1.8.2",
+      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#SPDXRef-pkg-swift-github.com-apple-swift-argument-parser-1.8.2",
       "type" : "software_Package"
     },
     {
@@ -312,7 +312,7 @@
       "software_packageUrl" : "pkg:swift/github.com/apple/swift-log@1.17.2",
       "software_packageVersion" : "1.17.2",
       "software_primaryPurpose" : "library",
-      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#SPDXRef-pkg-swift-github.com-apple-swift-log-1.17.2",
+      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#SPDXRef-pkg-swift-github.com-apple-swift-log-1.17.2",
       "type" : "software_Package"
     },
     {
@@ -322,19 +322,19 @@
       "software_packageUrl" : "pkg:swift/github.com/krzyzanowskim/CryptoSwift@1.10.0",
       "software_packageVersion" : "1.10.0",
       "software_primaryPurpose" : "library",
-      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#SPDXRef-pkg-swift-github.com-krzyzanowskim-CryptoSwift-1.10.0",
+      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#SPDXRef-pkg-swift-github.com-krzyzanowskim-CryptoSwift-1.10.0",
       "type" : "software_Package"
     },
     {
       "creationInfo" : "_:creationinfo",
       "name" : "martlet",
-      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#SoftwareAgent-martlet",
+      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#SoftwareAgent-martlet",
       "type" : "SoftwareAgent"
     },
     {
       "creationInfo" : "_:creationinfo",
       "name" : "martlet-0.1.0",
-      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/mono-d4e19b46-331b-55ac-a39d-15bc9cbbc284#Tool-martlet",
+      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/mono-383672a2-aa86-5f6c-b6ae-fa2ea8ae6b89#Tool-martlet",
       "type" : "Tool"
     }
   ]

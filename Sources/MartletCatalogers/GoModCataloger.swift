@@ -40,7 +40,7 @@ public struct GoModCataloger: Cataloger {
           continue
         }
         id = .purl(purl)
-        component = Component(id: id, purl: purl, name: purl.name, version: req.version, foundIn: [file.path])
+        component = Component(id: id, purl: purl, name: req.module, version: req.version, foundIn: [file.path])
 
       case .module(let newModule, let newVersion):
         guard let purl = PackageURL.golang(module: newModule, version: newVersion) else {
@@ -50,7 +50,7 @@ public struct GoModCataloger: Cataloger {
           continue
         }
         id = .purl(purl)
-        component = Component(id: id, purl: purl, name: purl.name, version: newVersion, foundIn: [file.path])
+        component = Component(id: id, purl: purl, name: newModule, version: newVersion, foundIn: [file.path])
 
       case .local(let localPath):
         guard !RelativePath.isAbsolute(localPath) else {
@@ -226,7 +226,10 @@ private struct ParsedGoMod {
       version: leftTokens.count >= 2 ? leftTokens[1] : nil)
 
     let newPath = rightTokens[0]
-    if newPath.hasPrefix("./") || newPath.hasPrefix("../") || RelativePath.isAbsolute(newPath) {
+    // Go's modfile.IsDirectoryPath: `.`, `..`, or a `./`, `../`, `.\`, `..\` prefix, or an absolute path.
+    let isDirectory = newPath == "." || newPath == ".."
+      || ["./", "../", ".\\", "..\\"].contains { newPath.hasPrefix($0) } || RelativePath.isAbsolute(newPath)
+    if isDirectory {
       return (key, .local(newPath))
     }
     guard rightTokens.count >= 2 else { return nil }

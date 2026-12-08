@@ -37,30 +37,18 @@ public struct GitHubSnapshotEncoder: Sendable {
   private func buildResolved(
     section: Inventory.Section, inventory: Inventory
   ) -> [String: GHPackage] {
-    // Components the manifest lists, plus everything reachable from its roots. A manifest without
-    // edges (go.mod) lists indirect modules that no root reaches.
+    // Only what this manifest records: the merged inventory also holds other manifests' edges and scopes.
     let rootIDs = Set(section.roots)
-    var visited: Set<ComponentID> = []
-    var queue: [ComponentID] =
-      Array(rootIDs) + inventory.components.values.filter { $0.foundIn.contains(section.source) }.map(\.id)
-    while let id = queue.first {
-      queue.removeFirst()
-      guard visited.insert(id).inserted else { continue }
-      for target in inventory.edges[id, default: []] where !visited.contains(target) {
-        queue.append(target)
-      }
-    }
-
     var result: [String: GHPackage] = [:]
-    for id in visited {
-      guard let component = inventory.components[id], let purl = component.purl else { continue }
+    for (id, ownScope) in section.scopes {
+      guard let purl = inventory.components[id]?.purl else { continue }
       let purlStr = purl.description
       // relationship: only when the section is complete enough to know direct vs indirect.
       let relationship: String? =
         section.completeness == .complete ? (rootIDs.contains(id) ? "direct" : "indirect") : nil
-      let scope = component.scope == .optional ? "development" : "runtime"
+      let scope = ownScope == .optional ? "development" : "runtime"
       // Dependencies are the purls of edge targets that carry purls; skip no-purl components.
-      let deps = inventory.edges[id, default: []].sorted().compactMap {
+      let deps = section.edges[id, default: []].sorted().compactMap {
         inventory.components[$0]?.purl?.description
       }
       result[purlStr] = GHPackage(

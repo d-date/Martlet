@@ -7,7 +7,7 @@
     ]
   },
   "dataLicense" : "CC0-1.0",
-  "documentNamespace" : "https://github.com/d-date/swift-sbom/spdxdocs/mono-e2d894b5-7840-590a-82b1-f25943691cf2",
+  "documentNamespace" : "https://github.com/d-date/swift-sbom/spdxdocs/mono-5260ccd2-3465-59b7-b6ed-d06444c234b9",
   "name" : "mono",
   "packages" : [
     {
@@ -101,7 +101,7 @@
       "filesAnalyzed" : false,
       "licenseConcluded" : "NOASSERTION",
       "licenseDeclared" : "NOASSERTION",
-      "name" : "sys",
+      "name" : "golang.org/x/sys",
       "primaryPackagePurpose" : "LIBRARY",
       "supplier" : "NOASSERTION",
       "versionInfo" : "v0.28.0"
@@ -120,7 +120,7 @@
       "filesAnalyzed" : false,
       "licenseConcluded" : "NOASSERTION",
       "licenseDeclared" : "NOASSERTION",
-      "name" : "text",
+      "name" : "golang.org/x/text",
       "primaryPackagePurpose" : "LIBRARY",
       "supplier" : "NOASSERTION",
       "versionInfo" : "v0.21.0"

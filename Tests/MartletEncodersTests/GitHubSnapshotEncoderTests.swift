@@ -21,19 +21,18 @@ private func makeDocument(completeness: Completeness = .complete) -> SBOMDocumen
   var inventory = Inventory()
   inventory.insert(Component(id: top, name: "repo", kind: .application))
   inventory.insert(Component(id: app, name: "app", kind: .application))
-  inventory.insert(Component(id: lib, purl: libPURL, name: "lib", version: "1.0.0"))
-  inventory.insert(Component(id: sub, purl: subPURL, name: "sub", version: "2.0.0"))
-  inventory.insert(
-    Component(id: devDep, purl: devPURL, name: "dev-tool", version: "0.1.0", scope: .optional))
-  inventory.addEdge(from: lib, to: sub)
   // npm section with lib and devDep as direct roots
   inventory.merge(
     CatalogResult(
       ecosystem: .npm,
       source: RelativePath("web/package-lock.json"),
       roots: [lib, devDep],
-      components: [],
-      edges: [:],
+      components: [
+        Component(id: lib, purl: libPURL, name: "lib", version: "1.0.0"),
+        Component(id: sub, purl: subPURL, name: "sub", version: "2.0.0"),
+        Component(id: devDep, purl: devPURL, name: "dev-tool", version: "0.1.0", scope: .optional),
+      ],
+      edges: [lib: [sub]],
       completeness: completeness))
   return SBOMDocument(root: Component(id: top, name: "repo", kind: .application), inventory: inventory, diagnostics: [])
 }
@@ -54,6 +53,34 @@ private func resolved(_ json: [String: Any], key: String = "web/package-lock.jso
 // MARK: - Tests
 
 @Suite struct GitHubSnapshotEncoderTests {
+  @Test func manifestListsOnlyWhatItsOwnLockfileRecords() throws {
+    // Both lock files pin lib@1.0.0; only the second has it depend on sub, and only the first calls it dev-only.
+    var inventory = Inventory()
+    let other = RelativePath("api/package-lock.json")
+    inventory.merge(
+      CatalogResult(
+        ecosystem: .npm, source: RelativePath("web/package-lock.json"), roots: [lib],
+        components: [Component(id: lib, purl: libPURL, name: "lib", version: "1.0.0", scope: .optional)],
+        edges: [:], completeness: .complete))
+    inventory.merge(
+      CatalogResult(
+        ecosystem: .npm, source: other, roots: [lib],
+        components: [
+          Component(id: lib, purl: libPURL, name: "lib", version: "1.0.0"),
+          Component(id: sub, purl: subPURL, name: "sub", version: "2.0.0"),
+        ],
+        edges: [lib: [sub]], completeness: .complete))
+    let json = try decoded(SBOMDocument(root: Component(id: top, name: "repo", kind: .application), inventory: inventory, diagnostics: []))
+    let web = resolved(json)
+    #expect(Set(web.keys) == [libPURL.description])
+    let webLib = web[libPURL.description] as? [String: Any]
+    #expect(webLib?["dependencies"] == nil)
+    #expect(webLib?["scope"] as? String == "development")
+    let apiLib = resolved(json, key: other.string)[libPURL.description] as? [String: Any]
+    #expect(apiLib?["dependencies"] as? [String] == [subPURL.description])
+    #expect(apiLib?["scope"] as? String == "runtime")
+  }
+
   @Test func versionIsZero() throws {
     let json = try decoded()
     #expect(json["version"] as? Int == 0)
