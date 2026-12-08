@@ -218,19 +218,21 @@ Pass `-f github` to write a [GitHub Dependency Graph snapshot](https://docs.gith
 martlet scan . --no-swift -f github -o out/
 ```
 
-The file is `<name>.github.json`. It contains one manifest entry per lock file (one per `Inventory.Section`), keyed by the lock file's path. Each entry lists its resolved packages, keyed by their full package URL, with `relationship` (`direct` or `indirect`) and `scope` (`runtime` or `development`). First-party components without a package URL are omitted.
+The file is `<name>.github.json`. It contains one manifest entry per lock file (one per `Inventory.Section`), keyed by the lock file's path. Each entry lists its resolved packages, keyed by their full package URL, with `scope` (`runtime` or `development`), and with `relationship` (`direct` or `indirect`) for a lock file whose dependency graph is complete. First-party components without a package URL are omitted.
 
-The snapshot omits `sha`, `ref`, and `job`; those values are only known at workflow-run time. The workflow sets them with `jq` before calling the submission API:
+The snapshot omits `sha`, `ref`, and `job`; those values are only known at workflow-run time. The workflow sets them with `jq` before calling the submission API. Pass them as `--arg` values from the environment, not by writing `${{ github.ref }}` into the script, since a branch name could otherwise break out of the quoting:
 
-```sh
-jq '.sha = "${{ github.sha }}" | .ref = "${{ github.ref }}" | .job = {"id": "${{ github.run_id }}", "correlator": "martlet"}' \
-  out/repo.github.json | \
-  curl -X POST \
-    -H "Authorization: Bearer $GITHUB_TOKEN" \
-    -H "Content-Type: application/json" \
-    "https://api.github.com/repos/${{ github.repository }}/dependency-graph/snapshots" \
-    -d @-
+```yaml
+- name: Submit dependency snapshot
+  env:
+    GH_TOKEN: ${{ github.token }}
+  run: |
+    jq --arg sha "$GITHUB_SHA" --arg ref "$GITHUB_REF" --arg run "$GITHUB_RUN_ID" \
+      '.sha = $sha | .ref = $ref | .job = {id: $run, correlator: "martlet"}' out/repo.github.json \
+      | gh api --method POST "repos/$GITHUB_REPOSITORY/dependency-graph/snapshots" --input -
 ```
+
+The job needs `contents: write`.
 
 ## CBOM
 
