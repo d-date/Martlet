@@ -31,8 +31,8 @@ public struct NuGetPackagesLockCataloger: Cataloger {
     var edges: [ComponentID: Set<ComponentID>] = [:]
 
     // Sorted so the spelling kept for an id is the one in the first TFM section, every run.
-    let sections = lock.dependencies.sorted { $0.key < $1.key }
-      .map { $0.value.sorted { $0.key < $1.key } }
+    let named = lock.dependencies.sorted { $0.key < $1.key }.map { (name: $0.key, packages: $0.value.sorted { $0.key < $1.key }) }
+    let sections = named.map(\.packages)
 
     // Pass 1: build components and collect roots.
     for packages in sections {
@@ -79,27 +79,29 @@ public struct NuGetPackagesLockCataloger: Cataloger {
       }
     }
 
-    // Pass 2: build edges within each TFM section.
-    for packages in sections {
-      // Map lowercase(id) → ComponentID for this TFM section.
-      var tfmLookup: [String: ComponentID] = [:]
+    // Pass 2: build edges within each TFM section. A TFM/RID section lists only the packages with
+    // runtime-specific assets, so a dependency it does not list resolves in its TFM's section.
+    var lookups: [String: [String: ComponentID]] = [:]
+    for (name, packages) in named {
+      var lookup: [String: ComponentID] = [:]
       for (id, entry) in packages {
         let lowerId = id.lowercased()
         if entry.isProject {
-          tfmLookup[lowerId] = projectID(id, in: file.path)
-        } else if let resolved = entry.resolved {
-          if let compID = mergeKeys["\(lowerId)@\(resolved)"] {
-            tfmLookup[lowerId] = compID
-          }
+          lookup[lowerId] = projectID(id, in: file.path)
+        } else if let resolved = entry.resolved, let compID = mergeKeys["\(lowerId)@\(resolved)"] {
+          lookup[lowerId] = compID
         }
       }
-
+      lookups[name] = lookup
+    }
+    for (name, packages) in named {
+      let own = lookups[name, default: [:]]
+      let framework = name.split(separator: "/", maxSplits: 1).first.map(String.init) ?? name
+      let base = framework == name ? [:] : lookups[framework, default: [:]]
       for (id, entry) in packages {
-        guard let deps = entry.dependencies, !deps.isEmpty else { continue }
-        let lowerId = id.lowercased()
-        guard let fromID = tfmLookup[lowerId] else { continue }
+        guard let deps = entry.dependencies, !deps.isEmpty, let fromID = own[id.lowercased()] else { continue }
         for (depId, _) in deps {
-          if let toID = tfmLookup[depId.lowercased()], toID != fromID {
+          if let toID = own[depId.lowercased()] ?? base[depId.lowercased()], toID != fromID {
             edges[fromID, default: []].insert(toID)
           }
         }

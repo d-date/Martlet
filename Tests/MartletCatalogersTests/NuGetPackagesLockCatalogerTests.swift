@@ -102,6 +102,22 @@ import Testing
     #expect(r.roots.count == 1)
   }
 
+  @Test func runtimeSectionDependencyResolvesInItsFrameworkSection() throws {
+    // As NuGet writes them: the RID section lists only runtime-specific packages.
+    let r = try run(json: """
+      {"version":1,"dependencies":{
+        "net8.0":{
+          "System.Numerics.Tensors":{"type":"Transitive","resolved":"9.0.0"}
+        },
+        "net8.0/win-x64":{
+          "Microsoft.Windows.AI.MachineLearning":{"type":"Transitive","resolved":"1.0.0",
+            "dependencies":{"System.Numerics.Tensors":"9.0.0"}}
+        }
+      }}
+      """)
+    #expect(r.edges[id("Microsoft.Windows.AI.MachineLearning", "1.0.0")] == [id("System.Numerics.Tensors", "9.0.0")])
+  }
+
   @Test func edgesResolvedCaseInsensitively() throws {
     // Dependency key uses different casing than the entry key
     let r = try run(json: """
