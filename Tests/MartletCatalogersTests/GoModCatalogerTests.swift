@@ -340,3 +340,17 @@ func goModReplaceWithAnyGoDirectoryFormIsLocal(_ target: String) throws {
 func goModUnclosedBlockIsMalformed(_ block: String) {
   #expect(throws: CatalogerError.self) { try run(content: "module example.com/m\n\n" + block) }
 }
+
+@Test(arguments: [
+  (#""./l\x6fcal""#, "tools/local"), (#""./été""#, "tools/été"), (#""./a\101b""#, "tools/aAb"),
+])
+func goModReplacePathEscapesAreDecodedLikeGo(_ quoted: String, _ expected: String) throws {
+  let r = try run("tools/go.mod", content: "module example.com/m\n\nrequire example.com/dep v1.0.0\n\nreplace example.com/dep => \(quoted)\n")
+  #expect(r.roots == [.local(RelativePath(expected))])
+}
+
+@Test func goModInvalidStringEscapeIsMalformed() {
+  #expect(throws: CatalogerError.self) {
+    try run(content: "module example.com/m\n\nrequire example.com/dep v1.0.0\n\nreplace example.com/dep => \"./a\\qb\"\n")
+  }
+}

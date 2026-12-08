@@ -238,7 +238,7 @@ private struct ParsedGoMod {
 
   /// Splits `line` on whitespace, treating double-quoted (interpreted) and backtick (raw) strings
   /// as single tokens. Decodes `\"` and `\\` inside double-quoted strings.
-  private static func tokens(_ line: String) -> [String] {
+  private static func tokens(_ line: String) -> [String]? {
     var result: [String] = []
     var i = line.startIndex
     while i < line.endIndex {
@@ -246,21 +246,21 @@ private struct ParsedGoMod {
       guard i < line.endIndex else { break }
       var token = ""
       if line[i] == "\"" {
+        // Find the closing quote, then decode the body as Go's strconv.Unquote does.
+        var raw = ""
         i = line.index(after: i)
         while i < line.endIndex && line[i] != "\"" {
           if line[i] == "\\" {
+            raw.append(line[i])
             i = line.index(after: i)
-            if i < line.endIndex {
-              switch line[i] {
-              case "\"": token.append("\"")
-              case "\\": token.append("\\")
-              default: token.append("\\"); token.append(line[i])
-              }
-              i = line.index(after: i)
-            }
-          } else { token.append(line[i]); i = line.index(after: i) }
+            guard i < line.endIndex else { break }
+          }
+          raw.append(line[i])
+          i = line.index(after: i)
         }
-        if i < line.endIndex { i = line.index(after: i) }
+        guard i < line.endIndex, let decoded = goUnquote(raw) else { return nil }
+        token = decoded
+        i = line.index(after: i)
       } else if line[i] == "`" {
         i = line.index(after: i)
         while i < line.endIndex && line[i] != "`" { token.append(line[i]); i = line.index(after: i) }
@@ -273,16 +273,61 @@ private struct ParsedGoMod {
     return result
   }
 
+  /// The body of a Go interpreted string literal with its escapes decoded, or nil when an escape is
+  /// invalid or the bytes are not UTF-8.
+  private static func goUnquote(_ raw: String) -> String? {
+    var bytes: [UInt8] = []
+    var scalars = raw.unicodeScalars.makeIterator()
+    func hex(_ count: Int) -> UInt32? {
+      var value: UInt32 = 0
+      for _ in 0..<count {
+        guard let c = scalars.next(), let d = Character(c).hexDigitValue else { return nil }
+        value = value * 16 + UInt32(d)
+      }
+      return value
+    }
+    while let c = scalars.next() {
+      guard c == "\\" else { bytes += Array(String(c).utf8); continue }
+      guard let e = scalars.next() else { return nil }
+      switch e {
+      case "a": bytes.append(0x07)
+      case "b": bytes.append(0x08)
+      case "f": bytes.append(0x0C)
+      case "n": bytes.append(0x0A)
+      case "r": bytes.append(0x0D)
+      case "t": bytes.append(0x09)
+      case "v": bytes.append(0x0B)
+      case "\\", "\"": bytes += Array(String(e).utf8)
+      case "x":
+        guard let v = hex(2) else { return nil }
+        bytes.append(UInt8(v))
+      case "u", "U":
+        guard let v = hex(e == "u" ? 4 : 8), let scalar = Unicode.Scalar(v) else { return nil }
+        bytes += Array(String(scalar).utf8)
+      case "0"..."7":
+        var v = UInt32(e.value - 48)
+        for _ in 0..<2 {
+          guard let d = scalars.next(), ("0"..."7").contains(d) else { return nil }
+          v = v * 8 + (d.value - 48)
+        }
+        guard v <= 255 else { return nil }
+        bytes.append(UInt8(v))
+      default: return nil
+      }
+    }
+    return String(bytes: bytes, encoding: .utf8)
+  }
+
   /// Parses one require spec: `<module> <version>`.
   private static func requireSpec(_ line: String, isIndirect: Bool) -> Require? {
-    let t = tokens(line)
+    guard let t = tokens(line) else { return nil }
     guard t.count >= 2, !t[0].isEmpty, !t[1].isEmpty else { return nil }
     return Require(module: t[0], version: t[1], isIndirect: isIndirect)
   }
 
   /// Parses one replace spec: `<old> [<oldVer>] => <new> [<newVer>]`.
   private static func replaceSpec(_ line: String) -> (ReplaceKey, Replacement)? {
-    let t = tokens(line)
+    guard let t = tokens(line) else { return nil }
     guard let arrowIdx = t.firstIndex(of: "=>") else { return nil }
     let leftTokens = Array(t[..<arrowIdx])
     let rightTokens = Array(t[(arrowIdx + 1)...])
