@@ -261,3 +261,28 @@ private func resolved(_ json: [String: Any], key: String = "web/package-lock.jso
     #expect(manifests["web/package-lock.json"] == nil)
   }
 }
+
+@Test func packagesReachedOnlyThroughRootsEdgesOrProductsAreListed() throws {
+  let pkgPURL = PackageURL.npm(name: "pkg", version: "1.0.0")
+  let pkg = ComponentID.purl(pkgPURL)
+  let product = ComponentID.local(RelativePath("pkg#Product"))
+  var inventory = Inventory()
+  inventory.insert(Component(id: pkg, purl: pkgPURL, name: "pkg", version: "1.0.0"))
+  inventory.merge(
+    CatalogResult(
+      ecosystem: .npm,
+      source: RelativePath("web/package-lock.json"),
+      roots: [lib, product],
+      components: [
+        Component(id: lib, purl: libPURL, name: "lib", version: "1.0.0"),
+        Component(id: product, name: "Product", kind: .library, parent: pkg),
+      ],
+      edges: [lib: [sub]],
+      completeness: .complete))
+  inventory.insert(Component(id: sub, purl: subPURL, name: "sub", version: "2.0.0"))
+  let doc = SBOMDocument(root: Component(id: top, name: "repo", kind: .application), inventory: inventory, diagnostics: [])
+  let r = resolved(try decoded(doc))
+  #expect((r[pkgPURL.description] as? [String: Any])?["relationship"] as? String == "direct")
+  #expect((r[subPURL.description] as? [String: Any])?["relationship"] as? String == "indirect")
+  #expect((r[subPURL.description] as? [String: Any])?["scope"] as? String == "runtime")
+}

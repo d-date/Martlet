@@ -184,7 +184,13 @@ private let incomplete = Completeness.incomplete(reason: "gradle.lockfile has no
   // AGP AndroidTest variant
   #expect(test("debugAndroidTestRuntimeClasspath"))
   #expect(test("debugAndroidTestCompileClasspath"))
+  // Kotlin Multiplatform targets
+  #expect(test("jvmTestCompileClasspath"))
+  #expect(test("commonTestImplementation"))
+  #expect(test("iosSimulatorArm64TestKotlinNativeCompileKlibraries"))
   // Non-test configurations
+  #expect(!test("jvmRuntimeClasspath"))
+  #expect(!test("latestCompileClasspath"))
   #expect(!test("compileClasspath"))
   #expect(!test("runtimeClasspath"))
   #expect(!test("implementation"))

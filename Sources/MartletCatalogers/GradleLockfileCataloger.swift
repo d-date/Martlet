@@ -73,10 +73,9 @@ extension GradleLockfileCataloger {
   /// - `test*`: testCompileClasspath, testRuntimeClasspath, testImplementation, testRuntimeOnly,
   ///   testAnnotationProcessor, testCompileOnly, testFixturesCompileClasspath, …
   /// - `androidTest*`: androidTestImplementation, androidTestRuntimeOnly, …
-  /// - `*UnitTest*`: debugUnitTestRuntimeClasspath, releaseUnitTestCompileClasspath, …
-  /// - `*AndroidTest*`: debugAndroidTestCompileClasspath, debugAndroidTestRuntimeClasspath, …
+  /// - `*Test*`: AGP variants (debugUnitTestRuntimeClasspath, debugAndroidTestCompileClasspath, …) and
+  ///   Kotlin Multiplatform targets (jvmTestCompileClasspath, commonTestImplementation, …)
   public static func isTestConfiguration(_ name: String) -> Bool {
-    name.hasPrefix("test") || name.hasPrefix("androidTest")
-      || name.contains("UnitTest") || name.contains("AndroidTest")
+    name.hasPrefix("test") || name.contains("Test")
   }
 }

@@ -54,8 +54,14 @@ public struct GitHubSnapshotEncoder: Sendable {
     let rootIDs = Set(section.roots.map(owner).flatMap { root in
       root == project ? Array(edges[root, default: []]) : [root]
     })
+    // Packages reached only as a root, an edge end, or a product's owner still belong to this manifest.
+    var packages: [ComponentID: Scope] = [:]
+    for (id, scope) in section.scopes { packages[owner(id)] = max(packages[owner(id)] ?? scope, scope) }
+    for id in rootIDs.union(edges.keys).union(edges.values.joined()) where packages[id] == nil {
+      packages[id] = inventory.components[id]?.scope ?? .required
+    }
     var result: [String: GHPackage] = [:]
-    for (id, ownScope) in section.scopes {
+    for (id, ownScope) in packages {
       guard let purl = inventory.components[id]?.purl else { continue }
       let purlStr = purl.description
       // relationship: only when the section is complete enough to know direct vs indirect.
