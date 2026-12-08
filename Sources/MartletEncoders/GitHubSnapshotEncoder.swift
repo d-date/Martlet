@@ -41,9 +41,18 @@ public struct GitHubSnapshotEncoder: Sendable {
     // A root that is the section's own project (a SwiftPM package read from its native graph) is not a
     // dependency; the packages it depends on are the direct ones. Other roots without a purl, such as a
     // local npm package or a NuGet project reference, are dependencies themselves.
+    // A SwiftPM product has no purl; its edges count as its owning package's, so A.product → B.product
+    // is A → B.
+    func owner(_ id: ComponentID) -> ComponentID {
+      inventory.components[id]?.purl == nil ? inventory.components[id]?.parent ?? id : id
+    }
+    var edges: [ComponentID: Set<ComponentID>] = [:]
+    for (from, tos) in section.edges {
+      for to in tos where owner(from) != owner(to) { edges[owner(from), default: []].insert(owner(to)) }
+    }
     let project = ComponentID.local(section.project)
-    let rootIDs = Set(section.roots.flatMap { root in
-      root == project ? Array(section.edges[root, default: []]) : [root]
+    let rootIDs = Set(section.roots.map(owner).flatMap { root in
+      root == project ? Array(edges[root, default: []]) : [root]
     })
     var result: [String: GHPackage] = [:]
     for (id, ownScope) in section.scopes {
@@ -54,7 +63,7 @@ public struct GitHubSnapshotEncoder: Sendable {
         section.completeness == .complete ? (rootIDs.contains(id) ? "direct" : "indirect") : nil
       let scope = ownScope == .optional ? "development" : "runtime"
       // Dependencies are the purls of edge targets that carry purls; skip no-purl components.
-      let deps = section.edges[id, default: []].sorted().compactMap {
+      let deps = edges[id, default: []].sorted().compactMap {
         inventory.components[$0]?.purl?.description
       }
       result[purlStr] = GHPackage(
