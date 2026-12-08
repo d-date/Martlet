@@ -58,7 +58,7 @@ private func resolved(_ json: [String: Any], key: String = "web/package-lock.jso
     var inventory = Inventory()
     inventory.merge(
       CatalogResult(
-        ecosystem: .swiftpm, source: RelativePath("Package.swift"), roots: [app],
+        ecosystem: .swiftpm, source: RelativePath("app/Package.swift"), roots: [app],
         components: [
           Component(id: app, name: "app", kind: .application),
           Component(id: lib, purl: libPURL, name: "lib", version: "1.0.0"),
@@ -66,9 +66,25 @@ private func resolved(_ json: [String: Any], key: String = "web/package-lock.jso
         ],
         edges: [app: [lib], lib: [sub]], completeness: .complete))
     let json = try decoded(SBOMDocument(root: Component(id: top, name: "repo", kind: .application), inventory: inventory, diagnostics: []))
-    let r = resolved(json, key: "Package.swift")
+    let r = resolved(json, key: "app/Package.swift")
     #expect((r[libPURL.description] as? [String: Any])?["relationship"] as? String == "direct")
     #expect((r[subPURL.description] as? [String: Any])?["relationship"] as? String == "indirect")
+  }
+
+  @Test func dependenciesOfALocalDependencyRootStayIndirect() throws {
+    // A local npm package is a root without a purl, but it is a dependency, not the project.
+    let shared = ComponentID.local(RelativePath("web/shared"))
+    var inventory = Inventory()
+    inventory.merge(
+      CatalogResult(
+        ecosystem: .npm, source: RelativePath("web/package-lock.json"), roots: [shared],
+        components: [
+          Component(id: shared, name: "shared"),
+          Component(id: lib, purl: libPURL, name: "lib", version: "1.0.0"),
+        ],
+        edges: [shared: [lib]], completeness: .complete))
+    let json = try decoded(SBOMDocument(root: Component(id: top, name: "repo", kind: .application), inventory: inventory, diagnostics: []))
+    #expect((resolved(json)[libPURL.description] as? [String: Any])?["relationship"] as? String == "indirect")
   }
 
   @Test func manifestListsOnlyWhatItsOwnLockfileRecords() throws {

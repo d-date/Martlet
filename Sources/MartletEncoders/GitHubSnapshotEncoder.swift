@@ -38,10 +38,12 @@ public struct GitHubSnapshotEncoder: Sendable {
     section: Inventory.Section, inventory: Inventory
   ) -> [String: GHPackage] {
     // Only what this manifest records: the merged inventory also holds other manifests' edges and scopes.
-    // A root without a purl is the project itself (a SwiftPM package read from its native graph); the
-    // packages it depends on are the direct ones.
+    // A root that is the section's own project (a SwiftPM package read from its native graph) is not a
+    // dependency; the packages it depends on are the direct ones. Other roots without a purl, such as a
+    // local npm package or a NuGet project reference, are dependencies themselves.
+    let project = ComponentID.local(section.project)
     let rootIDs = Set(section.roots.flatMap { root in
-      inventory.components[root]?.purl == nil ? Array(section.edges[root, default: []]) : [root]
+      root == project ? Array(section.edges[root, default: []]) : [root]
     })
     var result: [String: GHPackage] = [:]
     for (id, ownScope) in section.scopes {
