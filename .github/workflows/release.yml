@@ -1,0 +1,69 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - platform: linux-x86_64
+            runs-on: ubuntu-24.04
+            container: swift:6.4
+            flags: --static-swift-stdlib
+          - platform: macos-arm64
+            runs-on: macos-15
+    runs-on: ${{ matrix.runs-on }}
+    container: ${{ matrix.container }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Install Swift 6.4
+        if: runner.os == 'macOS'
+        run: |
+          curl -sSfL -o swiftly.pkg https://download.swift.org/swiftly/darwin/swiftly.pkg
+          installer -pkg swiftly.pkg -target CurrentUserHomeDirectory
+          ~/.swiftly/bin/swiftly init --quiet-shell-followup --assume-yes --skip-install
+          . ~/.swiftly/env.sh
+          swiftly install 6.4 --use --assume-yes
+          echo "$HOME/.swiftly/bin" >> "$GITHUB_PATH"
+      - name: Check the tag matches the version
+        shell: bash
+        run: |
+          version=$(sed -n 's/^public let martletVersion = "\(.*\)"$/\1/p' Sources/MartletCLI/MartletCommand.swift)
+          test "v$version" = "$GITHUB_REF_NAME"
+      - run: swift build -c release --product martlet ${{ matrix.flags }}
+      - name: Package
+        shell: bash
+        run: |
+          bin=$(swift build -c release --product martlet ${{ matrix.flags }} --show-bin-path)
+          "$bin/martlet" --version
+          mkdir -p dist
+          tar -C "$bin" -czf "dist/martlet-$GITHUB_REF_NAME-${{ matrix.platform }}.tar.gz" martlet
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: martlet-${{ matrix.platform }}
+          path: dist/*.tar.gz
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum -- *.tar.gz > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes ./*.tar.gz SHA256SUMS
