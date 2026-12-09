@@ -25,7 +25,6 @@ public struct NuGetPackagesLockCataloger: Cataloger {
     }
 
     // "lowercased(id)@version" → ComponentID; deduplicates across TFM sections.
-    var mergeKeys: [String: ComponentID] = [:]
     var components: [ComponentID: Component] = [:]
     var roots: Set<ComponentID> = []
     var edges: [ComponentID: Set<ComponentID>] = [:]
@@ -49,15 +48,8 @@ public struct NuGetPackagesLockCataloger: Cataloger {
           }
           roots.insert(compID)
         } else if let resolved = entry.resolved {
-          let mergeKey = "\(id.lowercased())@\(resolved)"
           let purl = PackageURL.nuget(id: id, version: resolved)
-          let compID: ComponentID
-          if let existing = mergeKeys[mergeKey] {
-            compID = existing
-          } else {
-            compID = .purl(purl)
-            mergeKeys[mergeKey] = compID
-          }
+          let compID = packageID(id, resolved)
 
           var hashes: Set<Hash> = []
           if let contentHash = entry.contentHash, let h = sha512Hash(from: contentHash) {
@@ -94,8 +86,8 @@ public struct NuGetPackagesLockCataloger: Cataloger {
         let lowerId = id.lowercased()
         if entry.isProject {
           lookup[lowerId] = projectID(id, in: file.path)
-        } else if let resolved = entry.resolved, let compID = mergeKeys["\(lowerId)@\(resolved)"] {
-          lookup[lowerId] = compID
+        } else if let resolved = entry.resolved {
+          lookup[lowerId] = packageID(id, resolved)
         }
       }
       lookups[name] = lookup
@@ -132,6 +124,12 @@ public struct NuGetPackagesLockCataloger: Cataloger {
 /// file and kept out of the `file:` space, where it could merge with an unrelated directory.
 private func projectID(_ name: String, in lockFile: RelativePath) -> ComponentID {
   ComponentID(rawValue: "nuget-project:\(lockFile.string):\(name.lowercased())")
+}
+
+/// NuGet ids are case-insensitive, so the id is the lowercased purl; the component's purl keeps the
+/// spelling first read.
+private func packageID(_ name: String, _ version: String) -> ComponentID {
+  .purl(PackageURL.nuget(id: name.lowercased(), version: version))
 }
 
 /// Decodes a NuGet `contentHash` (base64 SHA-512) into a `Hash`. Returns `nil` for invalid input.

@@ -15,7 +15,7 @@ import Testing
   }
 
   private func id(_ name: String, _ version: String) -> ComponentID {
-    .purl(PackageURL.nuget(id: name, version: version))
+    .purl(PackageURL.nuget(id: name.lowercased(), version: version))
   }
 
   private func component(_ r: CatalogResult, _ id: ComponentID) throws -> Component {
@@ -187,5 +187,17 @@ import Testing
     #expect(r.completeness == .complete)
     #expect(r.components.isEmpty)
     #expect(r.roots.isEmpty)
+  }
+
+  @Test func sameIdSpelledDifferentlyAcrossLockFilesIsOneComponent() throws {
+    func lock(_ name: String) -> String {
+      #"{"version":1,"dependencies":{"net8.0":{"\#(name)":{"type":"Direct","resolved":"13.0.3"}}}}"#
+    }
+    var inventory = Inventory()
+    inventory.merge(try run(json: lock("Newtonsoft.Json"), path: "a/packages.lock.json"))
+    inventory.merge(try run(json: lock("newtonsoft.json"), path: "b/packages.lock.json"))
+    let nuget = inventory.components.values.filter { $0.purl?.type == .nuget }
+    #expect(nuget.count == 1)
+    #expect(nuget.first?.foundIn.count == 2)
   }
 }

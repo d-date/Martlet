@@ -49,8 +49,8 @@ private func scan(_ options: ScanOptions) async throws -> SBOMDocument {
   let android = ComponentID.local(RelativePath("android/app"))
   let desktop = ComponentID.local(RelativePath("desktop"))
   let tools = ComponentID.local(RelativePath("tools"))
-  let sqliteCore = ComponentID.purl(PackageURL.nuget(id: "Microsoft.Data.Sqlite.Core", version: "10.0.12"))
-  let sqlitePCL = ComponentID.purl(PackageURL.nuget(id: "SQLitePCLRaw.core", version: "2.1.12"))
+  let sqliteCore = ComponentID.purl(PackageURL.nuget(id: "microsoft.data.sqlite.core", version: "10.0.12"))
+  let sqlitePCL = ComponentID.purl(PackageURL.nuget(id: "sqlitepclraw.core", version: "2.1.12"))
   let okio = ComponentID.purl(PackageURL.maven(group: "com.squareup.okio", artifact: "okio", version: "3.9.1"))
   let xText = ComponentID.purl(try #require(PackageURL.golang(module: "golang.org/x/text", version: "v0.21.0")))
 
