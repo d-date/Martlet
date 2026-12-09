@@ -1,0 +1,101 @@
+{
+  "detector" : {
+    "name" : "martlet",
+    "url" : "https://github.com/d-date/Martlet",
+    "version" : "0.1.0"
+  },
+  "manifests" : {
+    "android/app/gradle.lockfile" : {
+      "file" : {
+        "source_location" : "android/app/gradle.lockfile"
+      },
+      "name" : "android/app/gradle.lockfile",
+      "resolved" : {
+        "pkg:maven/com.squareup.okio/okio@3.9.1" : {
+          "package_url" : "pkg:maven/com.squareup.okio/okio@3.9.1",
+          "scope" : "runtime"
+        }
+      }
+    },
+    "desktop/packages.lock.json" : {
+      "file" : {
+        "source_location" : "desktop/packages.lock.json"
+      },
+      "name" : "desktop/packages.lock.json",
+      "resolved" : {
+        "pkg:nuget/Microsoft.Data.Sqlite.Core@10.0.12" : {
+          "dependencies" : [
+            "pkg:nuget/SQLitePCLRaw.core@2.1.12"
+          ],
+          "package_url" : "pkg:nuget/Microsoft.Data.Sqlite.Core@10.0.12",
+          "relationship" : "direct",
+          "scope" : "runtime"
+        },
+        "pkg:nuget/SQLitePCLRaw.core@2.1.12" : {
+          "package_url" : "pkg:nuget/SQLitePCLRaw.core@2.1.12",
+          "relationship" : "indirect",
+          "scope" : "runtime"
+        }
+      }
+    },
+    "ios/App.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved" : {
+      "file" : {
+        "source_location" : "ios/App.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
+      },
+      "name" : "ios/App.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved",
+      "resolved" : {
+        "pkg:swift/github.com/krzyzanowskim/CryptoSwift@1.10.0" : {
+          "package_url" : "pkg:swift/github.com/krzyzanowskim/CryptoSwift@1.10.0",
+          "scope" : "runtime"
+        }
+      }
+    },
+    "server/Package.resolved" : {
+      "file" : {
+        "source_location" : "server/Package.resolved"
+      },
+      "name" : "server/Package.resolved",
+      "resolved" : {
+        "pkg:swift/github.com/apple/swift-argument-parser@1.8.2" : {
+          "package_url" : "pkg:swift/github.com/apple/swift-argument-parser@1.8.2",
+          "scope" : "runtime"
+        },
+        "pkg:swift/github.com/apple/swift-log@1.17.2" : {
+          "package_url" : "pkg:swift/github.com/apple/swift-log@1.17.2",
+          "scope" : "runtime"
+        }
+      }
+    },
+    "tools/go.mod" : {
+      "file" : {
+        "source_location" : "tools/go.mod"
+      },
+      "name" : "tools/go.mod",
+      "resolved" : {
+        "pkg:golang/golang.org/x/sys@v0.28.0" : {
+          "package_url" : "pkg:golang/golang.org/x/sys@v0.28.0",
+          "scope" : "runtime"
+        },
+        "pkg:golang/golang.org/x/text@v0.21.0" : {
+          "package_url" : "pkg:golang/golang.org/x/text@v0.21.0",
+          "scope" : "runtime"
+        }
+      }
+    },
+    "web/package-lock.json" : {
+      "file" : {
+        "source_location" : "web/package-lock.json"
+      },
+      "name" : "web/package-lock.json",
+      "resolved" : {
+        "pkg:npm/lodash@4.17.20" : {
+          "package_url" : "pkg:npm/lodash@4.17.20",
+          "relationship" : "direct",
+          "scope" : "runtime"
+        }
+      }
+    }
+  },
+  "scanned" : "1970-01-01T00:00:00Z",
+  "version" : 0
+}

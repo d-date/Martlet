@@ -61,6 +61,10 @@ private func expectLicensedGolden(_ name: String, encode: (SBOMDocument) throws 
   try await expectLicensedGolden("licensed.spdx3.json") { try SPDX3Encoder().encode($0, meta) }
 }
 
+@Test func githubMatchesGolden() async throws {
+  try await expectGolden("mono.github.json") { try GitHubSnapshotEncoder().encode($0, meta) }
+}
+
 @Test func cryptoMatchesGolden() async throws {
   let root = fixturesDirectory.appendingPathComponent("repos/crypto", isDirectory: true)
   try await expectGolden(

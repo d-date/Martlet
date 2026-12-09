@@ -82,6 +82,20 @@ import Testing
     #expect(PackageURL.swiftRegistry(scope: "apple", name: "swift-log", version: "1.0.0").description == "pkg:swift/apple/swift-log@1.0.0")
   }
 
+  @Test func mavenNuGetAndGolang() throws {
+    #expect(PackageURL.maven(group: "com.google.guava", artifact: "guava", version: "33.0.0-jre").description
+      == "pkg:maven/com.google.guava/guava@33.0.0-jre")
+    #expect(PackageURL.nuget(id: "Microsoft.Data.Sqlite", version: "10.0.12").description
+      == "pkg:nuget/Microsoft.Data.Sqlite@10.0.12")
+    let go = try #require(PackageURL.golang(module: "golang.org/x/crypto", version: "v0.30.0"))
+    #expect(go.description == "pkg:golang/golang.org/x/crypto@v0.30.0")
+    #expect(try PackageURL(parsing: go.description) == go)
+    #expect(PackageURL.golang(module: "example", version: nil) == nil)
+    let bare = try #require(PackageURL.golang(module: "example.com", version: "v1.0.0"))
+    #expect(bare.description == "pkg:golang/example.com@v1.0.0")
+    #expect(try PackageURL(parsing: bare.description) == bare)
+  }
+
   @Test func npmScoped() {
     #expect(PackageURL.npm(name: "@babel/core", version: "7.24.0").description == "pkg:npm/%40babel/core@7.24.0")
   }
@@ -166,6 +180,8 @@ import Testing
     ("pkg:npm/", .missingName),
     ("pkg:cargo/serde@1.0", .unsupportedType("cargo")),
     ("pkg:swift/swift-log@1.0.0", .missingNamespace),
+    ("pkg:maven/guava@33.0.0", .missingNamespace),
+    ("pkg:golang/crypto@v0.30.0", .missingNamespace),
   ] as [(String, PurlError)])
   func rejects(s: String, error: PurlError) {
     #expect(throws: error) { try PackageURL(parsing: s) }

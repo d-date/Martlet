@@ -23,7 +23,7 @@ public struct ScanCommand: AsyncParsableCommand, Sendable {
   @Argument(help: "Directory to scan.") var path: String = "."
   @Option(
     name: [.short, .long],
-    help: "Output format: cyclonedx[@1.5|@1.6|@1.7] or spdx[@2.3|@3.0.1]. Repeatable; default cyclonedx (1.6).")
+    help: "Output format: cyclonedx[@1.5|@1.6|@1.7], spdx[@2.3|@3.0.1], cbom[@1.6], or github. Repeatable; default cyclonedx (1.6).")
   var format: [String] = []
   @Option(name: [.short, .customLong("output-dir")], help: "Directory the files are written to.")
   var outputDir: String = "."
@@ -198,6 +198,7 @@ public struct ScanCommand: AsyncParsableCommand, Sendable {
         case .spdx23: data = try SPDX23Encoder().encode(document, meta)
         case .spdx3: data = try SPDX3Encoder().encode(document, meta)
         case .cbom: data = try CBOMEncoder().encode(document, meta)
+        case .github: data = try GitHubSnapshotEncoder().encode(document, meta)
         }
         if stdout {
           FileHandle.standardOutput.write(data)

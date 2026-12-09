@@ -23,6 +23,15 @@ public struct EcosystemsCommand: ParsableCommand {
     Row(
       ecosystem: "npm", inputs: "package-lock.json, npm-shrinkwrap.json",
       completeness: "complete (lockfileVersion 1-3; v1 only with package.json)"),
+    Row(
+      ecosystem: "gradle", inputs: "gradle.lockfile",
+      completeness: "incomplete (locked versions only, no dependency graph)"),
+    Row(
+      ecosystem: "nuget", inputs: "packages.lock.json",
+      completeness: "complete"),
+    Row(
+      ecosystem: "go", inputs: "go.mod",
+      completeness: "incomplete (required modules only, no dependency graph)"),
   ]
 
   /// Fixed-width table; column widths come from the rows, so the output is deterministic.

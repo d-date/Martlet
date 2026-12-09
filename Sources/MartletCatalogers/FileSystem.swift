@@ -77,11 +77,11 @@ public struct ExcludeRules: Sendable {
   public static let defaults = ExcludeRules(
     directoryNames: [
       ".git", ".build", ".swiftpm", "DerivedData", "node_modules", "Pods", "Carthage/Checkouts", "Carthage/Build",
-      "vendor", "target", "bin", ".venv", ".dart_tool",
+      "vendor", "target", "bin", ".venv", ".dart_tool", ".gradle", "build", "obj",
     ], globs: [], skipsMarkedDirectories: true)
 
   /// Default names that are also common names for real project directories.
-  static let ambiguousDefaultNames: Set<String> = ["vendor", "target", "bin"]
+  static let ambiguousDefaultNames: Set<String> = ["vendor", "target", "bin", "build", "obj"]
 
   /// `directoryNames` as path segments.
   private let directorySegments: [[String]]

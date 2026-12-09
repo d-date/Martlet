@@ -1,5 +1,5 @@
 public enum Ecosystem: String, Sendable, CaseIterable, Comparable {
-  case swiftpm, xcode, npm
+  case swiftpm, xcode, npm, gradle, nuget, go
 
   public static func < (lhs: Ecosystem, rhs: Ecosystem) -> Bool {
     allCases.firstIndex(of: lhs)! < allCases.firstIndex(of: rhs)!

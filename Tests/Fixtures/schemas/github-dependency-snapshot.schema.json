@@ -1,0 +1,100 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "GitHub Dependency Graph Snapshot",
+  "description": "Request body for POST /repos/{owner}/{repo}/dependency-graph/snapshots. Source: https://docs.github.com/en/rest/dependency-graph/dependency-submission",
+  "type": "object",
+  "required": ["version", "job", "sha", "ref", "detector", "scanned"],
+  "properties": {
+    "version": {
+      "type": "integer",
+      "description": "Snapshot submission format version. Must be 0."
+    },
+    "job": {
+      "type": "object",
+      "required": ["id", "correlator"],
+      "properties": {
+        "id": {"type": "string"},
+        "correlator": {"type": "string"},
+        "html_url": {"type": "string"}
+      }
+    },
+    "sha": {
+      "type": "string",
+      "maxLength": 64,
+      "description": "Associated commit SHA."
+    },
+    "ref": {
+      "type": "string",
+      "description": "Repository branch triggering the snapshot, e.g. refs/heads/main."
+    },
+    "detector": {
+      "type": "object",
+      "required": ["name", "version", "url"],
+      "properties": {
+        "name": {"type": "string"},
+        "version": {"type": "string"},
+        "url": {"type": "string"}
+      }
+    },
+    "metadata": {
+      "type": "object",
+      "description": "User-defined scalar metadata.",
+      "maxProperties": 8
+    },
+    "manifests": {
+      "type": "object",
+      "description": "Map of manifest name to manifest object.",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["name"],
+        "properties": {
+          "name": {"type": "string"},
+          "file": {
+            "type": "object",
+            "properties": {
+              "source_location": {
+                "type": "string",
+                "description": "Manifest path relative to the repository root."
+              }
+            }
+          },
+          "metadata": {
+            "type": "object",
+            "maxProperties": 8
+          },
+          "resolved": {
+            "type": "object",
+            "description": "Map of package-url string to resolved package.",
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "package_url": {"type": "string"},
+                "metadata": {
+                  "type": "object",
+                  "maxProperties": 8
+                },
+                "relationship": {
+                  "type": "string",
+                  "enum": ["direct", "indirect"]
+                },
+                "scope": {
+                  "type": "string",
+                  "enum": ["runtime", "development"]
+                },
+                "dependencies": {
+                  "type": "array",
+                  "items": {"type": "string"}
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "scanned": {
+      "type": "string",
+      "format": "date-time",
+      "description": "ISO 8601 timestamp of when the snapshot was scanned."
+    }
+  }
+}

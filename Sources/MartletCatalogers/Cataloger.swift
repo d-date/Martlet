@@ -27,8 +27,11 @@ extension Cataloger {
 }
 
 public enum CatalogerRegistry {
-  /// All built-in catalogers; later tasks append their entries here.
-  public static let all: [any Cataloger] = [SwiftPMResolvedCataloger(), NPMPackageLockCataloger()]
+  /// All built-in catalogers.
+  public static let all: [any Cataloger] = [
+    SwiftPMResolvedCataloger(), NPMPackageLockCataloger(), GradleLockfileCataloger(),
+    NuGetPackagesLockCataloger(), GoModCataloger(),
+  ]
 
   /// Catalogers that accept `path` and whose ecosystem is enabled. `catalogers` is injectable for tests.
   public static func catalogers(
