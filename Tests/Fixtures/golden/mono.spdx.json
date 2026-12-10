@@ -7,7 +7,7 @@
     ]
   },
   "dataLicense" : "CC0-1.0",
-  "documentNamespace" : "https://github.com/d-date/swift-sbom/spdxdocs/mono-5260ccd2-3465-59b7-b6ed-d06444c234b9",
+  "documentNamespace" : "https://github.com/d-date/swift-sbom/spdxdocs/mono-8c1d2a0f-4f99-5579-83e5-190094710eeb",
   "name" : "mono",
   "packages" : [
     {
@@ -170,7 +170,7 @@
       "versionInfo" : "4.17.20"
     },
     {
-      "SPDXID" : "SPDXRef-pkg-nuget-Microsoft.Data.Sqlite.Core-10.0.12",
+      "SPDXID" : "SPDXRef-pkg-nuget-microsoft.data.sqlite.core-10.0.12",
       "checksums" : [
         {
           "algorithm" : "SHA512",
@@ -195,7 +195,7 @@
       "versionInfo" : "10.0.12"
     },
     {
-      "SPDXID" : "SPDXRef-pkg-nuget-SQLitePCLRaw.core-2.1.12",
+      "SPDXID" : "SPDXRef-pkg-nuget-sqlitepclraw.core-2.1.12",
       "checksums" : [
         {
           "algorithm" : "SHA512",
@@ -325,7 +325,7 @@
       "spdxElementId" : "SPDXRef-file-android-app"
     },
     {
-      "relatedSpdxElement" : "SPDXRef-pkg-nuget-Microsoft.Data.Sqlite.Core-10.0.12",
+      "relatedSpdxElement" : "SPDXRef-pkg-nuget-microsoft.data.sqlite.core-10.0.12",
       "relationshipType" : "DEPENDS_ON",
       "spdxElementId" : "SPDXRef-file-desktop"
     },
@@ -373,9 +373,9 @@
       "spdxElementId" : "SPDXRef-file-web"
     },
     {
-      "relatedSpdxElement" : "SPDXRef-pkg-nuget-SQLitePCLRaw.core-2.1.12",
+      "relatedSpdxElement" : "SPDXRef-pkg-nuget-sqlitepclraw.core-2.1.12",
       "relationshipType" : "DEPENDS_ON",
-      "spdxElementId" : "SPDXRef-pkg-nuget-Microsoft.Data.Sqlite.Core-10.0.12"
+      "spdxElementId" : "SPDXRef-pkg-nuget-microsoft.data.sqlite.core-10.0.12"
     }
   ],
   "spdxVersion" : "SPDX-2.3"

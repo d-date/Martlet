@@ -112,7 +112,7 @@
       "version" : "4.17.20"
     },
     {
-      "bom-ref" : "pkg:nuget/Microsoft.Data.Sqlite.Core@10.0.12",
+      "bom-ref" : "pkg:nuget/microsoft.data.sqlite.core@10.0.12",
       "hashes" : [
         {
           "alg" : "SHA-512",
@@ -126,7 +126,7 @@
       "version" : "10.0.12"
     },
     {
-      "bom-ref" : "pkg:nuget/SQLitePCLRaw.core@2.1.12",
+      "bom-ref" : "pkg:nuget/sqlitepclraw.core@2.1.12",
       "hashes" : [
         {
           "alg" : "SHA-512",
@@ -276,7 +276,7 @@
     },
     {
       "dependsOn" : [
-        "pkg:nuget/Microsoft.Data.Sqlite.Core@10.0.12"
+        "pkg:nuget/microsoft.data.sqlite.core@10.0.12"
       ],
       "ref" : "file:desktop"
     },
@@ -313,15 +313,15 @@
     },
     {
       "dependsOn" : [
-        "pkg:nuget/SQLitePCLRaw.core@2.1.12"
+        "pkg:nuget/sqlitepclraw.core@2.1.12"
       ],
-      "ref" : "pkg:nuget/Microsoft.Data.Sqlite.Core@10.0.12"
+      "ref" : "pkg:nuget/microsoft.data.sqlite.core@10.0.12"
     },
     {
       "dependsOn" : [
 
       ],
-      "ref" : "pkg:nuget/SQLitePCLRaw.core@2.1.12"
+      "ref" : "pkg:nuget/sqlitepclraw.core@2.1.12"
     }
   ],
   "metadata" : {
@@ -341,7 +341,7 @@
       ]
     }
   },
-  "serialNumber" : "urn:uuid:5e34e474-eabc-5e7f-9783-6aa6360e7897",
+  "serialNumber" : "urn:uuid:b024ae48-c5c5-5e28-ba2d-6e8c28493eb6",
   "specVersion" : "1.5",
   "version" : 1
 }
