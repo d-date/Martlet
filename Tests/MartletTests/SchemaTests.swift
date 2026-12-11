@@ -144,6 +144,9 @@ private func scratchSchema(_ schema: String) throws -> URL {
   (#"{"pattern": "(?<=a)b"}"#, "s.json#/pattern"),
   (#"{"properties": {"default": {"pattern": "\\w"}}}"#, "s.json#/properties/default/pattern"),
   (#"{"definitions": {"examples": {"pattern": "\\w"}}}"#, "s.json#/definitions/examples/pattern"),
+  (#"{"not": {"$ref": "missing.json"}}"#, "s.json#/not/$ref"),
+  (##"{"if": {"$ref": "#/definitions/missing"}, "then": true}"##, "s.json#/if/$ref"),
+  (#"{"oneOf": [true, {"$ref": "s.json#/nowhere"}]}"#, "s.json#/oneOf/1/$ref"),
 ])
 func unsupportedSchemaSyntaxAnywhereIsReported(_ schema: String, _ location: String) throws {
   let dir = try scratchSchema(schema)

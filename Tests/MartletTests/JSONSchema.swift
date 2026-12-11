@@ -180,27 +180,31 @@ final class JSONSchemaValidator {
     for name in try FileManager.default.contentsOfDirectory(atPath: directory.path) where name.hasSuffix(".json") {
       files[name] = try JSON.parse(Data(contentsOf: directory.appendingPathComponent(name)))
     }
-    let locations = files.keys.sorted().flatMap { Self.unsupported(in: files[$0]!, at: $0 + "#") }
+    let locations = files.keys.sorted().flatMap { schemaErrors(in: files[$0]!, file: $0, at: $0 + "#") }
     if !locations.isEmpty { throw UnsupportedKeywords(locations: locations) }
   }
 
-  /// JSON pointers of the keywords outside `keywords`, and of `pattern`s that `icuPattern` cannot
-  /// translate, in `schema` and every subschema it contains.
-  private static func unsupported(in schema: JSON, at pointer: String) -> [String] {
+  /// JSON pointers, in `schema` and every subschema it contains, of keywords outside `keywords`,
+  /// `pattern`s that `icuPattern` cannot translate, and `$ref`s that do not resolve. These are checked
+  /// at load because inside `not`, `if` or a failing `oneOf` branch their errors would be discarded.
+  private func schemaErrors(in schema: JSON, file: String, at pointer: String) -> [String] {
     guard case .object(let s) = schema else { return [] }
-    var found = s.keys.filter { !keywords.contains($0) }.sorted().map { "\(pointer)/\($0)" }
-    if case .string(let p) = s["pattern"], icuPattern(p).flatMap({ try? NSRegularExpression(pattern: $0) }) == nil {
+    var found = s.keys.filter { !Self.keywords.contains($0) }.sorted().map { "\(pointer)/\($0)" }
+    if case .string(let p) = s["pattern"], Self.icuPattern(p).flatMap({ try? NSRegularExpression(pattern: $0) }) == nil {
       found.append("\(pointer)/pattern")
+    }
+    if let ref = s["$ref"] {
+      guard case .string(let r) = ref, resolve(r, from: file).0 != nil else { return found + ["\(pointer)/$ref"] }
     }
     for (key, value) in s {
       switch (key, value) {
       case ("properties", .object(let o)), ("definitions", .object(let o)), ("$defs", .object(let o)):
-        for (name, sub) in o { found += unsupported(in: sub, at: "\(pointer)/\(key)/\(name)") }
+        for (name, sub) in o { found += schemaErrors(in: sub, file: file, at: "\(pointer)/\(key)/\(name)") }
       case ("allOf", .array(let a)), ("anyOf", .array(let a)), ("oneOf", .array(let a)), ("items", .array(let a)):
-        for (i, sub) in a.enumerated() { found += unsupported(in: sub, at: "\(pointer)/\(key)/\(i)") }
+        for (i, sub) in a.enumerated() { found += schemaErrors(in: sub, file: file, at: "\(pointer)/\(key)/\(i)") }
       case ("items", _), ("additionalItems", _), ("additionalProperties", _), ("unevaluatedProperties", _),
         ("not", _), ("if", _), ("then", _), ("else", _):
-        found += unsupported(in: value, at: "\(pointer)/\(key)")
+        found += schemaErrors(in: value, file: file, at: "\(pointer)/\(key)")
       default: break
       }
     }
