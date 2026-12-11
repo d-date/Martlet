@@ -240,9 +240,11 @@ final class JSONSchemaValidator {
   /// `.` excludes U+0085, and `[` and `&&` inside a class are set operators; ECMA-262 differs on each.
   /// Returns nil for syntax this translation does not cover, so loading the schema fails.
   static func icuPattern(_ ecma: String) -> String? {
-    var out = "", inClass = false
+    var out = "", inClass = false, quantified = false
     var chars = Array(ecma)[...]
     while let c = chars.popFirst() {
+      let afterQuantifier = quantified
+      quantified = !inClass && "*+?}".contains(c)
       switch c {
       case "\\":
         guard let e = chars.popFirst() else { return nil }
@@ -273,17 +275,11 @@ final class JSONSchemaValidator {
         out += "(?\(kind)"
         chars = chars.dropFirst(2)
       // ECMA-262 has no possessive quantifiers; ICU reads *+ ++ ?+ }+ as possessive.
-      case "+" where !inClass && ["*", "+", "?", "}"].contains(ecmaPrevious(out)): return nil
+      case "+" where afterQuantifier: return nil
       default: out.append(c)
       }
     }
     return inClass ? nil : out
-  }
-
-  /// The last character written, or nil when it was escaped, so `\\*+` is not taken as a possessive quantifier.
-  private static func ecmaPrevious(_ out: String) -> Character? {
-    guard let last = out.last else { return nil }
-    return out.dropLast().last == "\\" ? nil : last
   }
 
   /// Returns one message per violation, each prefixed with the instance's JSON pointer.

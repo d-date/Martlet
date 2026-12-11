@@ -147,6 +147,7 @@ private func scratchSchema(_ schema: String) throws -> URL {
   (#"{"pattern": "a++"}"#, "s.json#/pattern"),
   (#"{"pattern": "a*+"}"#, "s.json#/pattern"),
   (#"{"pattern": "a{2}+"}"#, "s.json#/pattern"),
+  (#"{"pattern": "a\\\\*+"}"#, "s.json#/pattern"),
   (#"{"not": {"$ref": "missing.json"}}"#, "s.json#/not/$ref"),
   (##"{"if": {"$ref": "#/definitions/missing"}, "then": true}"##, "s.json#/if/$ref"),
   (#"{"oneOf": [true, {"$ref": "s.json#/nowhere"}]}"#, "s.json#/oneOf/1/$ref"),
