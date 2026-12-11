@@ -1,54 +1,136 @@
 import Foundation
+import Martlet
+import MartletEncoders
+import MartletModel
 import Testing
 
 private let schemas = fixturesDirectory.appendingPathComponent("schemas", isDirectory: true)
+private let meta = DocumentMetadata(timestamp: Date(timeIntervalSince1970: 0), toolVersion: "0.1.0")
 
-private func golden(_ name: String) throws -> JSON {
-  try JSON.parse(Data(contentsOf: fixturesDirectory.appendingPathComponent("golden/\(name)")))
+/// Each format Martlet writes, encoded from the fixture its golden test uses. The encoder output is
+/// validated, not the golden file, so a golden being rewritten in parallel cannot affect the result.
+enum Output: String, CaseIterable, Sendable {
+  case cdx15, cdx16, cdx17, cbom, spdx23, spdx3, licensedCDX, licensedSPDX3, github
+
+  var schema: (directory: String?, file: String) {
+    switch self {
+    case .cdx15: ("cyclonedx-1.5", "bom-1.5.schema.json")
+    case .cdx16, .cbom, .licensedCDX: ("cyclonedx-1.6", "bom-1.6.schema.json")
+    case .cdx17: ("cyclonedx-1.7", "bom-1.7.schema.json")
+    case .spdx23: ("spdx-2.3", "spdx-2.3.schema.json")
+    case .spdx3, .licensedSPDX3: ("spdx-3.0.1", "spdx-json-schema.json")
+    case .github: (nil, "github-dependency-snapshot.schema.json")
+    }
+  }
+
+  func json() async throws -> JSON {
+    let options: ScanOptions = switch self {
+    case .licensedCDX, .licensedSPDX3: ScanOptions(root: try licensedFixture(), useSwift: false, includeDev: true)
+    case .cbom:
+      ScanOptions(root: fixturesDirectory.appendingPathComponent("repos/crypto", isDirectory: true), useSwift: false, detectCrypto: true)
+    default: ScanOptions(root: fixturesDirectory.appendingPathComponent("repos/mono", isDirectory: true), useSwift: false)
+    }
+    let doc = try await Scanner(options: options, runner: NoToolsRunner()).scan()
+    let data = switch self {
+    case .cdx15: try CycloneDXEncoder(version: .v1_5).encode(doc, meta)
+    case .cdx16, .licensedCDX: try CycloneDXEncoder().encode(doc, meta)
+    case .cdx17: try CycloneDXEncoder(version: .v1_7).encode(doc, meta)
+    case .cbom: try CBOMEncoder().encode(doc, meta)
+    case .spdx23: try SPDX23Encoder().encode(doc, meta)
+    case .spdx3, .licensedSPDX3: try SPDX3Encoder().encode(doc, meta)
+    case .github: try GitHubSnapshotEncoder().encode(doc, meta)
+    }
+    let json = try JSON.parse(data)
+    // sha, ref and job are added by the submitting workflow.
+    return self == .github ? mutated(json) {
+      $0["sha"] = .string(String(repeating: "0", count: 40))
+      $0["ref"] = .string("refs/heads/main")
+      $0["job"] = .object(["id": .string("0"), "correlator": .string("martlet")])
+    } : json
+  }
+
+  func validate(_ instance: JSON) throws -> [String] {
+    let (directory, file) = schema
+    let dir = directory.map { schemas.appendingPathComponent($0, isDirectory: true) } ?? schemas
+    return try JSONSchemaValidator(directory: dir).validate(instance, against: file)
+  }
 }
 
-private func validator(_ directory: String) throws -> JSONSchemaValidator {
-  try JSONSchemaValidator(directory: schemas.appendingPathComponent(directory, isDirectory: true))
-}
-
-@Test(arguments: [
-  ("mono.cdx15.json", "cyclonedx-1.5", "bom-1.5.schema.json"),
-  ("mono.cdx.json", "cyclonedx-1.6", "bom-1.6.schema.json"),
-  ("licensed.cdx.json", "cyclonedx-1.6", "bom-1.6.schema.json"),
-  ("crypto.cbom.json", "cyclonedx-1.6", "bom-1.6.schema.json"),
-  ("mono.cdx17.json", "cyclonedx-1.7", "bom-1.7.schema.json"),
-  ("mono.spdx.json", "spdx-2.3", "spdx-2.3.schema.json"),
-  ("mono.spdx3.json", "spdx-3.0.1", "spdx-json-schema.json"),
-  ("licensed.spdx3.json", "spdx-3.0.1", "spdx-json-schema.json"),
-])
-func goldenConformsToItsSchema(_ file: String, _ directory: String, _ schema: String) throws {
-  let errors = try validator(directory).validate(golden(file), against: schema)
+@Test(arguments: Output.allCases)
+func outputConformsToItsSchema(_ output: Output) async throws {
+  let errors = try output.validate(await output.json())
   #expect(errors.isEmpty, "\(errors.prefix(20).joined(separator: "\n"))")
 }
 
-@Test func githubSnapshotGoldenConformsOnceTheWorkflowFillsItIn() throws {
-  // sha, ref and job are added by the submitting workflow.
-  let snapshot = mutated(try golden("mono.github.json")) {
-    $0["sha"] = .string(String(repeating: "0", count: 40))
-    $0["ref"] = .string("refs/heads/main")
-    $0["job"] = .object(["id": .string("0"), "correlator": .string("martlet")])
-  }
-  let errors = try JSONSchemaValidator(directory: schemas).validate(snapshot, against: "github-dependency-snapshot.schema.json")
-  #expect(errors.isEmpty, "\(errors.prefix(20).joined(separator: "\n"))")
+// The validator must reject what the schemas forbid, or the conformance tests above prove nothing.
+
+func mutated(_ json: JSON, _ change: (inout [String: JSON]) -> Void) -> JSON {
+  guard case .object(var o) = json else { return json }
+  change(&o)
+  return .object(o)
 }
 
-@Test func githubSnapshotViolationsAreReported() throws {
-  let v = try JSONSchemaValidator(directory: schemas)
-  let snapshot = mutated(try golden("mono.github.json")) {
-    $0["sha"] = .string(String(repeating: "0", count: 40))
-    $0["ref"] = .string("refs/heads/main")
-    $0["job"] = .object(["id": .string("0"), "correlator": .string("martlet")])
+@Test func cycloneDXViolationsAreReported() async throws {
+  let bom = try await Output.cdx16.json()
+  func rejects(_ change: (inout [String: JSON]) -> Void) throws -> Bool { try !Output.cdx16.validate(mutated(bom, change)).isEmpty }
+  #expect(try rejects { $0["bomFormat"] = .string("SPDX") })
+  #expect(try rejects { $0["unknownField"] = .bool(true) })
+  #expect(try rejects { $0["specVersion"] = nil })
+  #expect(try rejects { $0["serialNumber"] = .string("not-a-urn") })
+  #expect(try rejects { o in
+    if case .array(var components) = o["components"], case .object(var first) = components[0] {
+      first["type"] = .string("gadget")
+      components[0] = .object(first)
+      o["components"] = .array(components)
+    }
+  })
+}
+
+@Test func spdx23ViolationsAreReported() async throws {
+  let doc = try await Output.spdx23.json()
+  #expect(try !Output.spdx23.validate(mutated(doc) { $0["SPDXID"] = nil }).isEmpty)
+  #expect(try !Output.spdx23.validate(mutated(doc) { $0["dataLicense"] = .number(1) }).isEmpty)
+}
+
+@Test func spdx3ViolationsAreReported() async throws {
+  let doc = try await Output.spdx3.json()
+  func rejectsFirstElement(_ change: @escaping (inout [String: JSON]) -> Void) throws -> Bool {
+    try !Output.spdx3.validate(mutated(doc) { o in
+      if case .array(var graph) = o["@graph"], case .object(var first) = graph[0] {
+        change(&first)
+        graph[0] = .object(first)
+        o["@graph"] = .array(graph)
+      }
+    }).isEmpty
   }
-  #expect(v.validate(snapshot, against: "github-dependency-snapshot.schema.json").isEmpty)
+  // unevaluatedProperties: false on every element type.
+  #expect(try rejectsFirstElement { $0["unknownField"] = .bool(true) })
+  #expect(try rejectsFirstElement { $0["type"] = .string("NoSuchType") })
+  #expect(try rejectsFirstElement { $0["created"] = .number(0) })
+}
+
+@Test func githubSnapshotViolationsAreReported() async throws {
+  let snapshot = try await Output.github.json()
   // metadata allows at most eight entries.
   let nine = JSON.object(Dictionary(uniqueKeysWithValues: (0..<9).map { ("k\($0)", JSON.string("v")) }))
-  #expect(!v.validate(mutated(snapshot) { $0["metadata"] = nine }, against: "github-dependency-snapshot.schema.json").isEmpty)
-  #expect(!v.validate(mutated(snapshot) { $0["sha"] = .string(String(repeating: "0", count: 65)) }, against: "github-dependency-snapshot.schema.json").isEmpty)
+  #expect(try !Output.github.validate(mutated(snapshot) { $0["metadata"] = nine }).isEmpty)
+  #expect(try !Output.github.validate(mutated(snapshot) { $0["sha"] = .string(String(repeating: "0", count: 65)) }).isEmpty)
+}
+
+// MARK: - Validator semantics
+
+/// Validates `instance` against `schema`, both JSON text, in a scratch directory.
+private func errors(_ schema: String, _ instance: String) throws -> [String] {
+  let dir = try scratchSchema(schema)
+  defer { try? FileManager.default.removeItem(at: dir) }
+  return try JSONSchemaValidator(directory: dir).validate(JSON.parse(Data(instance.utf8)), against: "s.json")
+}
+
+private func scratchSchema(_ schema: String) throws -> URL {
+  let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+  try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+  try Data(schema.utf8).write(to: dir.appendingPathComponent("s.json"))
+  return dir
 }
 
 @Test(arguments: [
@@ -58,62 +140,40 @@ func goldenConformsToItsSchema(_ file: String, _ directory: String, _ schema: St
   (#"{"if": {"dependentRequired": {}}, "then": true}"#, "s.json#/if/dependentRequired"),
   (#"{"definitions": {"unused": {"multipleOf": 2}}}"#, "s.json#/definitions/unused/multipleOf"),
   (#"{"items": {"properties": {"a": {"exclusiveMinimum": 0}}}}"#, "s.json#/items/properties/a/exclusiveMinimum"),
+  (#"{"properties": {"a": {"pattern": "^\\w+$"}}}"#, "s.json#/properties/a/pattern"),
+  (#"{"pattern": "(?<=a)b"}"#, "s.json#/pattern"),
 ])
-func unsupportedKeywordsAnywhereInASchemaAreReported(_ schema: String, _ location: String) throws {
-  let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-  try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+func unsupportedSchemaSyntaxAnywhereIsReported(_ schema: String, _ location: String) throws {
+  let dir = try scratchSchema(schema)
   defer { try? FileManager.default.removeItem(at: dir) }
-  try Data(schema.utf8).write(to: dir.appendingPathComponent("s.json"))
   #expect(throws: JSONSchemaValidator.UnsupportedKeywords(locations: [location])) {
     try JSONSchemaValidator(directory: dir)
   }
 }
 
-// The validator must reject what the schemas forbid, or the conformance tests above prove nothing.
-
-private func mutated(_ json: JSON, _ change: (inout [String: JSON]) -> Void) -> JSON {
-  guard case .object(var o) = json else { return json }
-  change(&o)
-  return .object(o)
+/// ECMA-262 pattern semantics, where ICU differs.
+@Test(arguments: [
+  (#"^abc$"#, #""abc\n""#, false),
+  (#"^\\d$"#, #""٣""#, false),
+  (#"^\\d$"#, #""7""#, true),
+  (#"^.$"#, #""\u0085""#, true),
+  (#"^.$"#, #""\u2028""#, false),
+  (#"^\\s$"#, #""\ufeff""#, true),
+  (#"^[a[]$"#, #""[""#, true),
+  (#"^[a&&b]$"#, #""&""#, true),
+])
+func patternsFollowECMA262(_ pattern: String, _ instance: String, _ matches: Bool) throws {
+  let found = try errors(#"{"pattern": "\#(pattern)"}"#, instance)
+  #expect(found.isEmpty == matches, "\(found)")
 }
 
-@Test func cycloneDXViolationsAreReported() throws {
-  let v = try validator("cyclonedx-1.6")
-  let bom = try golden("mono.cdx.json")
-  #expect(!v.validate(mutated(bom) { $0["bomFormat"] = .string("SPDX") }, against: "bom-1.6.schema.json").isEmpty)
-  #expect(!v.validate(mutated(bom) { $0["unknownField"] = .bool(true) }, against: "bom-1.6.schema.json").isEmpty)
-  #expect(!v.validate(mutated(bom) { $0["specVersion"] = nil }, against: "bom-1.6.schema.json").isEmpty)
-  #expect(!v.validate(mutated(bom) { $0["serialNumber"] = .string("not-a-urn") }, against: "bom-1.6.schema.json").isEmpty)
-  #expect(!v.validate(mutated(bom) { o in
-    if case .array(var components) = o["components"], case .object(var first) = components[0] {
-      first["type"] = .string("gadget")
-      components[0] = .object(first)
-      o["components"] = .array(components)
-    }
-  }, against: "bom-1.6.schema.json").isEmpty)
-}
-
-@Test func spdx23ViolationsAreReported() throws {
-  let v = try validator("spdx-2.3")
-  let doc = try golden("mono.spdx.json")
-  #expect(!v.validate(mutated(doc) { $0["SPDXID"] = nil }, against: "spdx-2.3.schema.json").isEmpty)
-  #expect(!v.validate(mutated(doc) { $0["dataLicense"] = .number(1) }, against: "spdx-2.3.schema.json").isEmpty)
-}
-
-@Test func spdx3ViolationsAreReported() throws {
-  let v = try validator("spdx-3.0.1")
-  let doc = try golden("mono.spdx3.json")
-  func withFirstElement(_ change: @escaping (inout [String: JSON]) -> Void) -> JSON {
-    mutated(doc) { o in
-      if case .array(var graph) = o["@graph"], case .object(var first) = graph[0] {
-        change(&first)
-        graph[0] = .object(first)
-        o["@graph"] = .array(graph)
-      }
-    }
-  }
-  // unevaluatedProperties: false on every element type.
-  #expect(!v.validate(withFirstElement { $0["unknownField"] = .bool(true) }, against: "spdx-json-schema.json").isEmpty)
-  #expect(!v.validate(withFirstElement { $0["type"] = .string("NoSuchType") }, against: "spdx-json-schema.json").isEmpty)
-  #expect(!v.validate(withFirstElement { $0["created"] = .number(0) }, against: "spdx-json-schema.json").isEmpty)
+/// Keys and strings are compared by code point: "é" (U+00E9) and "e" + U+0301 differ.
+@Test func canonicallyEquivalentKeysAndStringsAreDistinct() throws {
+  let composed = #""\u00e9""#, decomposed = #""e\u0301""#
+  let declaresComposed = #"{"properties": {\#(composed): true}, "additionalProperties": false}"#
+  #expect(try errors(declaresComposed, #"{\#(composed): 1}"#).isEmpty)
+  #expect(try !errors(declaresComposed, #"{\#(decomposed): 1}"#).isEmpty)
+  #expect(try !errors(#"{"maxProperties": 1}"#, #"{\#(composed): 1, \#(decomposed): 2}"#).isEmpty)
+  #expect(try !errors(#"{"enum": [\#(composed)]}"#, decomposed).isEmpty)
+  #expect(try !errors(#"{"required": [\#(composed)]}"#, #"{\#(decomposed): 1}"#).isEmpty)
 }

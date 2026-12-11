@@ -40,5 +40,5 @@ Notes:
 - `schemas/cyclonedx-{1.5,1.6,1.7}/`: `bom-<version>.schema.json` with the `spdx.schema.json`, `jsf-0.82.schema.json` and (1.7) `cryptography-defs.schema.json` it references, byte-for-byte from `schema/` of <https://github.com/CycloneDX/specification> at commits `c320fc0f` (1.5), `55343ba1` (1.6) and `4b3f5945` (1.7). Apache-2.0.
 - `schemas/spdx-2.3/spdx-2.3.schema.json`: `schemas/spdx-schema.json` of <https://github.com/spdx/spdx-spec> at tag `v2.3` (`aadf3b0b`). Community Specification License 1.0.
 - `schemas/spdx-3.0.1/spdx-json-schema.json`: <https://spdx.org/schema/3.0.1/spdx-json-schema.json>, SHA-256 `582c64e8...234b1` (the hash CI pins). Community Specification License 1.0.
-- `SchemaTests.swift` validates the goldens against these with the test-only validator in `JSONSchema.swift`.
+- `SchemaTests.swift` validates the output for each golden fixture against these with the test-only validator in `JSONSchema.swift`.
 - `schemas/github-dependency-snapshot.schema.json`: JSON Schema of the `POST /repos/{owner}/{repo}/dependency-graph/snapshots` request body, derived from <https://docs.github.com/en/rest/dependency-graph/dependency-submission?apiVersion=2022-11-28>.

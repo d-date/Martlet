@@ -1,22 +1,156 @@
 import Foundation
 
-/// A JSON value. Decoded with JSONDecoder so booleans and numbers stay distinct on every platform.
-enum JSON: Decodable, Equatable {
+/// A JSON value, read by its own parser so it keeps what JSON distinguishes: booleans apart from numbers,
+/// and strings compared code point by code point. Swift's String equality treats canonically equivalent
+/// strings ("é" and "e\u{301}") as equal, which JSON and JSON Schema do not.
+enum JSON: Equatable {
+  /// Object keys are stored by `exactKey`, so two keys are equal only when their code points are.
   case null, bool(Bool), number(Double), string(String), array([JSON]), object([String: JSON])
 
-  init(from decoder: Decoder) throws {
-    let c = try decoder.singleValueContainer()
-    if c.decodeNil() { self = .null }
-    else if let b = try? c.decode(Bool.self) { self = .bool(b) }
-    else if let n = try? c.decode(Double.self) { self = .number(n) }
-    else if let s = try? c.decode(String.self) { self = .string(s) }
-    else if let a = try? c.decode([JSON].self) { self = .array(a) }
-    else { self = .object(try c.decode([String: JSON].self)) }
+  static func parse(_ data: Data) throws -> JSON {
+    var parser = JSONParser(bytes: Array(data))
+    let value = try parser.value()
+    parser.skipWhitespace()
+    guard parser.atEnd else { throw JSONParser.Failure(offset: parser.offset) }
+    return value
   }
 
-  static func parse(_ data: Data) throws -> JSON { try JSONDecoder().decode(JSON.self, from: data) }
+  /// `key` with every non-ASCII scalar and backslash escaped, so equal keys are equal strings.
+  static func exactKey(_ key: String) -> String {
+    var out = ""
+    for scalar in key.unicodeScalars {
+      if scalar == "\\" { out += "\\\\" }
+      else if scalar.isASCII { out.unicodeScalars.append(scalar) }
+      else { out += "\\u{\(String(scalar.value, radix: 16))}" }
+    }
+    return out
+  }
 
   subscript(key: String) -> JSON? { if case .object(let o) = self { o[key] } else { nil } }
+
+  static func == (a: JSON, b: JSON) -> Bool {
+    switch (a, b) {
+    case (.null, .null): true
+    case (.bool(let x), .bool(let y)): x == y
+    case (.number(let x), .number(let y)): x == y
+    case (.string(let x), .string(let y)): x.unicodeScalars.elementsEqual(y.unicodeScalars)
+    case (.array(let x), .array(let y)): x.count == y.count && zip(x, y).allSatisfy { $0 == $1 }
+    case (.object(let x), .object(let y)): x.count == y.count && x.allSatisfy { k, v in y[k].map { $0 == v } ?? false }
+    default: false
+    }
+  }
+}
+
+struct JSONParser {
+  struct Failure: Error { let offset: Int }
+  let bytes: [UInt8]
+  private(set) var offset = 0
+  var atEnd: Bool { offset == bytes.count }
+
+  init(bytes: [UInt8]) { self.bytes = bytes }
+
+  mutating func skipWhitespace() {
+    while offset < bytes.count, [0x20, 0x09, 0x0A, 0x0D].contains(bytes[offset]) { offset += 1 }
+  }
+
+  private mutating func expect(_ literal: String) throws {
+    for byte in literal.utf8 {
+      guard offset < bytes.count, bytes[offset] == byte else { throw Failure(offset: offset) }
+      offset += 1
+    }
+  }
+
+  mutating func value() throws -> JSON {
+    skipWhitespace()
+    guard offset < bytes.count else { throw Failure(offset: offset) }
+    switch bytes[offset] {
+    case UInt8(ascii: "{"):
+      offset += 1
+      var object: [String: JSON] = [:]
+      skipWhitespace()
+      if offset < bytes.count, bytes[offset] == UInt8(ascii: "}") { offset += 1; return .object(object) }
+      while true {
+        skipWhitespace()
+        let key = try string()
+        skipWhitespace()
+        try expect(":")
+        object[JSON.exactKey(key)] = try value()
+        skipWhitespace()
+        if offset < bytes.count, bytes[offset] == UInt8(ascii: ",") { offset += 1; continue }
+        try expect("}")
+        return .object(object)
+      }
+    case UInt8(ascii: "["):
+      offset += 1
+      var array: [JSON] = []
+      skipWhitespace()
+      if offset < bytes.count, bytes[offset] == UInt8(ascii: "]") { offset += 1; return .array(array) }
+      while true {
+        array.append(try value())
+        skipWhitespace()
+        if offset < bytes.count, bytes[offset] == UInt8(ascii: ",") { offset += 1; continue }
+        try expect("]")
+        return .array(array)
+      }
+    case UInt8(ascii: "\""): return .string(try string())
+    case UInt8(ascii: "t"): try expect("true"); return .bool(true)
+    case UInt8(ascii: "f"): try expect("false"); return .bool(false)
+    case UInt8(ascii: "n"): try expect("null"); return .null
+    default:
+      let start = offset
+      while offset < bytes.count, "+-.eE0123456789".utf8.contains(bytes[offset]) { offset += 1 }
+      guard let n = Double(String(decoding: bytes[start..<offset], as: UTF8.self)) else { throw Failure(offset: start) }
+      return .number(n)
+    }
+  }
+
+  private mutating func string() throws -> String {
+    try expect("\"")
+    var result = String.UnicodeScalarView()
+    while true {
+      let runStart = offset
+      while offset < bytes.count, bytes[offset] != UInt8(ascii: "\""), bytes[offset] != UInt8(ascii: "\\") {
+        guard bytes[offset] >= 0x20 else { throw Failure(offset: offset) }
+        offset += 1
+      }
+      guard let run = String(bytes: bytes[runStart..<offset], encoding: .utf8) else { throw Failure(offset: runStart) }
+      result.append(contentsOf: run.unicodeScalars)
+      guard offset < bytes.count else { throw Failure(offset: offset) }
+      if bytes[offset] == UInt8(ascii: "\"") { offset += 1; return String(result) }
+      offset += 1
+      guard offset < bytes.count else { throw Failure(offset: offset) }
+      let escape = bytes[offset]
+      offset += 1
+      switch escape {
+      case UInt8(ascii: "\""): result.append("\"")
+      case UInt8(ascii: "\\"): result.append("\\")
+      case UInt8(ascii: "/"): result.append("/")
+      case UInt8(ascii: "b"): result.append("\u{8}")
+      case UInt8(ascii: "f"): result.append("\u{C}")
+      case UInt8(ascii: "n"): result.append("\n")
+      case UInt8(ascii: "r"): result.append("\r")
+      case UInt8(ascii: "t"): result.append("\t")
+      case UInt8(ascii: "u"):
+        var unit = try hex4()
+        if (0xD800..<0xDC00).contains(unit) {
+          try expect("\\u")
+          let low = try hex4()
+          guard (0xDC00..<0xE000).contains(low) else { throw Failure(offset: offset) }
+          unit = 0x10000 + ((unit - 0xD800) << 10) + (low - 0xDC00)
+        }
+        guard let scalar = Unicode.Scalar(unit) else { throw Failure(offset: offset) }
+        result.append(scalar)
+      default: throw Failure(offset: offset - 1)
+      }
+    }
+  }
+
+  private mutating func hex4() throws -> UInt32 {
+    guard offset + 4 <= bytes.count, let v = UInt32(String(decoding: bytes[offset..<offset + 4], as: UTF8.self), radix: 16)
+    else { throw Failure(offset: offset) }
+    offset += 4
+    return v
+  }
 }
 
 /// Validates instances against the schemas in one directory, resolving `$ref`s between its files.
@@ -47,6 +181,7 @@ final class JSONSchemaValidator {
       files[name] = try JSON.parse(Data(contentsOf: directory.appendingPathComponent(name)))
     }
     let locations = files.keys.sorted().flatMap { Self.unsupported(in: files[$0]!, at: $0 + "#") }
+      + files.keys.sorted().flatMap { Self.untranslatablePatterns(in: files[$0]!, at: $0 + "#") }
     if !locations.isEmpty { throw UnsupportedKeywords(locations: locations) }
   }
 
@@ -67,6 +202,69 @@ final class JSONSchemaValidator {
       }
     }
     return found
+  }
+
+  /// JSON pointers of `pattern`s that `icuPattern` cannot translate, anywhere in `schema`.
+  private static func untranslatablePatterns(in schema: JSON, at pointer: String) -> [String] {
+    switch schema {
+    case .object(let o):
+      var found: [String] = []
+      if case .string(let p) = o["pattern"], icuPattern(p).flatMap({ try? NSRegularExpression(pattern: $0) }) == nil {
+        found.append("\(pointer)/pattern")
+      }
+      for (key, value) in o where !["enum", "const", "default", "examples", "meta:enum"].contains(key) {
+        found += untranslatablePatterns(in: value, at: "\(pointer)/\(key)")
+      }
+      return found
+    case .array(let a): return a.enumerated().flatMap { untranslatablePatterns(in: $1, at: "\(pointer)/\($0)") }
+    default: return []
+    }
+  }
+
+  /// ECMA-262 whitespace and line terminators, which `\s` matches in a JSON Schema pattern.
+  private static let ecmaWhitespace = #"\t\n\x{0B}\f\r \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"#
+
+  /// Translates an ECMA-262 pattern, as JSON Schema `pattern` uses, into an ICU pattern with the same
+  /// meaning. ICU's `$` also matches before a final newline, its `\d` and `\s` take Unicode classes, its
+  /// `.` excludes U+0085, and `[` and `&&` inside a class are set operators; ECMA-262 differs on each.
+  /// Returns nil for syntax this translation does not cover, so loading the schema fails.
+  static func icuPattern(_ ecma: String) -> String? {
+    var out = "", inClass = false
+    var chars = Array(ecma)[...]
+    while let c = chars.popFirst() {
+      switch c {
+      case "\\":
+        guard let e = chars.popFirst() else { return nil }
+        switch e {
+        case "d": out += inClass ? "0-9" : "[0-9]"
+        case "s": out += inClass ? ecmaWhitespace : "[\(ecmaWhitespace)]"
+        case "v": out += #"\x{0B}"#
+        case "t", "n", "r", "f": out += "\\\(e)"
+        case "u":
+          let hex = String(chars.prefix(4))
+          guard hex.count == 4, UInt32(hex, radix: 16) != nil else { return nil }
+          chars = chars.dropFirst(4)
+          out += "\\u\(hex)"
+        case _ where #"\/.-^$*+?()[]{}|"#.contains(e): out += "\\\(e)"
+        default: return nil
+        }
+      case "[" where inClass: out += #"\["#
+      case "[":
+        inClass = true
+        out += "["
+        if chars.first == "^" { out += "^"; chars = chars.dropFirst() }
+      case "]" where inClass: inClass = false; out += "]"
+      case "&" where inClass: out += #"\&"#
+      case "." where !inClass: out += #"[^\n\r\u2028\u2029]"#
+      case "$" where !inClass: out += #"\z"#
+      case "(" where !inClass && chars.first == "?":
+        guard let kind = chars.dropFirst().first, [":", "=", "!"].contains(kind) else { return nil }
+        out += "(?\(kind)"
+        chars = chars.dropFirst(2)
+      default: out.append(c)
+      }
+    }
+    return inClass ? nil : out
   }
 
   /// Returns one message per violation, each prefixed with the instance's JSON pointer.
@@ -148,7 +346,7 @@ final class JSONSchemaValidator {
       if case .number(let n) = s["minProperties"], Double(object.count) < n { fail("fewer than \(Int(n)) properties") }
       if case .number(let n) = s["maxProperties"], Double(object.count) > n { fail("more than \(Int(n)) properties") }
       if case .array(let required) = s["required"] {
-        for case .string(let key) in required where object[key] == nil { fail("missing \(key)") }
+        for case .string(let key) in required where object[JSON.exactKey(key)] == nil { fail("missing \(key)") }
       }
       var declared: Set<String> = []
       if case .object(let properties) = s["properties"] {
@@ -214,7 +412,7 @@ final class JSONSchemaValidator {
       let key = (token.removingPercentEncoding ?? String(token))
         .replacingOccurrences(of: "~1", with: "/").replacingOccurrences(of: "~0", with: "~")
       switch node {
-      case .object(let o): guard let next = o[key] else { return (nil, targetFile) }; node = next
+      case .object(let o): guard let next = o[JSON.exactKey(key)] else { return (nil, targetFile) }; node = next
       case .array(let a): guard let i = Int(key), a.indices.contains(i) else { return (nil, targetFile) }; node = a[i]
       default: return (nil, targetFile)
       }
@@ -226,7 +424,7 @@ final class JSONSchemaValidator {
     let regex: NSRegularExpression
     if let cached = regexes[pattern] { regex = cached }
     else {
-      guard let compiled = try? NSRegularExpression(pattern: pattern) else { return false }
+      guard let icu = Self.icuPattern(pattern), let compiled = try? NSRegularExpression(pattern: icu) else { return false }
       regexes[pattern] = compiled
       regex = compiled
     }
