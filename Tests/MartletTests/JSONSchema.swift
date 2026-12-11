@@ -99,7 +99,10 @@ struct JSONParser {
     default:
       let start = offset
       try number()
-      guard let n = Double(String(decoding: bytes[start..<offset], as: UTF8.self)) else { throw Failure(offset: start) }
+      // Beyond 2^53 a Double drops integers, so distinct values could compare equal.
+      guard let n = Double(String(decoding: bytes[start..<offset], as: UTF8.self)), n.magnitude < 0x1p53 else {
+        throw Failure(offset: start)
+      }
       return .number(n)
     }
   }

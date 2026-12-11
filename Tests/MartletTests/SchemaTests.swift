@@ -193,7 +193,7 @@ func patternsFollowECMA262(_ pattern: String, _ instance: String, _ matches: Boo
   #expect(try errors(twoPatterns, #"{"a": \#(decomposed), "b": \#(composed)}"#).count == 2)
 }
 
-@Test(arguments: ["+1", "01", "1.", ".5", "1e", "1e+", "-", "--1", "0x10", "1.5e3.2"])
+@Test(arguments: ["+1", "01", "1.", ".5", "1e", "1e+", "-", "--1", "0x10", "1.5e3.2", "1e400", "9007199254740993", "-9007199254740992"])
 func malformedNumbersAreRejected(_ text: String) {
   #expect(throws: JSONParser.Failure.self) { try JSON.parse(Data(text.utf8)) }
 }
