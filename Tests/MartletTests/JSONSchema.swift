@@ -181,14 +181,17 @@ final class JSONSchemaValidator {
       files[name] = try JSON.parse(Data(contentsOf: directory.appendingPathComponent(name)))
     }
     let locations = files.keys.sorted().flatMap { Self.unsupported(in: files[$0]!, at: $0 + "#") }
-      + files.keys.sorted().flatMap { Self.untranslatablePatterns(in: files[$0]!, at: $0 + "#") }
     if !locations.isEmpty { throw UnsupportedKeywords(locations: locations) }
   }
 
-  /// JSON pointers of the keywords outside `keywords`, in `schema` and every subschema it contains.
+  /// JSON pointers of the keywords outside `keywords`, and of `pattern`s that `icuPattern` cannot
+  /// translate, in `schema` and every subschema it contains.
   private static func unsupported(in schema: JSON, at pointer: String) -> [String] {
     guard case .object(let s) = schema else { return [] }
     var found = s.keys.filter { !keywords.contains($0) }.sorted().map { "\(pointer)/\($0)" }
+    if case .string(let p) = s["pattern"], icuPattern(p).flatMap({ try? NSRegularExpression(pattern: $0) }) == nil {
+      found.append("\(pointer)/pattern")
+    }
     for (key, value) in s {
       switch (key, value) {
       case ("properties", .object(let o)), ("definitions", .object(let o)), ("$defs", .object(let o)):
@@ -202,23 +205,6 @@ final class JSONSchemaValidator {
       }
     }
     return found
-  }
-
-  /// JSON pointers of `pattern`s that `icuPattern` cannot translate, anywhere in `schema`.
-  private static func untranslatablePatterns(in schema: JSON, at pointer: String) -> [String] {
-    switch schema {
-    case .object(let o):
-      var found: [String] = []
-      if case .string(let p) = o["pattern"], icuPattern(p).flatMap({ try? NSRegularExpression(pattern: $0) }) == nil {
-        found.append("\(pointer)/pattern")
-      }
-      for (key, value) in o where !["enum", "const", "default", "examples", "meta:enum"].contains(key) {
-        found += untranslatablePatterns(in: value, at: "\(pointer)/\(key)")
-      }
-      return found
-    case .array(let a): return a.enumerated().flatMap { untranslatablePatterns(in: $1, at: "\(pointer)/\($0)") }
-    default: return []
-    }
   }
 
   /// ECMA-262 whitespace and line terminators, which `\s` matches in a JSON Schema pattern.
@@ -421,11 +407,13 @@ final class JSONSchemaValidator {
   }
 
   private func matches(_ pattern: String, _ string: String) -> Bool {
+    // Keyed by code point: canonically equivalent patterns are different patterns.
+    let key = JSON.exactKey(pattern)
     let regex: NSRegularExpression
-    if let cached = regexes[pattern] { regex = cached }
+    if let cached = regexes[key] { regex = cached }
     else {
       guard let icu = Self.icuPattern(pattern), let compiled = try? NSRegularExpression(pattern: icu) else { return false }
-      regexes[pattern] = compiled
+      regexes[key] = compiled
       regex = compiled
     }
     return regex.firstMatch(in: string, range: NSRange(string.startIndex..., in: string)) != nil

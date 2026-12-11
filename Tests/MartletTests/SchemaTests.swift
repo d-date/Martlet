@@ -142,6 +142,8 @@ private func scratchSchema(_ schema: String) throws -> URL {
   (#"{"items": {"properties": {"a": {"exclusiveMinimum": 0}}}}"#, "s.json#/items/properties/a/exclusiveMinimum"),
   (#"{"properties": {"a": {"pattern": "^\\w+$"}}}"#, "s.json#/properties/a/pattern"),
   (#"{"pattern": "(?<=a)b"}"#, "s.json#/pattern"),
+  (#"{"properties": {"default": {"pattern": "\\w"}}}"#, "s.json#/properties/default/pattern"),
+  (#"{"definitions": {"examples": {"pattern": "\\w"}}}"#, "s.json#/definitions/examples/pattern"),
 ])
 func unsupportedSchemaSyntaxAnywhereIsReported(_ schema: String, _ location: String) throws {
   let dir = try scratchSchema(schema)
@@ -176,4 +178,8 @@ func patternsFollowECMA262(_ pattern: String, _ instance: String, _ matches: Boo
   #expect(try !errors(#"{"maxProperties": 1}"#, #"{\#(composed): 1, \#(decomposed): 2}"#).isEmpty)
   #expect(try !errors(#"{"enum": [\#(composed)]}"#, decomposed).isEmpty)
   #expect(try !errors(#"{"required": [\#(composed)]}"#, #"{\#(decomposed): 1}"#).isEmpty)
+  // One validator, two patterns that differ only in normalization: each keeps its own regex.
+  let twoPatterns = #"{"properties": {"a": {"pattern": "^\#(composed.dropFirst().dropLast())$"}, "b": {"pattern": "^\#(decomposed.dropFirst().dropLast())$"}}}"#
+  #expect(try errors(twoPatterns, #"{"a": \#(composed), "b": \#(decomposed)}"#).isEmpty)
+  #expect(try errors(twoPatterns, #"{"a": \#(decomposed), "b": \#(composed)}"#).count == 2)
 }
