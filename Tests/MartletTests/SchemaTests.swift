@@ -144,6 +144,9 @@ private func scratchSchema(_ schema: String) throws -> URL {
   (#"{"pattern": "(?<=a)b"}"#, "s.json#/pattern"),
   (#"{"properties": {"default": {"pattern": "\\w"}}}"#, "s.json#/properties/default/pattern"),
   (#"{"definitions": {"examples": {"pattern": "\\w"}}}"#, "s.json#/definitions/examples/pattern"),
+  (#"{"pattern": "a++"}"#, "s.json#/pattern"),
+  (#"{"pattern": "a*+"}"#, "s.json#/pattern"),
+  (#"{"pattern": "a{2}+"}"#, "s.json#/pattern"),
   (#"{"not": {"$ref": "missing.json"}}"#, "s.json#/not/$ref"),
   (##"{"if": {"$ref": "#/definitions/missing"}, "then": true}"##, "s.json#/if/$ref"),
   (#"{"oneOf": [true, {"$ref": "s.json#/nowhere"}]}"#, "s.json#/oneOf/1/$ref"),
@@ -186,3 +189,18 @@ func patternsFollowECMA262(_ pattern: String, _ instance: String, _ matches: Boo
   #expect(try errors(twoPatterns, #"{"a": \#(composed), "b": \#(decomposed)}"#).isEmpty)
   #expect(try errors(twoPatterns, #"{"a": \#(decomposed), "b": \#(composed)}"#).count == 2)
 }
+
+@Test(arguments: ["+1", "01", "1.", ".5", "1e", "1e+", "-", "--1", "0x10", "1.5e3.2"])
+func malformedNumbersAreRejected(_ text: String) {
+  #expect(throws: JSONParser.Failure.self) { try JSON.parse(Data(text.utf8)) }
+}
+
+@Test(arguments: [("0", 0.0), ("-0", 0.0), ("10", 10), ("1.25", 1.25), ("-1E+2", -100), ("2e-1", 0.2)])
+func numbersAreRead(_ text: String, _ value: Double) throws {
+  #expect(try JSON.parse(Data(text.utf8)) == .number(value))
+}
+
+@Test func escapedQuantifierCharactersAreLiterals() throws {
+  #expect(try errors(#"{"pattern": "^a\\*+$"}"#, #""a**""#).isEmpty)
+}
+

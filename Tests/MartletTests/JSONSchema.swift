@@ -98,9 +98,30 @@ struct JSONParser {
     case UInt8(ascii: "n"): try expect("null"); return .null
     default:
       let start = offset
-      while offset < bytes.count, "+-.eE0123456789".utf8.contains(bytes[offset]) { offset += 1 }
+      try number()
       guard let n = Double(String(decoding: bytes[start..<offset], as: UTF8.self)) else { throw Failure(offset: start) }
       return .number(n)
+    }
+  }
+
+  /// Consumes a number in RFC 8259 grammar: `-? (0 | [1-9][0-9]*) (. [0-9]+)? ([eE] [+-]? [0-9]+)?`.
+  private mutating func number() throws {
+    func digits() -> Int {
+      let start = offset
+      while offset < bytes.count, (UInt8(ascii: "0")...UInt8(ascii: "9")).contains(bytes[offset]) { offset += 1 }
+      return offset - start
+    }
+    func next(_ c: Character) -> Bool {
+      guard offset < bytes.count, bytes[offset] == c.asciiValue else { return false }
+      offset += 1
+      return true
+    }
+    _ = next("-")
+    if next("0") {} else if digits() == 0 { throw Failure(offset: offset) }
+    if next("."), digits() == 0 { throw Failure(offset: offset) }
+    if next("e") || next("E") {
+      _ = next("+") || next("-")
+      if digits() == 0 { throw Failure(offset: offset) }
     }
   }
 
@@ -251,10 +272,18 @@ final class JSONSchemaValidator {
         guard let kind = chars.dropFirst().first, [":", "=", "!"].contains(kind) else { return nil }
         out += "(?\(kind)"
         chars = chars.dropFirst(2)
+      // ECMA-262 has no possessive quantifiers; ICU reads *+ ++ ?+ }+ as possessive.
+      case "+" where !inClass && ["*", "+", "?", "}"].contains(ecmaPrevious(out)): return nil
       default: out.append(c)
       }
     }
     return inClass ? nil : out
+  }
+
+  /// The last character written, or nil when it was escaped, so `\\*+` is not taken as a possessive quantifier.
+  private static func ecmaPrevious(_ out: String) -> Character? {
+    guard let last = out.last else { return nil }
+    return out.dropLast().last == "\\" ? nil : last
   }
 
   /// Returns one message per violation, each prefixed with the instance's JSON pointer.
