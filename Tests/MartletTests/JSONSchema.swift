@@ -25,8 +25,9 @@ enum JSON: Decodable, Equatable {
 /// 2020-12 semantics according to each file's `$schema`. `format` is an annotation in both drafts and is
 /// not checked; CI runs cyclonedx-cli for that.
 final class JSONSchemaValidator {
-  /// Keywords this validator checks, and annotations it may ignore. Any other keyword is reported, so a
-  /// schema update that starts using one fails the tests instead of passing unchecked.
+  /// Keywords this validator checks, and annotations it may ignore. Loading a schema that uses any other
+  /// keyword anywhere throws, so a schema update that starts using one fails the tests instead of passing
+  /// unchecked.
   private static let keywords: Set<String> = [
     "$ref", "type", "enum", "const", "minLength", "maxLength", "pattern", "minimum", "maximum",
     "minItems", "maxItems", "uniqueItems", "items", "additionalItems", "required", "properties",
@@ -39,10 +40,33 @@ final class JSONSchemaValidator {
   private var files: [String: JSON] = [:]
   private var regexes: [String: NSRegularExpression] = [:]
 
+  struct UnsupportedKeywords: Error, Equatable { let locations: [String] }
+
   init(directory: URL) throws {
     for name in try FileManager.default.contentsOfDirectory(atPath: directory.path) where name.hasSuffix(".json") {
       files[name] = try JSON.parse(Data(contentsOf: directory.appendingPathComponent(name)))
     }
+    let locations = files.keys.sorted().flatMap { Self.unsupported(in: files[$0]!, at: $0 + "#") }
+    if !locations.isEmpty { throw UnsupportedKeywords(locations: locations) }
+  }
+
+  /// JSON pointers of the keywords outside `keywords`, in `schema` and every subschema it contains.
+  private static func unsupported(in schema: JSON, at pointer: String) -> [String] {
+    guard case .object(let s) = schema else { return [] }
+    var found = s.keys.filter { !keywords.contains($0) }.sorted().map { "\(pointer)/\($0)" }
+    for (key, value) in s {
+      switch (key, value) {
+      case ("properties", .object(let o)), ("definitions", .object(let o)), ("$defs", .object(let o)):
+        for (name, sub) in o { found += unsupported(in: sub, at: "\(pointer)/\(key)/\(name)") }
+      case ("allOf", .array(let a)), ("anyOf", .array(let a)), ("oneOf", .array(let a)), ("items", .array(let a)):
+        for (i, sub) in a.enumerated() { found += unsupported(in: sub, at: "\(pointer)/\(key)/\(i)") }
+      case ("items", _), ("additionalItems", _), ("additionalProperties", _), ("unevaluatedProperties", _),
+        ("not", _), ("if", _), ("then", _), ("else", _):
+        found += unsupported(in: value, at: "\(pointer)/\(key)")
+      default: break
+      }
+    }
+    return found
   }
 
   /// Returns one message per violation, each prefixed with the instance's JSON pointer.
@@ -68,7 +92,6 @@ final class JSONSchemaValidator {
     guard case .object(let s) = schema else { return [] }
     var evaluated: Set<String> = []
     func fail(_ message: String) { errors.append("\(path): \(message)") }
-    for key in s.keys where !Self.keywords.contains(key) { fail("unsupported keyword \(key)") }
 
     if case .string(let ref) = s["$ref"] {
       let (target, targetFile) = resolve(ref, from: file)

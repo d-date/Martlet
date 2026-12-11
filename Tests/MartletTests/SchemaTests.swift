@@ -51,13 +51,22 @@ func goldenConformsToItsSchema(_ file: String, _ directory: String, _ schema: St
   #expect(!v.validate(mutated(snapshot) { $0["sha"] = .string(String(repeating: "0", count: 65)) }, against: "github-dependency-snapshot.schema.json").isEmpty)
 }
 
-@Test func unsupportedKeywordsAreReported() throws {
+@Test(arguments: [
+  (#"{"propertyNames": {"maxLength": 1}}"#, "s.json#/propertyNames"),
+  (#"{"oneOf": [{"type": "object"}, {"propertyNames": {}}]}"#, "s.json#/oneOf/1/propertyNames"),
+  (#"{"not": {"contains": {}}}"#, "s.json#/not/contains"),
+  (#"{"if": {"dependentRequired": {}}, "then": true}"#, "s.json#/if/dependentRequired"),
+  (#"{"definitions": {"unused": {"multipleOf": 2}}}"#, "s.json#/definitions/unused/multipleOf"),
+  (#"{"items": {"properties": {"a": {"exclusiveMinimum": 0}}}}"#, "s.json#/items/properties/a/exclusiveMinimum"),
+])
+func unsupportedKeywordsAnywhereInASchemaAreReported(_ schema: String, _ location: String) throws {
   let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
   try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
   defer { try? FileManager.default.removeItem(at: dir) }
-  try Data(#"{"type": "object", "propertyNames": {"maxLength": 1}}"#.utf8).write(to: dir.appendingPathComponent("s.json"))
-  let errors = try JSONSchemaValidator(directory: dir).validate(.object([:]), against: "s.json")
-  #expect(errors == [": unsupported keyword propertyNames"])
+  try Data(schema.utf8).write(to: dir.appendingPathComponent("s.json"))
+  #expect(throws: JSONSchemaValidator.UnsupportedKeywords(locations: [location])) {
+    try JSONSchemaValidator(directory: dir)
+  }
 }
 
 // The validator must reject what the schemas forbid, or the conformance tests above prove nothing.
