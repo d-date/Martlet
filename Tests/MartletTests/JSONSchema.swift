@@ -25,6 +25,17 @@ enum JSON: Decodable, Equatable {
 /// 2020-12 semantics according to each file's `$schema`. `format` is an annotation in both drafts and is
 /// not checked; CI runs cyclonedx-cli for that.
 final class JSONSchemaValidator {
+  /// Keywords this validator checks, and annotations it may ignore. Any other keyword is reported, so a
+  /// schema update that starts using one fails the tests instead of passing unchecked.
+  private static let keywords: Set<String> = [
+    "$ref", "type", "enum", "const", "minLength", "maxLength", "pattern", "minimum", "maximum",
+    "minItems", "maxItems", "uniqueItems", "items", "additionalItems", "required", "properties",
+    "additionalProperties", "unevaluatedProperties", "minProperties", "maxProperties",
+    "allOf", "anyOf", "oneOf", "not", "if", "then", "else",
+    "$schema", "$id", "$comment", "$defs", "definitions", "title", "description", "default", "examples",
+    "format", "deprecated", "meta:enum",
+  ]
+
   private var files: [String: JSON] = [:]
   private var regexes: [String: NSRegularExpression] = [:]
 
@@ -57,6 +68,7 @@ final class JSONSchemaValidator {
     guard case .object(let s) = schema else { return [] }
     var evaluated: Set<String> = []
     func fail(_ message: String) { errors.append("\(path): \(message)") }
+    for key in s.keys where !Self.keywords.contains(key) { fail("unsupported keyword \(key)") }
 
     if case .string(let ref) = s["$ref"] {
       let (target, targetFile) = resolve(ref, from: file)
@@ -110,6 +122,8 @@ final class JSONSchemaValidator {
     }
 
     if case .object(let object) = instance {
+      if case .number(let n) = s["minProperties"], Double(object.count) < n { fail("fewer than \(Int(n)) properties") }
+      if case .number(let n) = s["maxProperties"], Double(object.count) > n { fail("more than \(Int(n)) properties") }
       if case .array(let required) = s["required"] {
         for case .string(let key) in required where object[key] == nil { fail("missing \(key)") }
       }

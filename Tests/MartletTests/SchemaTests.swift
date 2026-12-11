@@ -37,6 +37,29 @@ func goldenConformsToItsSchema(_ file: String, _ directory: String, _ schema: St
   #expect(errors.isEmpty, "\(errors.prefix(20).joined(separator: "\n"))")
 }
 
+@Test func githubSnapshotViolationsAreReported() throws {
+  let v = try JSONSchemaValidator(directory: schemas)
+  let snapshot = mutated(try golden("mono.github.json")) {
+    $0["sha"] = .string(String(repeating: "0", count: 40))
+    $0["ref"] = .string("refs/heads/main")
+    $0["job"] = .object(["id": .string("0"), "correlator": .string("martlet")])
+  }
+  #expect(v.validate(snapshot, against: "github-dependency-snapshot.schema.json").isEmpty)
+  // metadata allows at most eight entries.
+  let nine = JSON.object(Dictionary(uniqueKeysWithValues: (0..<9).map { ("k\($0)", JSON.string("v")) }))
+  #expect(!v.validate(mutated(snapshot) { $0["metadata"] = nine }, against: "github-dependency-snapshot.schema.json").isEmpty)
+  #expect(!v.validate(mutated(snapshot) { $0["sha"] = .string(String(repeating: "0", count: 65)) }, against: "github-dependency-snapshot.schema.json").isEmpty)
+}
+
+@Test func unsupportedKeywordsAreReported() throws {
+  let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+  try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+  defer { try? FileManager.default.removeItem(at: dir) }
+  try Data(#"{"type": "object", "propertyNames": {"maxLength": 1}}"#.utf8).write(to: dir.appendingPathComponent("s.json"))
+  let errors = try JSONSchemaValidator(directory: dir).validate(.object([:]), against: "s.json")
+  #expect(errors == [": unsupported keyword propertyNames"])
+}
+
 // The validator must reject what the schemas forbid, or the conformance tests above prove nothing.
 
 private func mutated(_ json: JSON, _ change: (inout [String: JSON]) -> Void) -> JSON {
