@@ -246,12 +246,13 @@ final class JSONSchemaValidator {
   /// meaning. ICU's `$` also matches before a final newline, its `\d` and `\s` take Unicode classes, its
   /// `.` excludes U+0085, and `[` and `&&` inside a class are set operators; ECMA-262 differs on each.
   /// Returns nil for syntax this translation does not cover, so loading the schema fails.
+  /// Walks code points: a grapheme cluster would fuse an operator with a following combining mark.
   static func icuPattern(_ ecma: String) -> String? {
     var out = "", inClass = false, quantified = false
-    var chars = Array(ecma)[...]
+    var chars = Array(ecma.unicodeScalars)[...]
     while let c = chars.popFirst() {
       let afterQuantifier = quantified
-      quantified = !inClass && "*+?}".contains(c)
+      quantified = !inClass && "*+?}".unicodeScalars.contains(c)
       switch c {
       case "\\":
         guard let e = chars.popFirst() else { return nil }
@@ -261,11 +262,11 @@ final class JSONSchemaValidator {
         case "v": out += #"\x{0B}"#
         case "t", "n", "r", "f": out += "\\\(e)"
         case "u":
-          let hex = String(chars.prefix(4))
+          let hex = String(String.UnicodeScalarView(chars.prefix(4)))
           guard hex.count == 4, hex.allSatisfy({ $0.isASCII && $0.isHexDigit }) else { return nil }
           chars = chars.dropFirst(4)
           out += "\\u\(hex)"
-        case _ where #"\/.-^$*+?()[]{}|"#.contains(e): out += "\\\(e)"
+        case _ where #"\/.-^$*+?()[]{}|"#.unicodeScalars.contains(e): out += "\\\(e)"
         default: return nil
         }
       case "[" where inClass: out += #"\["#
@@ -283,7 +284,7 @@ final class JSONSchemaValidator {
         chars = chars.dropFirst(2)
       // ECMA-262 has no possessive quantifiers; ICU reads *+ ++ ?+ }+ as possessive.
       case "+" where afterQuantifier: return nil
-      default: out.append(c)
+      default: out.unicodeScalars.append(c)
       }
     }
     return inClass ? nil : out

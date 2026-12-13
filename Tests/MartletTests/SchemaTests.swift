@@ -178,6 +178,7 @@ func unsupportedSchemaSyntaxAnywhereIsReported(_ schema: String, _ location: Str
   (#"^\\s$"#, #""\ufeff""#, true),
   (#"^[a[]$"#, #""[""#, true),
   (#"^[a&&b]$"#, #""&""#, true),
+  (#"^.\u0301$"#, #""\u0085\u0301""#, true),
 ])
 func patternsFollowECMA262(_ pattern: String, _ instance: String, _ matches: Bool) throws {
   let found = try errors(#"{"pattern": "\#(pattern)"}"#, instance)
