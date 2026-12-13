@@ -429,12 +429,13 @@ final class JSONSchemaValidator {
     let parts = ref.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false)
     let targetFile = parts[0].isEmpty ? file : String(parts[0])
     guard var node = files[targetFile] else { return (nil, targetFile) }
-    let pointer = parts.count > 1 ? String(parts[1]) : ""
-    // RFC 6901: "" or "/"-prefixed tokens, where an empty token is the key "".
-    guard pointer.isEmpty || pointer.hasPrefix("/") else { return (nil, targetFile) }
+    // RFC 6901: the fragment is percent-decoded as a whole, so %2F separates tokens; the pointer is ""
+    // or "/"-prefixed tokens, where an empty token is the key "".
+    guard let pointer = parts.count > 1 ? String(parts[1]).removingPercentEncoding : "",
+      pointer.isEmpty || pointer.hasPrefix("/")
+    else { return (nil, targetFile) }
     for token in pointer.split(separator: "/", omittingEmptySubsequences: false).dropFirst() {
-      let key = (token.removingPercentEncoding ?? String(token))
-        .replacingOccurrences(of: "~1", with: "/").replacingOccurrences(of: "~0", with: "~")
+      let key = token.replacingOccurrences(of: "~1", with: "/").replacingOccurrences(of: "~0", with: "~")
       switch node {
       case .object(let o): guard let next = o[JSON.exactKey(key)] else { return (nil, targetFile) }; node = next
       case .array(let a):

@@ -156,6 +156,7 @@ private func scratchSchema(_ schema: String) throws -> URL {
   (##"{"definitions": {"a": true}, "not": {"$ref": "#definitions/a"}}"##, "s.json#/not/$ref"),
   (##"{"allOf": [true], "not": {"$ref": "#/allOf/+0"}}"##, "s.json#/not/$ref"),
   (##"{"allOf": [true], "not": {"$ref": "#/allOf/00"}}"##, "s.json#/not/$ref"),
+  (##"{"definitions": {"a": true}, "not": {"$ref": "#/definitions/%zz"}}"##, "s.json#/not/$ref"),
   (##"{"if": {"$ref": "#/definitions/missing"}, "then": true}"##, "s.json#/if/$ref"),
   (#"{"oneOf": [true, {"$ref": "s.json#/nowhere"}]}"#, "s.json#/oneOf/1/$ref"),
 ])
@@ -216,4 +217,10 @@ func numbersAreRead(_ text: String, _ value: Double) throws {
 
 @Test func emptyPointerTokensAreTheEmptyKey() throws {
   #expect(try errors(##"{"definitions": {"": false}, "not": {"$ref": "#/definitions/"}}"##, "1").isEmpty)
+}
+
+@Test func percentEncodedSlashesSeparatePointerTokens() throws {
+  let schema = ##"{"definitions": {"a": {"not": false}, "a/not": true}, "not": {"$ref": "#/definitions/a%2Fnot"}}"##
+  #expect(try errors(schema, "1").isEmpty)
+  #expect(try !errors(##"{"definitions": {"a/not": false}, "allOf": [{"$ref": "#/definitions/a~1not"}]}"##, "1").isEmpty)
 }
