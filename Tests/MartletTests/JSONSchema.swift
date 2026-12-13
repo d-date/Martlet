@@ -99,8 +99,11 @@ struct JSONParser {
     default:
       let start = offset
       try number()
-      // Beyond 2^53 a Double drops integers, so distinct values could compare equal.
-      guard let n = Double(String(decoding: bytes[start..<offset], as: UTF8.self)), n.magnitude < 0x1p53 else {
+      let text = String(decoding: bytes[start..<offset], as: UTF8.self)
+      // Up to 15 significant digits (DBL_DIG) in the normal range, distinct decimals stay distinct and ordered as Doubles.
+      let mantissa = text.prefix { $0 != "e" && $0 != "E" }.filter(\.isNumber).drop { $0 == "0" }
+      let significant = mantissa.reversed().drop { $0 == "0" }.count
+      guard let n = Double(text), significant <= 15, n.isFinite, n == 0 ? significant == 0 : n.isNormal else {
         throw Failure(offset: start)
       }
       return .number(n)
@@ -170,7 +173,8 @@ struct JSONParser {
   }
 
   private mutating func hex4() throws -> UInt32 {
-    guard offset + 4 <= bytes.count, let v = UInt32(String(decoding: bytes[offset..<offset + 4], as: UTF8.self), radix: 16)
+    let hex = String(decoding: bytes[offset..<min(offset + 4, bytes.count)], as: UTF8.self)
+    guard hex.count == 4, hex.allSatisfy({ $0.isASCII && $0.isHexDigit }), let v = UInt32(hex, radix: 16)
     else { throw Failure(offset: offset) }
     offset += 4
     return v
@@ -258,7 +262,7 @@ final class JSONSchemaValidator {
         case "t", "n", "r", "f": out += "\\\(e)"
         case "u":
           let hex = String(chars.prefix(4))
-          guard hex.count == 4, UInt32(hex, radix: 16) != nil else { return nil }
+          guard hex.count == 4, hex.allSatisfy({ $0.isASCII && $0.isHexDigit }) else { return nil }
           chars = chars.dropFirst(4)
           out += "\\u\(hex)"
         case _ where #"\/.-^$*+?()[]{}|"#.contains(e): out += "\\\(e)"
