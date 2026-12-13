@@ -152,6 +152,10 @@ private func scratchSchema(_ schema: String) throws -> URL {
   (#"{"pattern": "a\\\\*+"}"#, "s.json#/pattern"),
   (#"{"pattern": "\\u+041"}"#, "s.json#/pattern"),
   (#"{"not": {"$ref": "missing.json"}}"#, "s.json#/not/$ref"),
+  (##"{"definitions": {"a": true}, "not": {"$ref": "#/definitions//a"}}"##, "s.json#/not/$ref"),
+  (##"{"definitions": {"a": true}, "not": {"$ref": "#definitions/a"}}"##, "s.json#/not/$ref"),
+  (##"{"allOf": [true], "not": {"$ref": "#/allOf/+0"}}"##, "s.json#/not/$ref"),
+  (##"{"allOf": [true], "not": {"$ref": "#/allOf/00"}}"##, "s.json#/not/$ref"),
   (##"{"if": {"$ref": "#/definitions/missing"}, "then": true}"##, "s.json#/if/$ref"),
   (#"{"oneOf": [true, {"$ref": "s.json#/nowhere"}]}"#, "s.json#/oneOf/1/$ref"),
 ])
@@ -210,3 +214,6 @@ func numbersAreRead(_ text: String, _ value: Double) throws {
   #expect(try errors(#"{"pattern": "^a\\*+$"}"#, #""a**""#).isEmpty)
 }
 
+@Test func emptyPointerTokensAreTheEmptyKey() throws {
+  #expect(try errors(##"{"definitions": {"": false}, "not": {"$ref": "#/definitions/"}}"##, "1").isEmpty)
+}
