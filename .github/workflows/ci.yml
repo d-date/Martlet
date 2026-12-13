@@ -22,7 +22,7 @@ jobs:
           echo "$HOME/.swiftly/bin" >> "$GITHUB_PATH"
       - run: swift --version
       - run: swift build
-      - run: for i in $(seq 1 12); do swift test --skip-build > run-$i.log 2>&1 || echo "run $i failed"; done; grep -h "recorded an issue" run-*.log || true
+      - run: for i in $(seq 1 12); do swift test > run-$i.log 2>&1 || echo "run $i failed"; done; grep -h "recorded an issue" run-*.log || true
   linux:
     runs-on: ubuntu-24.04
     container: swift:6.4
