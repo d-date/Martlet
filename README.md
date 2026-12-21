@@ -59,14 +59,17 @@ Sources:
 ```sh
 version=v0.1.0
 platform=linux-x86_64 # or macos-arm64
-curl -sSfLO "https://github.com/d-date/Martlet/releases/download/$version/martlet-$version-$platform.tar.gz"
-curl -sSfLO "https://github.com/d-date/Martlet/releases/download/$version/SHA256SUMS"
-grep " martlet-$version-$platform.tar.gz\$" SHA256SUMS | sha256sum -c -
-tar -xzf "martlet-$version-$platform.tar.gz"
-./martlet --version
+curl -sSfLO "https://github.com/d-date/Martlet/releases/download/$version/martlet-$version-$platform.tar.gz" &&
+  curl -sSfLO "https://github.com/d-date/Martlet/releases/download/$version/SHA256SUMS" &&
+  grep " martlet-$version-$platform.tar.gz\$" SHA256SUMS > martlet.sha256 &&
+  sha256sum -c martlet.sha256 &&
+  tar -xzf "martlet-$version-$platform.tar.gz" &&
+  ./martlet --version
 ```
 
-On macOS, use `shasum -a 256 -c -` in place of `sha256sum -c -`.
+Each step runs only if the one before succeeded, so a missing or wrong checksum stops before the archive is extracted.
+
+On a macOS without `sha256sum`, use `shasum -a 256 -c martlet.sha256`.
 
 To build from source, use a Swift 6.4 toolchain:
 
