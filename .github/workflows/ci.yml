@@ -1,11 +1,14 @@
 name: CI
+
 on:
   push:
     branches: [main]
   pull_request:
+
 # CI only reads the repository; a narrow token limits what a compromised step could do.
 permissions:
   contents: read
+
 jobs:
   macos:
     runs-on: macos-15
@@ -22,7 +25,8 @@ jobs:
           echo "$HOME/.swiftly/bin" >> "$GITHUB_PATH"
       - run: swift --version
       - run: swift build
-      - run: for i in $(seq 1 12); do swift test > run-$i.log 2>&1 || echo "run $i failed"; done; grep -h -A3 "secondInterruptEndsMartletAtOnce.*recorded an issue" run-*.log || true
+      - run: swift test
+
   linux:
     runs-on: ubuntu-24.04
     container: swift:6.4
@@ -30,6 +34,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - run: swift build
       - run: swift test
+
   windows:
     runs-on: windows-2022
     steps:
@@ -40,6 +45,7 @@ jobs:
           swift-build: 6.4.3-RELEASE
       - run: swift build
       - run: swift test
+
   validate:
     runs-on: ubuntu-24.04
     container: swift:6.4
@@ -58,6 +64,7 @@ jobs:
       - name: Install validator prerequisites
         run: apt-get update && apt-get install -y --no-install-recommends curl jq python3-venv ca-certificates
       - run: swift build -c release
+
       # Git cannot track the checkouts' .git/HEAD, so the licensed fixture gets them in a copy, as
       # licensedFixture() in Tests/MartletTests/TestSupport.swift does.
       - name: Prepare the licensed fixture
@@ -68,6 +75,7 @@ jobs:
           mkdir -p "$checkouts/swift-argument-parser/.git" "$checkouts/swift-log/.git"
           echo 6a52f3251125d74daf04fcbd5e6f08a75d074382 > "$checkouts/swift-argument-parser/.git/HEAD"
           echo 0000000000000000000000000000000000000001 > "$checkouts/swift-log/.git/HEAD"
+
       # Each fixture in every format, one directory per CycloneDX version (they share a file name), and
       # mono once more with --split. Written twice for the determinism check.
       - name: Generate SBOMs
@@ -88,8 +96,10 @@ jobs:
           generate out
           generate out-again
           find out -type f | sort
+
       - name: Determinism
         run: diff -r out out-again
+
       - name: Validate CycloneDX 1.5, 1.6 and 1.7 with cyclonedx-cli
         run: |
           curl -sSfL -o cyclonedx \
@@ -104,6 +114,7 @@ jobs:
               ./cyclonedx validate --input-file "$f" --input-version "${pair#*:}" --fail-on-errors
             done
           done
+
       - name: Validate SPDX 2.3 with spdx-tools
         run: |
           python3 -m venv .venv-spdx
@@ -114,6 +125,7 @@ jobs:
             echo "$f"
             .venv-spdx/bin/pyspdxtools -i "$f"
           done
+
       # The schema is pinned by hash, so a change on spdx.org shows up here instead of silently.
       - name: Validate SPDX 3.0.1 with the official JSON Schema
         run: |
@@ -124,6 +136,7 @@ jobs:
           files=(out/*/rest/*.spdx3.json)
           test -e "${files[0]}"
           .venv-jsonschema/bin/check-jsonschema --schemafile spdx-json-schema.json "${files[@]}"
+
       - name: Generate and validate GitHub snapshot
         run: |
           .build/release/martlet scan Tests/Fixtures/repos/mono --no-swift -f github -o out/github
@@ -135,12 +148,14 @@ jobs:
           .venv-jsonschema/bin/check-jsonschema \
             --schemafile Tests/Fixtures/schemas/github-dependency-snapshot.schema.json \
             out/github/mono-validated.github.json
+
       - name: Generate and validate CBOM
         run: |
           .build/release/martlet scan Tests/Fixtures/repos/crypto --no-swift -f cbom -o out/crypto
           SOURCE_DATE_EPOCH=1700000000 .build/release/martlet scan Tests/Fixtures/repos/crypto --no-swift -f cbom -o out/crypto-again
           cmp out/crypto/crypto.cbom.json out/crypto-again/crypto.cbom.json
           ./cyclonedx validate --input-file out/crypto/crypto.cbom.json --input-version v1_6 --fail-on-errors
+
       - name: Match known vulnerabilities with Grype
         run: |
           curl -sSfL -o grype.tar.gz \
