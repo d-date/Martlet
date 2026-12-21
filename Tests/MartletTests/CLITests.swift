@@ -495,7 +495,9 @@ private let cryptoFixture = fixturesDirectory.appendingPathComponent("repos/cryp
 
     let start = ContinuousClock.now
     kill(process.processIdentifier, first)
-    try await Task.sleep(for: .milliseconds(300))
+    // A blocking sleep: Task.sleep resumes only when the cooperative pool has a free thread, and under the
+    // parallel suite that took over the 2 s grace, so Martlet had already exited when the second one came.
+    usleep(300_000)
     let gap = ContinuousClock.now - start
     let runningAtSecond = process.isRunning
     kill(process.processIdentifier, second)
