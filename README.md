@@ -2,14 +2,14 @@
 
 Martlet is a command-line tool that writes a software bill of materials (SBOM) for a whole repository. It is written in Swift and builds to one binary.
 
-Swift projects rarely stop at SwiftPM. An iOS app might also have CocoaPods, and a server-side Swift service often ships with an npm front end. Martlet scans a directory, merges what it finds into one inventory, and writes CycloneDX or SPDX JSON.
+Swift projects rarely stop at SwiftPM. An iOS app often ships with an Android app, a server-side Swift service with an npm front end. Martlet scans a directory, merges what it finds into one inventory, and writes CycloneDX or SPDX JSON.
 
-It reads SwiftPM, Xcode-resolved Swift packages, and npm lockfiles (`package-lock.json` and `npm-shrinkwrap.json`). It writes CycloneDX 1.5, 1.6 and 1.7, and SPDX 2.3 and 3.0.1. It concludes dependency licenses from the license files already on disk, offline. The [roadmap](#roadmap) lists the rest.
+It reads SwiftPM, Xcode-resolved Swift packages, npm (`package-lock.json` and `npm-shrinkwrap.json`), Gradle (`gradle.lockfile`), NuGet (`packages.lock.json`) and Go (`go.mod`). It writes CycloneDX 1.5, 1.6 and 1.7, SPDX 2.3 and 3.0.1, a [CBOM](#cbom) of the cryptography in the source, and a [GitHub Dependency Graph](#github-dependency-graph) snapshot. It concludes dependency licenses from the license files already on disk, offline. The [roadmap](#roadmap) lists the rest.
 
 ## Why use Martlet
 
 1. **Swift is the best-covered ecosystem.** Martlet takes the Swift dependency graph from SwiftPM itself instead of guessing it from a lockfile. It then normalizes the purls.
-2. **One tool for the whole repository.** A scan of a monorepo merges Swift and npm into one SBOM.
+2. **One tool for the whole repository.** A scan of a monorepo merges Swift, npm, Gradle, NuGet and Go into one SBOM.
 3. **One binary.** Martlet does not need a Go, Node, Ruby, JVM, or .NET runtime. It builds with the Swift toolchain.
 4. **SPDX 2.3 for Swift.** SwiftPM writes only CycloneDX 1.7 and SPDX 3.0.1. Martlet also writes SPDX 2.3.
 5. **Honest SBOMs.** When a lockfile cannot show the full graph, Martlet marks that part incomplete in the format's own completeness field. It does not fill gaps with guesses.
@@ -54,11 +54,28 @@ Sources:
 
 ## Install
 
-Building Martlet needs a Swift 6.4 toolchain.
+[Releases](https://github.com/d-date/Martlet/releases) carry prebuilt binaries for Linux x86_64 and macOS arm64, with a `SHA256SUMS` file. The Linux binary has the Swift runtime linked in, so it needs no Swift toolchain:
 
 ```sh
-git clone https://github.com/d-date/swift-sbom.git
-cd swift-sbom
+version=v0.1.0
+platform=linux-x86_64 # or macos-arm64
+curl -sSfLO "https://github.com/d-date/Martlet/releases/download/$version/martlet-$version-$platform.tar.gz" &&
+  curl -sSfLO "https://github.com/d-date/Martlet/releases/download/$version/SHA256SUMS" &&
+  grep " martlet-$version-$platform.tar.gz\$" SHA256SUMS > martlet.sha256 &&
+  sha256sum -c martlet.sha256 &&
+  tar -xzf "martlet-$version-$platform.tar.gz" &&
+  ./martlet --version
+```
+
+Each step runs only if the one before succeeded, so a missing or wrong checksum stops before the archive is extracted.
+
+On a macOS without `sha256sum`, use `shasum -a 256 -c martlet.sha256`.
+
+To build from source, use a Swift 6.4 toolchain:
+
+```sh
+git clone https://github.com/d-date/Martlet.git
+cd Martlet
 swift build -c release
 ```
 
@@ -90,6 +107,7 @@ This writes `repo.cdx.json` (CycloneDX 1.6) and `repo.spdx.json` (SPDX 2.3). `-f
 | `spdx`, `spdx@2.3` | SPDX 2.3 | `<name>.spdx.json` |
 | `spdx@3.0.1` | SPDX 3.0.1 | `<name>.spdx3.json` |
 | `github` | GitHub Dependency Graph snapshot | `<name>.github.json` |
+| `cbom` | CycloneDX 1.6 CBOM | `<name>.cbom.json` |
 
 Every CycloneDX version uses the same file name, so a run takes only one of them. Run Martlet again for a second version. CycloneDX 1.7 has the same content as 1.6. CycloneDX 1.5 has no `acknowledgement` field, so it cannot say whether a license was declared by the package or concluded from its license file. SPDX 3.0.1 leaves out a license it does not know, which is how SPDX 3 says NOASSERTION. Each project's `dependsOn` relationship carries how complete its graph is. A project that is not complete and lists no dependency points at `NoAssertionElement`.
 
@@ -282,12 +300,10 @@ These ecosystems are planned and not yet implemented.
 - CocoaPods (`Podfile.lock`)
 - Carthage (`Cartfile.resolved`)
 - Yarn, pnpm, and Bun lockfiles
-- Go (`go.mod`, `go.sum`)
 - Rust (`Cargo.lock`)
-- Gradle and Maven
+- Maven (`pom.xml`), and the Gradle dependency graph beyond `gradle.lockfile`
 - RubyGems (`Gemfile.lock`)
 - GitHub Actions workflows
-- NuGet
 - Dart and Flutter (`pubspec.lock`)
 - Python (`uv.lock`, `poetry.lock`, `Pipfile.lock`, `requirements*.txt`)
 - PHP (`composer.lock`)
@@ -309,6 +325,10 @@ The CI workflow in `.github/workflows/ci.yml` runs these checks on the output fo
 - `cyclonedx validate` from [cyclonedx-cli](https://github.com/CycloneDX/cyclonedx-cli) against CycloneDX 1.5, 1.6 and 1.7.
 - `pyspdxtools` from [spdx-tools](https://github.com/spdx/tools-python) against SPDX 2.3.
 - [check-jsonschema](https://github.com/python-jsonschema/check-jsonschema) against the official [SPDX 3.0.1 JSON Schema](https://spdx.org/schema/3.0.1/spdx-json-schema.json). The schema does not hold every SPDX 3 constraint; the SHACL model is not checked.
+- check-jsonschema against the request schema of GitHub's dependency submission API, for the `-f github` snapshot.
+- `cyclonedx validate` against CycloneDX 1.6, for the CBOM.
 - [Grype](https://github.com/anchore/grype) scans the generated CycloneDX file and must report the known vulnerability in `lodash@4.17.20`.
+
+`swift test` also validates every golden fixture's output against the official schemas vendored in `Tests/Fixtures/schemas/` (CycloneDX 1.5, 1.6 and 1.7, SPDX 2.3 and 3.0.1, and the snapshot request), so a schema violation fails locally on every platform before CI runs.
 
 Martlet does not scan for vulnerabilities itself. Pass its output to Grype, osv-scanner, or Dependency-Track.
