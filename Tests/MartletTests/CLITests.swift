@@ -493,13 +493,19 @@ private let cryptoFixture = fixturesDirectory.appendingPathComponent("repos/cryp
       try? FileManager.default.removeItem(at: repo)
     }
 
+    let start = ContinuousClock.now
     kill(process.processIdentifier, first)
-    try await Task.sleep(for: .milliseconds(300))
+    // A blocking sleep: Task.sleep resumes only when the cooperative pool has a free thread, and under the
+    // parallel suite that took over the 2 s grace, so Martlet had already exited when the second one came.
+    usleep(300_000)
+    let gap = ContinuousClock.now - start
+    let runningAtSecond = process.isRunning
     kill(process.processIdentifier, second)
     for _ in 0..<100 where process.isRunning { try await Task.sleep(for: .milliseconds(100)) }
     try #require(!process.isRunning)
-    #expect(process.terminationReason == .uncaughtSignal)
-    #expect(process.terminationStatus == second)
+    let context: Comment = "status \(process.terminationStatus), second signal \(gap) after the first, running then: \(runningAtSecond)"
+    #expect(process.terminationReason == .uncaughtSignal, context)
+    #expect(process.terminationStatus == second, context)
   }
 
   /// A killed process whose parent is gone may linger as a zombie when the container's init does not
