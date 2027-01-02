@@ -20,6 +20,13 @@ openssl genpkey -algorithm ed25519 -out ed25519.key.pem
 openssl req -new -x509 -key ed25519.key.pem -out ed25519.cert.pem -days 3650 \
   -subj "/CN=Test Ed25519/O=Martlet Tests/C=JP"
 
+# ML-DSA-65 self-signed certificate (OpenSSL 3.5; the private key was not kept)
+openssl req -x509 -newkey ML-DSA-65 -nodes -keyout /dev/null -out mldsa65.cert.pem -days 3650 \
+  -subj "/CN=Test ML-DSA-65/O=Martlet Tests/C=JP"
+
+# ML-KEM-768 public key (OpenSSL 3.5; the private key was not kept)
+openssl genpkey -algorithm ML-KEM-768 | openssl pkey -pubout -out mlkem768.pub
+
 # DER-encoded certificate (same content as rsa2048.cert.pem)
 openssl x509 -in rsa2048.cert.pem -out rsa2048.cert.der -outform DER
 

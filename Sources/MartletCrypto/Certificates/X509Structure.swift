@@ -51,7 +51,9 @@ struct X509Structure {
     guard let oidNode = parts.first,
       let oid = try? ASN1ObjectIdentifier(derEncoded: oidNode, withIdentifier: .objectIdentifier)
     else { return nil }
-    switch String(describing: oid) {
+    let oidString = String(describing: oid)
+    if let set = MLDSAParameterSet(oid: oidString) { return Algorithms.mlDSA(set) }
+    switch oidString {
     case "1.2.840.113549.1.1.4": return Algorithms.rsaSignature(pss: false, hash: .md5)
     case "1.2.840.113549.1.1.5": return Algorithms.rsaSignature(pss: false, hash: .sha1)
     case "1.2.840.113549.1.1.14": return Algorithms.rsaSignature(pss: false, hash: .sha224)
