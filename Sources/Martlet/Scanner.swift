@@ -16,16 +16,19 @@ public struct ScanOptions: Sendable {
   /// Xcode's SourcePackages directory (`checkouts/` and `workspace-state.json`), read for the license
   /// files of Xcode projects' packages. Never found automatically.
   public var sourcePackages: URL?
+  /// NuGet's global packages folder, read for the nuspec of each NuGet package. nil reads none.
+  public var nugetPackages: URL?
   /// Run CryptoScanner over the walked files and attach the result to the document.
   public var detectCrypto: Bool
 
   public init(
     root: URL, excludes: ExcludeRules = .defaults, ecosystems: Set<Ecosystem> = Set(Ecosystem.allCases),
     useSwift: Bool = true, includeDev: Bool = false, name: String? = nil, sourcePackages: URL? = nil,
-    detectCrypto: Bool = false
+    nugetPackages: URL? = nil, detectCrypto: Bool = false
   ) {
     self.root = root
     self.sourcePackages = sourcePackages
+    self.nugetPackages = nugetPackages
     self.excludes = excludes
     self.ecosystems = ecosystems
     self.useSwift = useSwift
@@ -165,9 +168,12 @@ public struct Scanner {
     }
     // `fs` is the instance that walked, so paths resolve to the raw names the walk saw.
     let sourcePackages = options.sourcePackages.map { LocalFileSystem(root: $0) }
+    let nugetPackages = options.nugetPackages.map { LocalFileSystem(root: $0) }
     results = results.map {
-      LicenseEnricher.enrich(
-        SwiftCheckouts.locate($0, in: fs, sourcePackages: sourcePackages), in: fs, sourcePackages: sourcePackages)
+      NuGetLicenses.enrich(
+        LicenseEnricher.enrich(
+          SwiftCheckouts.locate($0, in: fs, sourcePackages: sourcePackages), in: fs, sourcePackages: sourcePackages),
+        packages: nugetPackages)
     }
     let coverage = Self.droppingCoveredPackages(results, includeDev: options.includeDev)
     results = coverage.results

@@ -50,7 +50,9 @@ private func expectGolden(
 private func expectLicensedGolden(_ name: String, encode: (SBOMDocument) throws -> Data) async throws {
   let root = try licensedFixture()
   defer { try? FileManager.default.removeItem(at: root.deletingLastPathComponent()) }
-  try await expectGolden(name, options: ScanOptions(root: root, useSwift: false, includeDev: true), encode: encode)
+  try await expectGolden(
+    name, options: ScanOptions(root: root, useSwift: false, includeDev: true, nugetPackages: nugetPackagesFixture),
+    encode: encode)
 }
 
 @Test func licensedMatchesGolden() async throws {

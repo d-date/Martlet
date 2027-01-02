@@ -52,7 +52,7 @@ public struct NuGetPackagesLockCataloger: Cataloger {
           let compID = packageID(id, resolved)
 
           var hashes: Set<Hash> = []
-          if let contentHash = entry.contentHash, let h = sha512Hash(from: contentHash) {
+          if let contentHash = entry.contentHash, let h = Self.contentHash(contentHash) {
             hashes.insert(h)
           }
 
@@ -116,6 +116,12 @@ public struct NuGetPackagesLockCataloger: Cataloger {
       diagnostics: diagnostics,
       project: file.path.directory)
   }
+
+  /// A NuGet `contentHash` (base64 SHA-512), as the lock file and `.nupkg.metadata` record it; nil when invalid.
+  public static func contentHash(_ base64: String) -> Hash? {
+    guard let data = Data(base64Encoded: base64), data.count == 64 else { return nil }
+    return Hash(algorithm: .sha512, hex: data.map { String(format: "%02x", $0) }.joined())
+  }
 }
 
 // MARK: - Helpers
@@ -130,13 +136,6 @@ private func projectID(_ name: String, in lockFile: RelativePath) -> ComponentID
 /// spelling first read.
 private func packageID(_ name: String, _ version: String) -> ComponentID {
   .purl(PackageURL.nuget(id: name.lowercased(), version: version))
-}
-
-/// Decodes a NuGet `contentHash` (base64 SHA-512) into a `Hash`. Returns `nil` for invalid input.
-private func sha512Hash(from base64: String) -> Hash? {
-  guard let data = Data(base64Encoded: base64), data.count == 64 else { return nil }
-  let hex = data.map { String(format: "%02x", $0) }.joined()
-  return Hash(algorithm: .sha512, hex: hex)
 }
 
 // MARK: - Lock file schema

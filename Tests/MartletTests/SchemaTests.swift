@@ -27,7 +27,8 @@ enum Output: String, CaseIterable, Sendable {
     let licensed = [.licensedCDX, .licensedSPDX3].contains(self) ? try licensedFixture() : nil
     defer { licensed.map { try? FileManager.default.removeItem(at: $0.deletingLastPathComponent()) } }
     let options: ScanOptions = switch self {
-    case .licensedCDX, .licensedSPDX3: ScanOptions(root: licensed!, useSwift: false, includeDev: true)
+    case .licensedCDX, .licensedSPDX3:
+      ScanOptions(root: licensed!, useSwift: false, includeDev: true, nugetPackages: nugetPackagesFixture)
     case .cbom:
       ScanOptions(root: fixturesDirectory.appendingPathComponent("repos/crypto", isDirectory: true), useSwift: false, detectCrypto: true)
     default: ScanOptions(root: fixturesDirectory.appendingPathComponent("repos/mono", isDirectory: true), useSwift: false)
