@@ -170,6 +170,10 @@ public struct Inventory: Sendable, Equatable {
         inconclusive: existing.license?.inconclusive == true || incoming.license?.inconclusive == true
           || (a != nil && b != nil && a != b))
     }
+    // Hashes only grow, so once two copies differ in content every later merge drops the license again.
+    if existing.license != nil, Set(existing.hashes.map(\.algorithm)).count < existing.hashes.count {
+      existing.license = LicenseInfo(inconclusive: true)
+    }
     components[incoming.id] = existing
   }
 
@@ -179,7 +183,8 @@ public struct Inventory: Sendable, Equatable {
 
   /// Merge rules are commutative so the result does not depend on input order: evidence is
   /// unioned, `scope` is the max, and scalar fields take the smaller non-nil value, except that a
-  /// license concluded two different ways, or inconclusive anywhere, is concluded nowhere.
+  /// license concluded two different ways, or inconclusive anywhere, is concluded nowhere. Copies with two
+  /// hashes of one algorithm are different packages under one ID, so the component keeps no license.
   public mutating func merge(_ r: CatalogResult) {
     for incoming in r.components { insert(incoming) }
     for (from, tos) in r.edges { edges[from, default: []].formUnion(tos) }

@@ -79,6 +79,24 @@ private func result(_ c: Component, source: String) -> CatalogResult {
     #expect(ab.sections.map(\.source.string) == ["a/l", "b/l"])
   }
 
+  /// Copies with different SHA-512s are different packages, so neither lends the other its license,
+  /// whichever order they and a third copy like the first are merged in.
+  @Test func copiesWithDifferentHashesKeepNoLicense() {
+    var licensed = component(id: "x", scope: .required, foundIn: "a/l", hash: Hash(algorithm: .sha512, hex: "aa"))
+    licensed.license = LicenseInfo(declared: "MIT", concluded: "MIT")
+    let other = component(id: "x", scope: .required, foundIn: "b/l", hash: Hash(algorithm: .sha512, hex: "bb"))
+    var same = licensed
+    same.foundIn = [RelativePath("c/l")]
+    for order in [[licensed, other, same], [other, licensed, same], [licensed, same, other], [same, other, licensed]] {
+      var inventory = Inventory()
+      for c in order { inventory.insert(c) }
+      #expect(inventory.components[ComponentID(rawValue: "x")]?.license == LicenseInfo(inconclusive: true))
+    }
+    var inventory = Inventory()
+    for c in [licensed, same] { inventory.insert(c) }
+    #expect(inventory.components[ComponentID(rawValue: "x")]?.license == LicenseInfo(declared: "MIT", concluded: "MIT"))
+  }
+
   /// Two records of the same repository keep the one that knows its revision, in either order;
   /// between two known revisions the smaller wins.
   @Test(arguments: [("r", "r"), (nil, "r"), ("s", "r")] as [(String?, String?)])

@@ -205,13 +205,13 @@ martlet scan . --source-packages ../SourcePackages
 
 `--source-packages` only reads files, so it works with `--no-swift`.
 
-A NuGet package is read from NuGet's global packages folder, `NUGET_PACKAGES` or else `~/.nuget/packages`, at `<id>/<version>` with both lowercased, where restore extracts it. Martlet reads it only when that directory's `.nupkg.metadata` records the content hash that `packages.lock.json` pins, so a different package under the same version is never read. The package's `<id>.nuspec` says where its license is:
+A NuGet package is read from NuGet's global packages folder, `NUGET_PACKAGES` or else `~/.nuget/packages`, at `<id>/<version>` with both lowercased, where restore extracts it. Martlet reads it only when that directory's `.nupkg.metadata` records the content hash that `packages.lock.json` pins, so a different package under the same version is never read. A version that the lock file pins at two content hashes, for two target frameworks, is not read either. The package's `<id>.nuspec` says where its license is:
 
 - `<license type="expression">` is the license the package declares.
 - The file named by `<license type="file">` concludes a license when it matches a bundled template, as below. No other file in the package is read.
 - A package with only `<licenseUrl>` gets no license. NuGet deprecated that element, and Martlet does not guess a license from a URL.
 
-Martlet does not read a `.nupkg.metadata`, nuspec or license file that is a symlink, is not a regular file, or is larger than 1 MiB, or a license file outside the package's directory. For such a file, and for a content hash that does not match, it prints a `note:` and the package gets no license. A package that is not in the folder gets no note. If restore writes elsewhere (`globalPackagesFolder` in `nuget.config`, or `RestorePackagesPath`), set `NUGET_PACKAGES` to that directory.
+Martlet does not read a package directory that is a symlink or cannot be read. It does not read a `.nupkg.metadata`, nuspec or license file that is a symlink, is not a regular file, or is larger than 1 MiB, or a license file outside the package's directory, such as an absolute path. For each of these, and for a content hash that does not match, it prints a `note:` and the package gets no license. A package that is not in the folder gets no note. If restore writes elsewhere (`globalPackagesFolder` in `nuget.config`, or `RestorePackagesPath`), set `NUGET_PACKAGES` to that directory.
 
 A license file names a license only when its whole text matches exactly one bundled SPDX template. Case, punctuation, whitespace, SPDX's equivalent words and the copyright lines before the text are ignored. Two kinds of text cannot name a single license:
 
@@ -219,6 +219,8 @@ A license file names a license only when its whole text matches exactly one bund
 - An MPL-2.0 text concludes `MPL-2.0`. `MPL-2.0-no-copyleft-exception` has the same text, and its marker ("Incompatible With Secondary Licenses") sits in the source notices, so it is not bundled. A package that uses it is reported as `MPL-2.0`.
 
 For npm and Swift packages, Martlet reads the files directly in the package's directory whose name, ignoring case and an extension of `.txt`, `.md`, `.markdown` or `.rst`, is `license`, `licence`, `copying` or `unlicense`, or starts with `license-` or `licence-`. It concludes a license only when every such file matches the same one. A package with `LICENSE-MIT` and `LICENSE-APACHE` concludes nothing, because Martlet does not guess whether the two combine with AND or OR. Martlet does not read a license file that is a symlink, is not a regular file, or is larger than 1 MiB. It prints a `note:` for that file, and the package concludes nothing. It does not follow a symlink to a package directory, or to any directory above it, either. A package without a matching file concludes nothing and gets no note. When two installs of the same package version, in different projects, conclude different licenses, the SBOM concludes neither and prints a `note:`. A license that is not concluded stays as the package declared it, or as NOASSERTION.
+
+Copies of one package version whose lockfiles record different content hashes, such as an npm `integrity` or a NuGet `contentHash`, are different packages. The SBOM gives that version no license, declared or concluded.
 
 A concluded license appears in CycloneDX 1.6 and 1.7 with `"acknowledgement": "concluded"`, in SPDX 2.3 as `licenseConcluded`, and in SPDX 3.0.1 as a `hasConcludedLicense` relationship.
 
