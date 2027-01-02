@@ -40,15 +40,19 @@ public struct MavenPOM: Equatable, Sendable {
 
   /// Reads the POM with `XMLParser`, keeping the text of `project/licenses/license/{name,url}` and
   /// `project/parent/{groupId,artifactId,version}`, trimmed, with elements matched by local name. Throws
-  /// `CatalogerError.malformed` for text that is not UTF-8, has a NUL byte or is not well-formed XML, a
-  /// DOCTYPE (so no entity is ever defined or expanded), a root other than `<project>`, a second root, or
-  /// text outside the root. A second `<parent>`, a field given twice, or an element inside a field throws
+  /// `CatalogerError.malformed` for text that is not UTF-8 or has a NUL byte, XML that the parser reports
+  /// an error in (swift-corelibs-foundation's parser recovers and can still return true), a root other
+  /// than `<project>` or one left open, and anything but whitespace, comments and processing instructions
+  /// before the root. So a DOCTYPE is refused before the parser, which substitutes entities, ever reads
+  /// it, and so is an encoding other than UTF-8, US-ASCII or ISO-8859-1, which could make the parser read
+  /// the prolog differently. A second `<parent>`, a field given twice, or an element inside a field throws
   /// too, so no field is read from part of its text.
   public init(parsing data: Data) throws {
     guard String(data: data, encoding: .utf8) != nil else { throw Self.malformed("not valid UTF-8") }
     guard !data.contains(0) else { throw Self.malformed("contains a NUL byte") }
+    try Self.checkProlog(data)
     let reader = Reader()
-    let parser = XMLParser(data: Self.wrapped(data))
+    let parser = XMLParser(data: data)
     parser.shouldProcessNamespaces = true
     parser.delegate = reader
     let parsed = parser.parse()
@@ -66,18 +70,41 @@ public struct MavenPOM: Equatable, Sendable {
 
   private static func malformed(_ reason: String) -> CatalogerError { .malformed("POM: \(reason)") }
 
-  /// `data` without its BOM and XML declaration, inside an element of Martlet's own. XMLParser on Linux
-  /// ignores whatever follows the root; inside an element, that is content the reader sees. A DOCTYPE is
-  /// not well-formed there, so its declarations are never read.
-  private static func wrapped(_ data: Data) -> Data {
-    var body = data
-    if body.starts(with: [0xEF, 0xBB, 0xBF]) { body = body.dropFirst(3) }
-    if body.starts(with: Data("<?xml".utf8)), body.count > 5, [0x20, 0x09, 0x0A, 0x0D].contains(body[body.startIndex + 5]),
-      let end = body.range(of: Data("?>".utf8))
-    {
-      body = body[end.upperBound...]
+  /// Encodings in which each ASCII byte is that character, so the parser sees the markup Martlet scans.
+  private static let encodings: Set<String> = ["utf-8", "us-ascii", "iso-8859-1"]
+
+  /// Throws unless the bytes before the root's start tag are whitespace, comments and processing
+  /// instructions, and an XML declaration names no encoding outside `encodings`.
+  private static func checkProlog(_ data: Data) throws {
+    var i = data.starts(with: [0xEF, 0xBB, 0xBF]) ? data.startIndex + 3 : data.startIndex
+    func has(_ s: String) -> Bool { data[i...].starts(with: s.utf8) }
+    func end(of s: String, after skipped: Int) -> Int? {
+      data.range(of: Data(s.utf8), in: min(i + skipped, data.endIndex)..<data.endIndex)?.upperBound
     }
-    return Data("<martlet>".utf8) + body + Data("</martlet>".utf8)
+    if has("<?xml"), let declarationEnd = end(of: "?>", after: 5) {
+      let words = String(decoding: data[i..<declarationEnd], as: UTF8.self)
+        .split { " \t\r\n=\"'?".contains($0) }.map { $0.lowercased() }
+      for (k, word) in words.enumerated() where word == "encoding" {
+        guard k + 1 < words.count, encodings.contains(words[k + 1]) else {
+          throw malformed("the XML declaration names an encoding other than UTF-8, US-ASCII or ISO-8859-1")
+        }
+      }
+    }
+    while i < data.endIndex {
+      if [0x20, 0x09, 0x0A, 0x0D].contains(data[i]) {
+        i += 1
+      } else if has("<!--"), let next = end(of: "-->", after: 4) {
+        i = next
+      } else if has("<?"), let next = end(of: "?>", after: 2) {
+        i = next
+      } else if has("<!") {
+        throw malformed("a DOCTYPE or other declaration before the root element")
+      } else if has("<") {
+        return
+      } else {
+        throw malformed("text before the root element")
+      }
+    }
   }
 
   /// Collects the fields from the parser's events, and stops the parse at the first rule the POM breaks.
@@ -87,8 +114,6 @@ public struct MavenPOM: Equatable, Sendable {
     private(set) var error: CatalogerError?
     /// True once the `<project>` root has closed.
     private(set) var isClosed = false
-    /// True once Martlet's own element around the POM has opened.
-    private var isWrapped = false
     private var path: [String] = []
     private var text = ""
     /// The fields read so far in the current `<license>` and in `<parent>`.
@@ -98,19 +123,18 @@ public struct MavenPOM: Equatable, Sendable {
     private var field: [String]? { path.count <= MavenPOM.fieldDepth && MavenPOM.fields.contains(path) ? path : nil }
 
     private func fail(_ parser: XMLParser, _ reason: String) {
-      if error == nil { error = MavenPOM.malformed(reason) }
+      guard error == nil else { return }
+      error = MavenPOM.malformed(reason)
       parser.abortParsing()
     }
+
+    func parser(_ parser: XMLParser, parseErrorOccurred parseError: Error) { fail(parser, "not well-formed XML") }
 
     func parser(
       _ parser: XMLParser, didStartElement name: String, namespaceURI: String?, qualifiedName: String?,
       attributes: [String: String] = [:]
     ) {
       guard error == nil else { return }
-      guard isWrapped else {
-        isWrapped = true
-        return
-      }
       if path.isEmpty {
         if isClosed { return fail(parser, "more than one root element") }
         if name != "project" { return fail(parser, "the root element is <\(name)>, not <project>") }

@@ -57,6 +57,21 @@ func commentsPIsAndDOCTYPETextAroundTheFieldsAreRead(xml: String) throws {
   #expect(try parse(xml).licenses == [MavenPOM.License(name: "MIT")])
 }
 
+@Test(arguments: ["UTF-8", "utf-8", "ISO-8859-1", "US-ASCII"])
+func asciiCompatibleEncodingIsRead(encoding: String) throws {
+  let xml = "<?xml version=\"1.0\" encoding='\(encoding)'?><project><licenses><license><name>MIT</name></license></licenses></project>"
+  #expect(try parse(xml).licenses == [MavenPOM.License(name: "MIT")])
+}
+
+@Test(arguments: [
+  // In UTF-7, +AC0ALQA+- is "-->": the parser would end the comment there and read the DOCTYPE.
+  #"<?xml version="1.0" encoding="UTF-7"?><!-- +AC0ALQA+- <!DOCTYPE project [<!ENTITY x "MIT">]> --><project/>"#,
+  #"<?xml version="1.0" encoding="HZ-GB-2312"?><project/>"#, #"<?xml version="1.0" encoding?><project/>"#,
+])
+func otherDeclaredEncodingThrows(xml: String) {
+  #expect(throws: CatalogerError.self) { try parse(xml) }
+}
+
 @Test func utf16WithoutABOMThrows() {
   let xml = #"<!DOCTYPE project [<!ENTITY x "MIT">]><project><licenses><license><name>&x;</name></license></licenses></project>"#
   let utf16LE = Data(xml.utf16.flatMap { [UInt8($0 & 0xFF), UInt8($0 >> 8)] })
@@ -97,6 +112,11 @@ func commentsPIsAndDOCTYPETextAroundTheFieldsAreRead(xml: String) throws {
   "<project a=1></project>", #"<project a="1"b="2"></project>"#, #"<project></project a="1">"#,
   "<project a></project>", "<pom><licenses><license><name>MIT</name></license></licenses></pom>",
   " <?xml version=\"1.0\"?><project></project>", "<project></project><?xml version=\"1.0\"?>",
+  "<?xml garbage?><project><licenses><license><name>MIT</name></license></licenses></project>",
+  "<?xml version=1.0?><project><licenses><license><name>MIT</name></license></licenses></project>",
+  "<project><licenses><license><name>MIT</name></license></licenses></project></martlet>garbage",
+  "<project></project><![CDATA[ ]]>", "<project></project>&#32;", "<project></project>\u{A0}",
+  "&#32;<project></project>", "\u{A0}<project></project>", "<![CDATA[ ]]><project></project>",
 ])
 func malformedPOMThrows(xml: String) {
   #expect(throws: CatalogerError.self) { try parse(xml) }
