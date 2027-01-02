@@ -97,6 +97,16 @@ private func result(_ c: Component, source: String) -> CatalogResult {
     #expect(inventory.components[ComponentID(rawValue: "x")]?.license == LicenseInfo(declared: "MIT", concluded: "MIT"))
   }
 
+  /// One lockfile can already hold both copies, as npm does for repeated installs.
+  @Test func componentWithDifferentHashesKeepsNoLicenseOnFirstInsert() {
+    var both = component(id: "x", scope: .required, foundIn: "a/l", hash: Hash(algorithm: .sha512, hex: "aa"))
+    both.hashes.insert(Hash(algorithm: .sha512, hex: "bb"))
+    both.license = LicenseInfo(declared: "MIT")
+    var inventory = Inventory()
+    inventory.insert(both)
+    #expect(inventory.components[ComponentID(rawValue: "x")]?.license == LicenseInfo(inconclusive: true))
+  }
+
   /// Two records of the same repository keep the one that knows its revision, in either order;
   /// between two known revisions the smaller wins.
   @Test(arguments: [("r", "r"), (nil, "r"), ("s", "r")] as [(String?, String?)])

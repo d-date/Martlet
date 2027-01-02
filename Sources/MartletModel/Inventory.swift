@@ -143,7 +143,7 @@ public struct Inventory: Sendable, Equatable {
   /// Insert a component, or fold it into an existing one with the same ID (see `merge`).
   public mutating func insert(_ incoming: Component) {
     guard var existing = components[incoming.id] else {
-      components[incoming.id] = incoming
+      components[incoming.id] = Self.droppingLicenseOfDifferentCopies(incoming)
       return
     }
     existing.foundIn.formUnion(incoming.foundIn)
@@ -170,11 +170,16 @@ public struct Inventory: Sendable, Equatable {
         inconclusive: existing.license?.inconclusive == true || incoming.license?.inconclusive == true
           || (a != nil && b != nil && a != b))
     }
-    // Hashes only grow, so once two copies differ in content every later merge drops the license again.
-    if existing.license != nil, Set(existing.hashes.map(\.algorithm)).count < existing.hashes.count {
-      existing.license = LicenseInfo(inconclusive: true)
-    }
-    components[incoming.id] = existing
+    components[incoming.id] = Self.droppingLicenseOfDifferentCopies(existing)
+  }
+
+  /// `c` without its license when it holds two hashes of one algorithm: its copies are different packages.
+  /// Hashes only grow, so every later merge drops the license again.
+  private static func droppingLicenseOfDifferentCopies(_ c: Component) -> Component {
+    guard c.license != nil, Set(c.hashes.map(\.algorithm)).count < c.hashes.count else { return c }
+    var dropped = c
+    dropped.license = LicenseInfo(inconclusive: true)
+    return dropped
   }
 
   public mutating func addEdge(from: ComponentID, to: ComponentID) {
