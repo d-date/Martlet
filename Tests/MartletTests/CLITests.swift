@@ -57,10 +57,12 @@ private struct Run {
 
 /// - Parameters:
 ///   - sourceDateEpoch: `SOURCE_DATE_EPOCH` for the run; nil unsets it.
+///   - nugetPackages: `NUGET_PACKAGES` for the run; by default a missing directory, so no run reads `~/.nuget/packages`.
 ///   - gradleUserHome: `GRADLE_USER_HOME` for the run; by default a missing directory, so the developer's
 ///     Gradle cache cannot change the output.
 private func martlet(
   _ args: [String], sourceDateEpoch: String? = "0",
+  nugetPackages: String = fixturesDirectory.appendingPathComponent("nuget/missing").path,
   gradleUserHome: String = fixturesDirectory.appendingPathComponent("gradle-pom/missing-home").path
 ) throws -> Run {
   let process = Process()
@@ -68,6 +70,7 @@ private func martlet(
   process.arguments = args
   var environment = ProcessInfo.processInfo.environment
   environment["SOURCE_DATE_EPOCH"] = sourceDateEpoch
+  environment["NUGET_PACKAGES"] = nugetPackages
   environment["GRADLE_USER_HOME"] = gradleUserHome
   process.environment = environment
   let out = Pipe()
@@ -127,6 +130,19 @@ private let mono = fixturesDirectory.appendingPathComponent("repos/mono").path
   #expect(file.status == usageError)
   // A directory is accepted, with --no-swift too: it is only read.
   #expect(try martlet(["scan", mono, "--no-swift", "--stdout", "--source-packages", mono + "/web"]).status == 0)
+}
+
+@Test func nugetPackagesIsReadFromTheEnvironment() throws {
+  let licensed = fixturesDirectory.appendingPathComponent("repos/licensed").path
+  func licenses(_ nugetPackages: String) throws -> Any? {
+    let run = try martlet(["scan", licensed, "--no-swift", "--stdout"], nugetPackages: nugetPackages)
+    #expect(run.status == 0, "\(run.stderr)")
+    let bom = try JSONSerialization.jsonObject(with: run.stdout) as? [String: Any]
+    let components = bom?["components"] as? [[String: Any]] ?? []
+    return components.first { $0["name"] as? String == "Fixture.Expression" }?["licenses"]
+  }
+  #expect(try licenses(nugetPackagesFixture.path) as? [[String: String]] == [["expression": "MIT OR Apache-2.0"]])
+  #expect(try licenses(fixturesDirectory.appendingPathComponent("nuget/missing").path) == nil)
 }
 
 /// Every CycloneDX version is written to `<name>.cdx.json`, so two in one run would overwrite each other.

@@ -3,6 +3,17 @@
   "bomFormat" : "CycloneDX",
   "components" : [
     {
+      "bom-ref" : "file:desktop",
+      "name" : "desktop",
+      "properties" : [
+        {
+          "name" : "martlet:completeness:nuget",
+          "value" : "complete"
+        }
+      ],
+      "type" : "application"
+    },
+    {
       "bom-ref" : "file:server",
       "name" : "server",
       "properties" : [
@@ -64,6 +75,73 @@
       "version" : "4.17.20"
     },
     {
+      "bom-ref" : "pkg:nuget/fixture.expression@1.0.0",
+      "hashes" : [
+        {
+          "alg" : "SHA-512",
+          "content" : "9888bc30f4da97ebc3a88a77cbf776b94577636dbe48c057e8dd24f7ac9cf1e837515c11ab5f3c401c2a5a02d15451bf3103ca9edcce771101aaec46eefc0902"
+        }
+      ],
+      "licenses" : [
+        {
+          "expression" : "MIT OR Apache-2.0"
+        }
+      ],
+      "name" : "Fixture.Expression",
+      "purl" : "pkg:nuget/Fixture.Expression@1.0.0",
+      "scope" : "required",
+      "type" : "library",
+      "version" : "1.0.0"
+    },
+    {
+      "bom-ref" : "pkg:nuget/fixture.file@2.1.0",
+      "hashes" : [
+        {
+          "alg" : "SHA-512",
+          "content" : "ea7c2ee42d279c578aa7de4b71dfa018cee86acbc582ffa32b63f30782e9c11fa8130c7f1f93a5a4817eb96d38a3eff4c3b3701584843831d2a01909247b0e01"
+        }
+      ],
+      "licenses" : [
+        {
+          "acknowledgement" : "concluded",
+          "expression" : "BSD-2-Clause"
+        }
+      ],
+      "name" : "Fixture.File",
+      "purl" : "pkg:nuget/Fixture.File@2.1.0",
+      "scope" : "required",
+      "type" : "library",
+      "version" : "2.1.0"
+    },
+    {
+      "bom-ref" : "pkg:nuget/fixture.licenseurl@3.0.0",
+      "hashes" : [
+        {
+          "alg" : "SHA-512",
+          "content" : "1b3ebf7de6180e197db777b191e04d53564045477c4223a1371343d43701cf4c8907bd4aa637ed82c26c29720574f0defa18e665fde81311f64e65b6154e513c"
+        }
+      ],
+      "name" : "Fixture.LicenseUrl",
+      "purl" : "pkg:nuget/Fixture.LicenseUrl@3.0.0",
+      "scope" : "required",
+      "type" : "library",
+      "version" : "3.0.0"
+    },
+    {
+      "bom-ref" : "pkg:nuget/fixture.missing@4.0.0",
+      "hashes" : [
+        {
+          "alg" : "SHA-512",
+          "content" : "792ef776b8100b0d0cc5685e6eade1eab39fab4c2f54e7e0a4d94f56cbc6398b8d31d15f3233cd1938b82fdce00cc7bda43aee4aeb2f7af3c6416dcb41c77a49"
+        }
+      ],
+      "name" : "Fixture.Missing",
+      "purl" : "pkg:nuget/Fixture.Missing@4.0.0",
+      "scope" : "required",
+      "type" : "library",
+      "version" : "4.0.0"
+    },
+    {
       "bom-ref" : "pkg:swift/github.com/apple/swift-argument-parser@1.8.2",
       "externalReferences" : [
         {
@@ -112,6 +190,15 @@
   ],
   "compositions" : [
     {
+      "aggregate" : "complete",
+      "assemblies" : [
+        "file:desktop"
+      ],
+      "dependencies" : [
+        "file:desktop"
+      ]
+    },
+    {
       "aggregate" : "incomplete",
       "assemblies" : [
         "file:server"
@@ -133,10 +220,19 @@
   "dependencies" : [
     {
       "dependsOn" : [
+        "file:desktop",
         "file:server",
         "file:web"
       ],
       "ref" : "file:."
+    },
+    {
+      "dependsOn" : [
+        "pkg:nuget/fixture.expression@1.0.0",
+        "pkg:nuget/fixture.file@2.1.0",
+        "pkg:nuget/fixture.missing@4.0.0"
+      ],
+      "ref" : "file:desktop"
     },
     {
       "dependsOn" : [
@@ -163,6 +259,30 @@
 
       ],
       "ref" : "pkg:npm/lodash@4.17.20"
+    },
+    {
+      "dependsOn" : [
+
+      ],
+      "ref" : "pkg:nuget/fixture.expression@1.0.0"
+    },
+    {
+      "dependsOn" : [
+        "pkg:nuget/fixture.licenseurl@3.0.0"
+      ],
+      "ref" : "pkg:nuget/fixture.file@2.1.0"
+    },
+    {
+      "dependsOn" : [
+
+      ],
+      "ref" : "pkg:nuget/fixture.licenseurl@3.0.0"
+    },
+    {
+      "dependsOn" : [
+
+      ],
+      "ref" : "pkg:nuget/fixture.missing@4.0.0"
     }
   ],
   "metadata" : {
@@ -182,7 +302,7 @@
       ]
     }
   },
-  "serialNumber" : "urn:uuid:a4d440ee-c3b2-5160-9540-f79733a4101f",
+  "serialNumber" : "urn:uuid:e3aca1da-6e7d-51d2-a922-f1c1eae23b6e",
   "specVersion" : "1.6",
   "version" : 1
 }

@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "dependencies": {
+    "net8.0": {
+      "Fixture.Expression": {
+        "type": "Direct",
+        "requested": "[1.0.0, )",
+        "resolved": "1.0.0",
+        "contentHash": "mIi8MPTal+vDqIp3y/d2uUV3Y22+SMBX6N0k96yc8eg3UVwRq188QBwqWgLRVFG/MQPKntzOdxEBquxG7vwJAg=="
+      },
+      "Fixture.File": {
+        "type": "Direct",
+        "requested": "[2.1.0, )",
+        "resolved": "2.1.0",
+        "contentHash": "6nwu5C0nnFeKp95Lcd+gGM7oasvFgv+jK2PzB4LpwR+oEwx/H5OlpIF+uW04o+/0w7NwFYSEODHSoBkJJHsOAQ==",
+        "dependencies": {
+          "Fixture.LicenseUrl": "3.0.0"
+        }
+      },
+      "Fixture.LicenseUrl": {
+        "type": "Transitive",
+        "resolved": "3.0.0",
+        "contentHash": "Gz6/feYYDhl9t3exkeBNU1ZARUd8QiOhNxND1DcBz0yJB71KpjftgsJsKXIFdPDe+hjmZf3oExH2TmW2FU5RPA=="
+      },
+      "Fixture.Missing": {
+        "type": "Direct",
+        "requested": "[4.0.0, )",
+        "resolved": "4.0.0",
+        "contentHash": "eS73drgQCw0MxWhebq3h6rOfq0wvVOfgpNlPVsvGOYuNMdFfMjPNGTi4L9zgDMe9pDruSusvevPGQW3LQcd6SQ=="
+      }
+    }
+  }
+}

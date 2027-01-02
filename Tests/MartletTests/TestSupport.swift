@@ -76,6 +76,9 @@ func walked(files: [RelativePath] = [], unreadable: [RelativePath]) -> WalkedFil
     walk: WalkResult(files: files, unreadable: Dictionary(uniqueKeysWithValues: unreadable.map { ($0, .unreadable) })))
 }
 
+/// The NuGet global packages folder holding the nuspecs of `repos/licensed/desktop`'s packages.
+let nugetPackagesFixture = fixturesDirectory.appendingPathComponent("nuget/packages", isDirectory: true)
+
 /// A copy of `repos/licensed` at `<temp>/licensed`, with the `.git/HEAD` git leaves in each checkout
 /// (git cannot track a `.git` directory, so the fixture cannot hold them): each names the revision the
 /// workspace state records. The caller removes the returned directory's parent.

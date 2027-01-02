@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://schemas.microsoft.com/packaging/2012/06/nuspec.xsd">
+  <metadata>
+    <id>Fixture.LicenseUrl</id>
+    <version>3.0.0</version>
+    <authors>Martlet</authors>
+    <licenseUrl>https://opensource.org/licenses/MIT</licenseUrl>
+    <description>A package with only the deprecated licenseUrl.</description>
+  </metadata>
+</package>
