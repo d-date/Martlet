@@ -234,7 +234,7 @@ A `<license>` entry names an SPDX license in these cases:
 
 - Its `<name>` is an SPDX license ID, in any case.
 - Its `<name>` is the full name of exactly one license on the bundled list, such as `MIT License`.
-- Its `<url>` is a see-also URL of exactly one license on that list. Before comparing, Martlet ignores case, the `http://` or `https://` scheme, a leading `www.`, trailing slashes, and one trailing `.txt`, `.html`, `.htm` or `.php`. So `http://www.apache.org/licenses/LICENSE-2.0.txt` names `Apache-2.0`.
+- Its `<url>` is a see-also URL of exactly one license on that list. Before comparing, Martlet ignores case, the `http://` or `https://` scheme, a leading `www.`, trailing slashes, and one trailing `.txt`, `.html`, `.htm` or `.php` in the path. So `http://www.apache.org/licenses/LICENSE-2.0.txt` names `Apache-2.0`.
 
 Deprecated licenses match only by ID, not by full name or URL. A URL that two licenses share names neither. Nor does a URL of a license that has an `-only` and an `-or-later` form, such as GNU's GPL-2.0 text: both forms share that text, and the choice is made in each source file's notice. Other free text, such as `The Apache Software License, Version 2.0` or `New BSD License`, names nothing on its own. If the name and the URL name different licenses, the entry names neither.
 

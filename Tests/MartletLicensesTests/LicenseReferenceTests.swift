@@ -24,18 +24,19 @@ func freeTextNameIsNotGuessed(name: String) {
   ("https://www.apache.org/licenses/LICENSE-2.0.txt", "Apache-2.0"),
   ("https://apache.org/licenses/LICENSE-2.0/", "Apache-2.0"),
   ("http://opensource.org/licenses/MIT", "MIT"), ("https://opensource.org/license/mit", "MIT"),
-  ("https://www.eclipse.org/legal/epl-v20.html", "EPL-2.0"),
+  ("https://www.eclipse.org/legal/epl-v20.html", "EPL-2.0"), ("https://unlicense.org/", "Unlicense"),
 ])
 func seeAlsoURLNamesItsLicense(url: String, expected: String) {
   #expect(LicenseReference.spdxID(name: nil, url: url) == expected)
 }
 
 // GPL-2.0-only and GPL-2.0-or-later list the same standalone page, and only GPL-2.0-only lists gpl-2.0.txt,
-// but both share that text. The other hosts are not on the list at all.
+// but both share that text. The other hosts are not on the list at all; unlicense.org.txt is a host, not a
+// format of unlicense.org.
 @Test(arguments: [
   "https://www.gnu.org/licenses/old-licenses/gpl-2.0-standalone.html",
   "https://www.gnu.org/licenses/old-licenses/gpl-2.0.txt", "https://aws.amazon.com/apache2.0",
-  "http://www.opensource.org/licenses/bsd-license.php",
+  "http://www.opensource.org/licenses/bsd-license.php", "https://unlicense.org.txt", "http://unlicense.org.html/",
 ])
 func sharedOrUnlistedURLIsNotGuessed(url: String) {
   #expect(LicenseReference.spdxID(name: nil, url: url) == nil)
