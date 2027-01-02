@@ -72,6 +72,33 @@ import Testing
     #expect(matchPattern([.id("f"), .skipArgs], tokens: tokens, from: 0) == nil)
   }
 
+  @Test func skipArgConsumesOneArgumentUpToTheTopLevelComma() {
+    // f(state->libctx, g(a, b), "x")
+    let tokens = [
+      tok(.identifier, "f"), tok(.punctuation, "("),
+      tok(.identifier, "state"), tok(.punctuation, "->"), tok(.identifier, "libctx"), tok(.punctuation, ","),
+      tok(.identifier, "g"), tok(.punctuation, "("), tok(.identifier, "a"), tok(.punctuation, ","),
+      tok(.identifier, "b"), tok(.punctuation, ")"), tok(.punctuation, ","),
+      tok(.string("x"), "\"x\""),
+    ]
+    let pattern: [PatternElement] = [.id("f"), .punct("("), .skipArg, .punct(","), .skipArg, .punct(","), .captureString]
+    #expect(matchPattern(pattern, tokens: tokens, from: 0)?.captures == ["x"])
+  }
+
+  @Test func skipArgRejectsAnEmptyArgument() {
+    let tokens = [tok(.identifier, "f"), tok(.punctuation, "("), tok(.punctuation, ","), tok(.string("x"), "\"x\"")]
+    #expect(matchPattern([.id("f"), .punct("("), .skipArg, .punct(","), .captureString], tokens: tokens, from: 0) == nil)
+  }
+
+  @Test func skipArgStopsAtTheClosingParenthesis() {
+    // f(a), "x" is not f(a, "x")
+    let tokens = [
+      tok(.identifier, "f"), tok(.punctuation, "("), tok(.identifier, "a"), tok(.punctuation, ")"),
+      tok(.punctuation, ","), tok(.string("x"), "\"x\""),
+    ]
+    #expect(matchPattern([.id("f"), .punct("("), .skipArg, .punct(","), .captureString], tokens: tokens, from: 0) == nil)
+  }
+
   @Test func anyMatchesOneToken() {
     let tokens = [tok(.identifier, "rand"), tok(.punctuation, "."), tok(.identifier, "Reader")]
     let result = matchPattern([.any, .punct("."), .any], tokens: tokens, from: 0)

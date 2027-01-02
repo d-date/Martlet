@@ -901,6 +901,22 @@ import Testing
     #expect(detect(#"EVP_PKEY_CTX_new_from_name(NULL, "RSA", NULL);"#, detector: .c).assets.isEmpty)
   }
 
+  @Test func openSSLReadsArgumentsOfSeveralTokens() {
+    func names(_ src: String) -> [String] { detect(src, detector: .c).assets.map(\.name) }
+    #expect(names(#"EVP_PKEY_Q_keygen(state->libctx, NULL, "ML-DSA-65");"#) == ["ML-DSA-65"])
+    #expect(names(#"EVP_PKEY_Q_keygen((OSSL_LIB_CTX *)ctx, props[0], "ML-KEM-1024");"#) == ["ML-KEM-1024"])
+    #expect(names(#"EVP_KEM_fetch(app_libctx(app, 1), "ML-KEM-768", NULL);"#) == ["ML-KEM-768"])
+    #expect(names(#"SSL_CTX_set1_groups_list(conn->ctx, "X25519MLKEM768:X25519");"#) == ["X25519MLKEM768"])
+  }
+
+  @Test func webCryptoKEMMethodsRecordOneOperation() {
+    let enc = detect(#"crypto.subtle.encapsulateBits({ name: "ML-KEM-768" }, key)"#, detector: .javascript).assets
+    #expect(enc.map(\.name) == ["ML-KEM-768"])
+    #expect(enc.first?.functions == [.encapsulate])
+    let dec = detect(#"crypto.subtle.decapsulateKey({ name: "ML-KEM-768" }, key, ct)"#, detector: .javascript).assets
+    #expect(dec.first?.functions == [.decapsulate])
+  }
+
   @Test func bareImportedGenerateKeyPairSyncNamesMLKEM() {
     let src = "import { generateKeyPairSync } from 'node:crypto';\nconst k = generateKeyPairSync('ml-kem-768');"
     #expect(detect(src, detector: .javascript).assets.map(\.name) == ["ML-KEM-768"])

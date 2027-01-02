@@ -258,6 +258,8 @@ private func webCryptoFunctions(_ method: String) -> Set<CryptoFunction>? {
   case "generateKey": [.keygen]
   case "deriveKey", "deriveBits": [.keyderive]
   case "digest": [.digest]
+  case "encapsulateKey", "encapsulateBits": [.encapsulate]
+  case "decapsulateKey", "decapsulateBits": [.decapsulate]
   default: nil
   }
 }

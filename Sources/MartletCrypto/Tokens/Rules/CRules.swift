@@ -21,16 +21,16 @@ private func opensslPQC(_ names: [String], _ fns: Set<CryptoFunction>, _ symbol:
 }
 
 private let opensslPQCRules: [TokenRule] = [
-  rule([.id("EVP_PKEY_Q_keygen"), .punct("("), .captureAny, .punct(","), .captureAny, .punct(","), .captureString]) { caps, l, p in
-    opensslPQC([caps[2]], [.keygen], "EVP_PKEY_Q_keygen", l, p)
+  rule([.id("EVP_PKEY_Q_keygen"), .punct("("), .skipArg, .punct(","), .skipArg, .punct(","), .captureString]) { caps, l, p in
+    opensslPQC([caps[0]], [.keygen], "EVP_PKEY_Q_keygen", l, p)
   },
 ] + ["EVP_PKEY_CTX_new_from_name", "EVP_SIGNATURE_fetch", "EVP_KEM_fetch", "EVP_KEYMGMT_fetch"].map { fn in
-  rule([.id(fn), .punct("("), .captureAny, .punct(","), .captureString]) { caps, l, p in
-    opensslPQC([caps[1]], [], fn, l, p)
+  rule([.id(fn), .punct("("), .skipArg, .punct(","), .captureString]) { caps, l, p in
+    opensslPQC([caps[0]], [], fn, l, p)
   }
 } + ["SSL_CTX_set1_groups_list", "SSL_set1_groups_list"].map { fn in
-  rule([.id(fn), .punct("("), .captureAny, .punct(","), .captureString]) { caps, l, p in
-    opensslPQC(caps[1].split(separator: ":").map(String.init), [], fn, l, p)
+  rule([.id(fn), .punct("("), .skipArg, .punct(","), .captureString]) { caps, l, p in
+    opensslPQC(caps[0].split(separator: ":").map(String.init), [], fn, l, p)
   }
 }
 
