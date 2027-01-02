@@ -780,3 +780,698 @@ public let spdxExceptionIDs: Set<String> = [
   "wxwindows-exception-3.1",
   "x11vnc-openssl-exception",
 ]
+
+/// One line per license in `spdxLicenseIDs`, sorted by ID: the ID, `current` or `deprecated`, the name
+/// and the see-also URLs, separated by tabs.
+let spdxLicenseMetadataSource: String = #####"""
+0BSD	current	BSD Zero Clause License	http://landley.net/toybox/license.html	https://opensource.org/licenses/0BSD
+3D-Slicer-1.0	current	3D Slicer License v1.0	https://slicer.org/LICENSE	https://github.com/Slicer/Slicer/blob/main/License.txt
+AAL	current	Attribution Assurance License	https://opensource.org/licenses/attribution
+Abstyles	current	Abstyles License	https://fedoraproject.org/wiki/Licensing/Abstyles
+AdaCore-doc	current	AdaCore Doc License	https://github.com/AdaCore/xmlada/blob/master/docs/index.rst	https://github.com/AdaCore/gnatcoll-core/blob/master/docs/index.rst	https://github.com/AdaCore/gnatcoll-db/blob/master/docs/index.rst
+Adobe-2006	current	Adobe Systems Incorporated Source Code License Agreement	https://fedoraproject.org/wiki/Licensing/AdobeLicense
+Adobe-Display-PostScript	current	Adobe Display PostScript License	https://gitlab.freedesktop.org/xorg/xserver/-/blob/master/COPYING?ref_type=heads#L752
+Adobe-Glyph	current	Adobe Glyph List License	https://fedoraproject.org/wiki/Licensing/MIT#AdobeGlyph
+Adobe-Utopia	current	Adobe Utopia Font License	https://gitlab.freedesktop.org/xorg/font/adobe-utopia-100dpi/-/blob/master/COPYING?ref_type=heads
+ADSL	current	Amazon Digital Services License	https://fedoraproject.org/wiki/Licensing/AmazonDigitalServicesLicense
+AFL-1.1	current	Academic Free License v1.1	http://opensource.linux-mirror.org/licenses/afl-1.1.txt	http://wayback.archive.org/web/20021004124254/http://www.opensource.org/licenses/academic.php
+AFL-1.2	current	Academic Free License v1.2	http://opensource.linux-mirror.org/licenses/afl-1.2.txt	http://wayback.archive.org/web/20021204204652/http://www.opensource.org/licenses/academic.php
+AFL-2.0	current	Academic Free License v2.0	http://wayback.archive.org/web/20060924134533/http://www.opensource.org/licenses/afl-2.0.txt
+AFL-2.1	current	Academic Free License v2.1	http://opensource.linux-mirror.org/licenses/afl-2.1.txt
+AFL-3.0	current	Academic Free License v3.0	http://www.rosenlaw.com/AFL3.0.htm	https://opensource.org/licenses/afl-3.0
+Afmparse	current	Afmparse License	https://fedoraproject.org/wiki/Licensing/Afmparse
+AGPL-1.0	deprecated	Affero General Public License v1.0	http://www.affero.org/oagpl.html
+AGPL-1.0-only	current	Affero General Public License v1.0 only	http://www.affero.org/oagpl.html
+AGPL-1.0-or-later	current	Affero General Public License v1.0 or later	http://www.affero.org/oagpl.html
+AGPL-3.0	deprecated	GNU Affero General Public License v3.0	https://www.gnu.org/licenses/agpl.txt	https://opensource.org/licenses/AGPL-3.0
+AGPL-3.0-only	current	GNU Affero General Public License v3.0 only	https://www.gnu.org/licenses/agpl.txt	https://opensource.org/licenses/AGPL-3.0
+AGPL-3.0-or-later	current	GNU Affero General Public License v3.0 or later	https://www.gnu.org/licenses/agpl.txt	https://opensource.org/licenses/AGPL-3.0
+Aladdin	current	Aladdin Free Public License	http://pages.cs.wisc.edu/~ghost/doc/AFPL/6.01/Public.htm
+AMD-newlib	current	AMD newlib License	https://sourceware.org/git/?p=newlib-cygwin.git;a=blob;f=newlib/libc/sys/a29khif/_close.S;h=04f52ae00de1dafbd9055ad8d73c5c697a3aae7f;hb=HEAD
+AMDPLPA	current	AMD's plpa_map.c License	https://fedoraproject.org/wiki/Licensing/AMD_plpa_map_License
+AML	current	Apple MIT License	https://fedoraproject.org/wiki/Licensing/Apple_MIT_License
+AML-glslang	current	AML glslang variant License	https://github.com/KhronosGroup/glslang/blob/main/LICENSE.txt#L949	https://docs.omniverse.nvidia.com/install-guide/latest/common/licenses.html
+AMPAS	current	Academy of Motion Picture Arts and Sciences BSD	https://fedoraproject.org/wiki/Licensing/BSD#AMPASBSD
+ANTLR-PD	current	ANTLR Software Rights Notice	http://www.antlr2.org/license.html
+ANTLR-PD-fallback	current	ANTLR Software Rights Notice with license fallback	http://www.antlr2.org/license.html
+any-OSI	current	Any OSI License	https://metacpan.org/pod/Exporter::Tidy#LICENSE
+any-OSI-perl-modules	current	Any OSI License - Perl Modules	https://metacpan.org/release/JUERD/Exporter-Tidy-0.09/view/Tidy.pm#LICENSE	https://metacpan.org/pod/Qmail::Deliverable::Client#LICENSE	https://metacpan.org/pod/Net::MQTT::Simple#LICENSE
+Apache-1.0	current	Apache License 1.0	http://www.apache.org/licenses/LICENSE-1.0
+Apache-1.1	current	Apache License 1.1	http://apache.org/licenses/LICENSE-1.1	https://opensource.org/licenses/Apache-1.1
+Apache-2.0	current	Apache License 2.0	https://www.apache.org/licenses/LICENSE-2.0	https://opensource.org/licenses/Apache-2.0	https://opensource.org/license/apache-2-0
+APAFML	current	Adobe Postscript AFM License	https://fedoraproject.org/wiki/Licensing/AdobePostscriptAFM
+APL-1.0	current	Adaptive Public License 1.0	https://opensource.org/licenses/APL-1.0
+App-s2p	current	App::s2p License	https://fedoraproject.org/wiki/Licensing/App-s2p
+APSL-1.0	current	Apple Public Source License 1.0	https://fedoraproject.org/wiki/Licensing/Apple_Public_Source_License_1.0
+APSL-1.1	current	Apple Public Source License 1.1	http://www.opensource.apple.com/source/IOSerialFamily/IOSerialFamily-7/APPLE_LICENSE
+APSL-1.2	current	Apple Public Source License 1.2	http://www.samurajdata.se/opensource/mirror/licenses/apsl.php
+APSL-2.0	current	Apple Public Source License 2.0	http://www.opensource.apple.com/license/apsl/
+Arphic-1999	current	Arphic Public License	http://ftp.gnu.org/gnu/non-gnu/chinese-fonts-truetype/LICENSE
+Artistic-1.0	current	Artistic License 1.0	https://opensource.org/licenses/Artistic-1.0
+Artistic-1.0-cl8	current	Artistic License 1.0 w/clause 8	https://opensource.org/licenses/Artistic-1.0
+Artistic-1.0-Perl	current	Artistic License 1.0 (Perl)	http://dev.perl.org/licenses/artistic.html
+Artistic-2.0	current	Artistic License 2.0	http://www.perlfoundation.org/artistic_license_2_0	https://www.perlfoundation.org/artistic-license-20.html	https://opensource.org/licenses/artistic-license-2.0
+Artistic-dist	current	Artistic License 1.0 (dist)	https://github.com/pexip/os-perl/blob/833cf4c86cc465ccfc627ff16db67e783156a248/debian/copyright#L2720-L2845
+Aspell-RU	current	Aspell Russian License	https://ftp.gnu.org/gnu/aspell/dict/ru/aspell6-ru-0.99f7-1.tar.bz2
+ASWF-Digital-Assets-1.0	current	ASWF Digital Assets License version 1.0	https://github.com/AcademySoftwareFoundation/foundation/blob/main/digital_assets/aswf_digital_assets_license_v1.0.txt
+ASWF-Digital-Assets-1.1	current	ASWF Digital Assets License 1.1	https://github.com/AcademySoftwareFoundation/foundation/blob/main/digital_assets/aswf_digital_assets_license_v1.1.txt
+Baekmuk	current	Baekmuk License	https://fedoraproject.org/wiki/Licensing:Baekmuk?rd=Licensing/Baekmuk
+Bahyph	current	Bahyph License	https://fedoraproject.org/wiki/Licensing/Bahyph
+Barr	current	Barr License	https://fedoraproject.org/wiki/Licensing/Barr
+bcrypt-Solar-Designer	current	bcrypt Solar Designer License	https://github.com/bcrypt-ruby/bcrypt-ruby/blob/master/ext/mri/crypt_blowfish.c
+Beerware	current	Beerware License	https://fedoraproject.org/wiki/Licensing/Beerware	https://people.freebsd.org/~phk/
+Bitstream-Charter	current	Bitstream Charter Font License	https://fedoraproject.org/wiki/Licensing/Charter#License_Text	https://raw.githubusercontent.com/blackhole89/notekit/master/data/fonts/Charter%20license.txt
+Bitstream-Vera	current	Bitstream Vera Font License	https://web.archive.org/web/20080207013128/http://www.gnome.org/fonts/	https://docubrain.com/sites/default/files/licenses/bitstream-vera.html
+BitTorrent-1.0	current	BitTorrent Open Source License v1.0	http://sources.gentoo.org/cgi-bin/viewvc.cgi/gentoo-x86/licenses/BitTorrent?r1=1.1&r2=1.1.1.1&diff_format=s
+BitTorrent-1.1	current	BitTorrent Open Source License v1.1	http://directory.fsf.org/wiki/License:BitTorrentOSL1.1
+blessing	current	SQLite Blessing	https://www.sqlite.org/src/artifact/e33a4df7e32d742a?ln=4-9	https://sqlite.org/src/artifact/df5091916dbb40e6
+BlueOak-1.0.0	current	Blue Oak Model License 1.0.0	https://blueoakcouncil.org/license/1.0.0
+Boehm-GC	current	Boehm-Demers-Weiser GC License	https://fedoraproject.org/wiki/Licensing:MIT#Another_Minimal_variant_(found_in_libatomic_ops)	https://github.com/uim/libgcroots/blob/master/COPYING	https://github.com/ivmai/libatomic_ops/blob/master/LICENSE
+Boehm-GC-without-fee	current	Boehm-Demers-Weiser GC License (without fee)	https://github.com/MariaDB/server/blob/11.6/libmysqld/lib_sql.cc
+Borceux	current	Borceux license	https://fedoraproject.org/wiki/Licensing/Borceux
+Brian-Gladman-2-Clause	current	Brian Gladman 2-Clause License	https://github.com/krb5/krb5/blob/krb5-1.21.2-final/NOTICE#L140-L156	https://web.mit.edu/kerberos/krb5-1.21/doc/mitK5license.html
+Brian-Gladman-3-Clause	current	Brian Gladman 3-Clause License	https://github.com/SWI-Prolog/packages-clib/blob/master/sha1/brg_endian.h
+BSD-1-Clause	current	BSD 1-Clause License	https://svnweb.freebsd.org/base/head/include/ifaddrs.h?revision=326823
+BSD-2-Clause	current	BSD 2-Clause "Simplified" License	https://opensource.org/licenses/BSD-2-Clause
+BSD-2-Clause-Darwin	current	BSD 2-Clause - Ian Darwin variant	https://github.com/file/file/blob/master/COPYING
+BSD-2-Clause-first-lines	current	BSD 2-Clause - first lines requirement	https://github.com/krb5/krb5/blob/krb5-1.21.2-final/NOTICE#L664-L690	https://web.mit.edu/kerberos/krb5-1.21/doc/mitK5license.html
+BSD-2-Clause-FreeBSD	deprecated	BSD 2-Clause FreeBSD License	http://www.freebsd.org/copyright/freebsd-license.html
+BSD-2-Clause-NetBSD	deprecated	BSD 2-Clause NetBSD License	http://www.netbsd.org/about/redistribution.html#default
+BSD-2-Clause-Patent	current	BSD-2-Clause Plus Patent License	https://opensource.org/licenses/BSDplusPatent
+BSD-2-Clause-pkgconf-disclaimer	current	BSD 2-Clause pkgconf disclaimer variant	https://github.com/audacious-media-player/audacious/blob/master/src/audacious/main.cc	https://github.com/audacious-media-player/audacious/blob/master/COPYING
+BSD-2-Clause-Views	current	BSD 2-Clause with views sentence	http://www.freebsd.org/copyright/freebsd-license.html	https://people.freebsd.org/~ivoras/wine/patch-wine-nvidia.sh	https://github.com/protegeproject/protege/blob/master/license.txt
+BSD-3-Clause	current	BSD 3-Clause "New" or "Revised" License	https://opensource.org/licenses/BSD-3-Clause	https://www.eclipse.org/org/documents/edl-v10.php
+BSD-3-Clause-acpica	current	BSD 3-Clause acpica variant	https://github.com/acpica/acpica/blob/master/source/common/acfileio.c#L119
+BSD-3-Clause-Attribution	current	BSD with attribution	https://fedoraproject.org/wiki/Licensing/BSD_with_Attribution
+BSD-3-Clause-Clear	current	BSD 3-Clause Clear License	http://labs.metacarta.com/license-explanation.html#license
+BSD-3-Clause-flex	current	BSD 3-Clause Flex variant	https://github.com/westes/flex/blob/master/COPYING
+BSD-3-Clause-HP	current	Hewlett-Packard BSD variant license	https://github.com/zdohnal/hplip/blob/master/COPYING#L939
+BSD-3-Clause-LBNL	current	Lawrence Berkeley National Labs BSD variant license	https://fedoraproject.org/wiki/Licensing/LBNLBSD
+BSD-3-Clause-Modification	current	BSD 3-Clause Modification	https://fedoraproject.org/wiki/Licensing:BSD#Modification_Variant
+BSD-3-Clause-No-Military-License	current	BSD 3-Clause No Military License	https://gitlab.syncad.com/hive/dhive/-/blob/master/LICENSE	https://github.com/greymass/swift-eosio/blob/master/LICENSE
+BSD-3-Clause-No-Nuclear-License	current	BSD 3-Clause No Nuclear License	http://download.oracle.com/otn-pub/java/licenses/bsd.txt
+BSD-3-Clause-No-Nuclear-License-2014	current	BSD 3-Clause No Nuclear License 2014	https://java.net/projects/javaeetutorial/pages/BerkeleyLicense
+BSD-3-Clause-No-Nuclear-Warranty	current	BSD 3-Clause No Nuclear Warranty	https://jogamp.org/git/?p=gluegen.git;a=blob_plain;f=LICENSE.txt
+BSD-3-Clause-Open-MPI	current	BSD 3-Clause Open MPI variant	https://www.open-mpi.org/community/license.php	http://www.netlib.org/lapack/LICENSE.txt
+BSD-3-Clause-Sun	current	BSD 3-Clause Sun Microsystems	https://github.com/xmlark/msv/blob/b9316e2f2270bc1606952ea4939ec87fbba157f3/xsdlib/src/main/java/com/sun/msv/datatype/regexp/InternalImpl.java
+BSD-4-Clause	current	BSD 4-Clause "Original" or "Old" License	http://directory.fsf.org/wiki/License:BSD_4Clause
+BSD-4-Clause-Shortened	current	BSD 4 Clause Shortened	https://metadata.ftp-master.debian.org/changelogs//main/a/arpwatch/arpwatch_2.1a15-7_copyright
+BSD-4-Clause-UC	current	BSD-4-Clause (University of California-Specific)	http://www.freebsd.org/copyright/license.html
+BSD-4.3RENO	current	BSD 4.3 RENO License	https://sourceware.org/git/?p=binutils-gdb.git;a=blob;f=libiberty/strcasecmp.c;h=131d81c2ce7881fa48c363dc5bf5fb302c61ce0b;hb=HEAD	https://git.openldap.org/openldap/openldap/-/blob/master/COPYRIGHT#L55-63
+BSD-4.3TAHOE	current	BSD 4.3 TAHOE License	https://github.com/389ds/389-ds-base/blob/main/ldap/include/sysexits-compat.h#L15	https://git.savannah.gnu.org/cgit/indent.git/tree/doc/indent.texi?id=a74c6b4ee49397cf330b333da1042bffa60ed14f#n1788
+BSD-Advertising-Acknowledgement	current	BSD Advertising Acknowledgement License	https://github.com/python-excel/xlrd/blob/master/LICENSE#L33
+BSD-Attribution-HPND-disclaimer	current	BSD with Attribution and HPND disclaimer	https://github.com/cyrusimap/cyrus-sasl/blob/master/COPYING
+BSD-Inferno-Nettverk	current	BSD-Inferno-Nettverk	https://www.inet.no/dante/LICENSE
+BSD-Protection	current	BSD Protection License	https://fedoraproject.org/wiki/Licensing/BSD_Protection_License
+BSD-Source-beginning-file	current	BSD Source Code Attribution - beginning of file variant	https://github.com/lattera/freebsd/blob/master/sys/cam/cam.c#L4
+BSD-Source-Code	current	BSD Source Code Attribution	https://github.com/robbiehanson/CocoaHTTPServer/blob/master/LICENSE.txt
+BSD-Systemics	current	Systemics BSD variant license	https://metacpan.org/release/DPARIS/Crypt-DES-2.07/source/COPYRIGHT
+BSD-Systemics-W3Works	current	Systemics W3Works BSD variant license	https://metacpan.org/release/DPARIS/Crypt-Blowfish-2.14/source/COPYRIGHT#L7
+BSL-1.0	current	Boost Software License 1.0	http://www.boost.org/LICENSE_1_0.txt	https://opensource.org/licenses/BSL-1.0
+BUSL-1.1	current	Business Source License 1.1	https://mariadb.com/bsl11/
+bzip2-1.0.5	deprecated	bzip2 and libbzip2 License v1.0.5	https://sourceware.org/bzip2/1.0.5/bzip2-manual-1.0.5.html	http://bzip.org/1.0.5/bzip2-manual-1.0.5.html
+bzip2-1.0.6	current	bzip2 and libbzip2 License v1.0.6	https://sourceware.org/git/?p=bzip2.git;a=blob;f=LICENSE;hb=bzip2-1.0.6	http://bzip.org/1.0.5/bzip2-manual-1.0.5.html	https://sourceware.org/cgit/valgrind/tree/mpi/libmpiwrap.c
+C-UDA-1.0	current	Computational Use of Data Agreement v1.0	https://github.com/microsoft/Computational-Use-of-Data-Agreement/blob/master/C-UDA-1.0.md	https://cdla.dev/computational-use-of-data-agreement-v1-0/
+CAL-1.0	current	Cryptographic Autonomy License 1.0	http://cryptographicautonomylicense.com/license-text.html	https://opensource.org/licenses/CAL-1.0
+CAL-1.0-Combined-Work-Exception	current	Cryptographic Autonomy License 1.0 (Combined Work Exception)	http://cryptographicautonomylicense.com/license-text.html	https://opensource.org/licenses/CAL-1.0
+Caldera	current	Caldera License	http://www.lemis.com/grog/UNIX/ancient-source-all.pdf
+Caldera-no-preamble	current	Caldera License (without preamble)	https://github.com/apache/apr/blob/trunk/LICENSE#L298C6-L298C29
+Catharon	current	Catharon License	https://github.com/scummvm/scummvm/blob/v2.8.0/LICENSES/CatharonLicense.txt
+CATOSL-1.1	current	Computer Associates Trusted Open Source License 1.1	https://opensource.org/licenses/CATOSL-1.1
+CC-BY-1.0	current	Creative Commons Attribution 1.0 Generic	https://creativecommons.org/licenses/by/1.0/legalcode
+CC-BY-2.0	current	Creative Commons Attribution 2.0 Generic	https://creativecommons.org/licenses/by/2.0/legalcode
+CC-BY-2.5	current	Creative Commons Attribution 2.5 Generic	https://creativecommons.org/licenses/by/2.5/legalcode
+CC-BY-2.5-AU	current	Creative Commons Attribution 2.5 Australia	https://creativecommons.org/licenses/by/2.5/au/legalcode
+CC-BY-3.0	current	Creative Commons Attribution 3.0 Unported	https://creativecommons.org/licenses/by/3.0/legalcode
+CC-BY-3.0-AT	current	Creative Commons Attribution 3.0 Austria	https://creativecommons.org/licenses/by/3.0/at/legalcode
+CC-BY-3.0-AU	current	Creative Commons Attribution 3.0 Australia	https://creativecommons.org/licenses/by/3.0/au/legalcode
+CC-BY-3.0-DE	current	Creative Commons Attribution 3.0 Germany	https://creativecommons.org/licenses/by/3.0/de/legalcode
+CC-BY-3.0-IGO	current	Creative Commons Attribution 3.0 IGO	https://creativecommons.org/licenses/by/3.0/igo/legalcode
+CC-BY-3.0-NL	current	Creative Commons Attribution 3.0 Netherlands	https://creativecommons.org/licenses/by/3.0/nl/legalcode
+CC-BY-3.0-US	current	Creative Commons Attribution 3.0 United States	https://creativecommons.org/licenses/by/3.0/us/legalcode
+CC-BY-4.0	current	Creative Commons Attribution 4.0 International	https://creativecommons.org/licenses/by/4.0/legalcode
+CC-BY-NC-1.0	current	Creative Commons Attribution Non Commercial 1.0 Generic	https://creativecommons.org/licenses/by-nc/1.0/legalcode
+CC-BY-NC-2.0	current	Creative Commons Attribution Non Commercial 2.0 Generic	https://creativecommons.org/licenses/by-nc/2.0/legalcode
+CC-BY-NC-2.5	current	Creative Commons Attribution Non Commercial 2.5 Generic	https://creativecommons.org/licenses/by-nc/2.5/legalcode
+CC-BY-NC-3.0	current	Creative Commons Attribution Non Commercial 3.0 Unported	https://creativecommons.org/licenses/by-nc/3.0/legalcode
+CC-BY-NC-3.0-DE	current	Creative Commons Attribution Non Commercial 3.0 Germany	https://creativecommons.org/licenses/by-nc/3.0/de/legalcode
+CC-BY-NC-4.0	current	Creative Commons Attribution Non Commercial 4.0 International	https://creativecommons.org/licenses/by-nc/4.0/legalcode
+CC-BY-NC-ND-1.0	current	Creative Commons Attribution Non Commercial No Derivatives 1.0 Generic	https://creativecommons.org/licenses/by-nd-nc/1.0/legalcode
+CC-BY-NC-ND-2.0	current	Creative Commons Attribution Non Commercial No Derivatives 2.0 Generic	https://creativecommons.org/licenses/by-nc-nd/2.0/legalcode
+CC-BY-NC-ND-2.5	current	Creative Commons Attribution Non Commercial No Derivatives 2.5 Generic	https://creativecommons.org/licenses/by-nc-nd/2.5/legalcode
+CC-BY-NC-ND-3.0	current	Creative Commons Attribution Non Commercial No Derivatives 3.0 Unported	https://creativecommons.org/licenses/by-nc-nd/3.0/legalcode
+CC-BY-NC-ND-3.0-DE	current	Creative Commons Attribution Non Commercial No Derivatives 3.0 Germany	https://creativecommons.org/licenses/by-nc-nd/3.0/de/legalcode
+CC-BY-NC-ND-3.0-IGO	current	Creative Commons Attribution Non Commercial No Derivatives 3.0 IGO	https://creativecommons.org/licenses/by-nc-nd/3.0/igo/legalcode
+CC-BY-NC-ND-4.0	current	Creative Commons Attribution Non Commercial No Derivatives 4.0 International	https://creativecommons.org/licenses/by-nc-nd/4.0/legalcode
+CC-BY-NC-SA-1.0	current	Creative Commons Attribution Non Commercial Share Alike 1.0 Generic	https://creativecommons.org/licenses/by-nc-sa/1.0/legalcode
+CC-BY-NC-SA-2.0	current	Creative Commons Attribution Non Commercial Share Alike 2.0 Generic	https://creativecommons.org/licenses/by-nc-sa/2.0/legalcode
+CC-BY-NC-SA-2.0-DE	current	Creative Commons Attribution Non Commercial Share Alike 2.0 Germany	https://creativecommons.org/licenses/by-nc-sa/2.0/de/legalcode
+CC-BY-NC-SA-2.0-FR	current	Creative Commons Attribution-NonCommercial-ShareAlike 2.0 France	https://creativecommons.org/licenses/by-nc-sa/2.0/fr/legalcode
+CC-BY-NC-SA-2.0-UK	current	Creative Commons Attribution Non Commercial Share Alike 2.0 England and Wales	https://creativecommons.org/licenses/by-nc-sa/2.0/uk/legalcode
+CC-BY-NC-SA-2.5	current	Creative Commons Attribution Non Commercial Share Alike 2.5 Generic	https://creativecommons.org/licenses/by-nc-sa/2.5/legalcode
+CC-BY-NC-SA-3.0	current	Creative Commons Attribution Non Commercial Share Alike 3.0 Unported	https://creativecommons.org/licenses/by-nc-sa/3.0/legalcode
+CC-BY-NC-SA-3.0-DE	current	Creative Commons Attribution Non Commercial Share Alike 3.0 Germany	https://creativecommons.org/licenses/by-nc-sa/3.0/de/legalcode
+CC-BY-NC-SA-3.0-IGO	current	Creative Commons Attribution Non Commercial Share Alike 3.0 IGO	https://creativecommons.org/licenses/by-nc-sa/3.0/igo/legalcode
+CC-BY-NC-SA-4.0	current	Creative Commons Attribution Non Commercial Share Alike 4.0 International	https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode
+CC-BY-ND-1.0	current	Creative Commons Attribution No Derivatives 1.0 Generic	https://creativecommons.org/licenses/by-nd/1.0/legalcode
+CC-BY-ND-2.0	current	Creative Commons Attribution No Derivatives 2.0 Generic	https://creativecommons.org/licenses/by-nd/2.0/legalcode
+CC-BY-ND-2.5	current	Creative Commons Attribution No Derivatives 2.5 Generic	https://creativecommons.org/licenses/by-nd/2.5/legalcode
+CC-BY-ND-3.0	current	Creative Commons Attribution No Derivatives 3.0 Unported	https://creativecommons.org/licenses/by-nd/3.0/legalcode
+CC-BY-ND-3.0-DE	current	Creative Commons Attribution No Derivatives 3.0 Germany	https://creativecommons.org/licenses/by-nd/3.0/de/legalcode
+CC-BY-ND-4.0	current	Creative Commons Attribution No Derivatives 4.0 International	https://creativecommons.org/licenses/by-nd/4.0/legalcode
+CC-BY-SA-1.0	current	Creative Commons Attribution Share Alike 1.0 Generic	https://creativecommons.org/licenses/by-sa/1.0/legalcode
+CC-BY-SA-2.0	current	Creative Commons Attribution Share Alike 2.0 Generic	https://creativecommons.org/licenses/by-sa/2.0/legalcode
+CC-BY-SA-2.0-UK	current	Creative Commons Attribution Share Alike 2.0 England and Wales	https://creativecommons.org/licenses/by-sa/2.0/uk/legalcode
+CC-BY-SA-2.1-JP	current	Creative Commons Attribution Share Alike 2.1 Japan	https://creativecommons.org/licenses/by-sa/2.1/jp/legalcode
+CC-BY-SA-2.5	current	Creative Commons Attribution Share Alike 2.5 Generic	https://creativecommons.org/licenses/by-sa/2.5/legalcode
+CC-BY-SA-3.0	current	Creative Commons Attribution Share Alike 3.0 Unported	https://creativecommons.org/licenses/by-sa/3.0/legalcode
+CC-BY-SA-3.0-AT	current	Creative Commons Attribution Share Alike 3.0 Austria	https://creativecommons.org/licenses/by-sa/3.0/at/legalcode
+CC-BY-SA-3.0-DE	current	Creative Commons Attribution Share Alike 3.0 Germany	https://creativecommons.org/licenses/by-sa/3.0/de/legalcode
+CC-BY-SA-3.0-IGO	current	Creative Commons Attribution-ShareAlike 3.0 IGO	https://creativecommons.org/licenses/by-sa/3.0/igo/legalcode
+CC-BY-SA-4.0	current	Creative Commons Attribution Share Alike 4.0 International	https://creativecommons.org/licenses/by-sa/4.0/legalcode
+CC-PDDC	current	Creative Commons Public Domain Dedication and Certification	https://creativecommons.org/licenses/publicdomain/
+CC-PDM-1.0	current	Creative    Commons Public Domain Mark 1.0 Universal	https://creativecommons.org/publicdomain/mark/1.0/	https://creativecommons.org/share-your-work/cclicenses/
+CC-SA-1.0	current	Creative Commons Share Alike 1.0 Generic	https://creativecommons.org/licenses/sa/1.0/legalcode
+CC0-1.0	current	Creative Commons Zero v1.0 Universal	https://creativecommons.org/publicdomain/zero/1.0/legalcode
+CDDL-1.0	current	Common Development and Distribution License 1.0	https://opensource.org/licenses/cddl1
+CDDL-1.1	current	Common Development and Distribution License 1.1	http://glassfish.java.net/public/CDDL+GPL_1_1.html	https://javaee.github.io/glassfish/LICENSE
+CDL-1.0	current	Common Documentation License 1.0	http://www.opensource.apple.com/cdl/	https://fedoraproject.org/wiki/Licensing/Common_Documentation_License	https://www.gnu.org/licenses/license-list.html#ACDL
+CDLA-Permissive-1.0	current	Community Data License Agreement Permissive 1.0	https://cdla.io/permissive-1-0
+CDLA-Permissive-2.0	current	Community Data License Agreement Permissive 2.0	https://cdla.dev/permissive-2-0
+CDLA-Sharing-1.0	current	Community Data License Agreement Sharing 1.0	https://cdla.io/sharing-1-0
+CECILL-1.0	current	CeCILL Free Software License Agreement v1.0	http://www.cecill.info/licences/Licence_CeCILL_V1-fr.html
+CECILL-1.1	current	CeCILL Free Software License Agreement v1.1	http://www.cecill.info/licences/Licence_CeCILL_V1.1-US.html
+CECILL-2.0	current	CeCILL Free Software License Agreement v2.0	http://www.cecill.info/licences/Licence_CeCILL_V2-en.html
+CECILL-2.1	current	CeCILL Free Software License Agreement v2.1	http://www.cecill.info/licences/Licence_CeCILL_V2.1-en.html
+CECILL-B	current	CeCILL-B Free Software License Agreement	http://www.cecill.info/licences/Licence_CeCILL-B_V1-en.html
+CECILL-C	current	CeCILL-C Free Software License Agreement	http://www.cecill.info/licences/Licence_CeCILL-C_V1-en.html
+CERN-OHL-1.1	current	CERN Open Hardware Licence v1.1	https://www.ohwr.org/project/licenses/wikis/cern-ohl-v1.1
+CERN-OHL-1.2	current	CERN Open Hardware Licence v1.2	https://www.ohwr.org/project/licenses/wikis/cern-ohl-v1.2
+CERN-OHL-P-2.0	current	CERN Open Hardware Licence Version 2 - Permissive	https://www.ohwr.org/project/cernohl/wikis/Documents/CERN-OHL-version-2
+CERN-OHL-S-2.0	current	CERN Open Hardware Licence Version 2 - Strongly Reciprocal	https://www.ohwr.org/project/cernohl/wikis/Documents/CERN-OHL-version-2
+CERN-OHL-W-2.0	current	CERN Open Hardware Licence Version 2 - Weakly Reciprocal	https://www.ohwr.org/project/cernohl/wikis/Documents/CERN-OHL-version-2
+CFITSIO	current	CFITSIO License	https://heasarc.gsfc.nasa.gov/docs/software/fitsio/c/f_user/node9.html	https://heasarc.gsfc.nasa.gov/docs/software/ftools/fv/doc/license.html
+check-cvs	current	check-cvs License	http://cvs.savannah.gnu.org/viewvc/cvs/ccvs/contrib/check_cvs.in?revision=1.1.4.3&view=markup&pathrev=cvs1-11-23#l2
+checkmk	current	Checkmk License	https://github.com/libcheck/check/blob/master/checkmk/checkmk.in
+ClArtistic	current	Clarified Artistic License	http://gianluca.dellavedova.org/2011/01/03/clarified-artistic-license/	http://www.ncftp.com/ncftp/doc/LICENSE.txt
+Clips	current	Clips License	https://github.com/DrItanium/maya/blob/master/LICENSE.CLIPS
+CMU-Mach	current	CMU Mach License	https://www.cs.cmu.edu/~410/licenses.html
+CMU-Mach-nodoc	current	CMU    Mach - no notices-in-documentation variant	https://github.com/krb5/krb5/blob/krb5-1.21.2-final/NOTICE#L718-L728	https://web.mit.edu/kerberos/krb5-1.21/doc/mitK5license.html
+CNRI-Jython	current	CNRI Jython License	http://www.jython.org/license.html
+CNRI-Python	current	CNRI Python License	https://opensource.org/licenses/CNRI-Python
+CNRI-Python-GPL-Compatible	current	CNRI Python Open Source GPL Compatible License Agreement	http://www.python.org/download/releases/1.6.1/download_win/
+COIL-1.0	current	Copyfree Open Innovation License	https://coil.apotheon.org/plaintext/01.0.txt
+Community-Spec-1.0	current	Community Specification License 1.0	https://github.com/CommunitySpecification/1.0/blob/master/1._Community_Specification_License-v1.md
+Condor-1.1	current	Condor Public License v1.1	http://research.cs.wisc.edu/condor/license.html#condor	http://web.archive.org/web/20111123062036/http://research.cs.wisc.edu/condor/license.html#condor
+copyleft-next-0.3.0	current	copyleft-next 0.3.0	https://github.com/copyleft-next/copyleft-next/blob/master/Releases/copyleft-next-0.3.0
+copyleft-next-0.3.1	current	copyleft-next 0.3.1	https://github.com/copyleft-next/copyleft-next/blob/master/Releases/copyleft-next-0.3.1
+Cornell-Lossless-JPEG	current	Cornell Lossless JPEG License	https://android.googlesource.com/platform/external/dng_sdk/+/refs/heads/master/source/dng_lossless_jpeg.cpp#16	https://www.mssl.ucl.ac.uk/~mcrw/src/20050920/proto.h	https://gitlab.freedesktop.org/libopenraw/libopenraw/blob/master/lib/ljpegdecompressor.cpp#L32
+CPAL-1.0	current	Common Public Attribution License 1.0	https://opensource.org/licenses/CPAL-1.0
+CPL-1.0	current	Common Public License 1.0	https://opensource.org/licenses/CPL-1.0
+CPOL-1.02	current	Code Project Open License 1.02	http://www.codeproject.com/info/cpol10.aspx
+Cronyx	current	Cronyx License	https://gitlab.freedesktop.org/xorg/font/alias/-/blob/master/COPYING	https://gitlab.freedesktop.org/xorg/font/cronyx-cyrillic/-/blob/master/COPYING	https://gitlab.freedesktop.org/xorg/font/misc-cyrillic/-/blob/master/COPYING	https://gitlab.freedesktop.org/xorg/font/screen-cyrillic/-/blob/master/COPYING
+Crossword	current	Crossword License	https://fedoraproject.org/wiki/Licensing/Crossword
+CryptoSwift	current	CryptoSwift License	https://github.com/krzyzanowskim/CryptoSwift/blob/main/LICENSE
+CrystalStacker	current	CrystalStacker License	https://fedoraproject.org/wiki/Licensing:CrystalStacker?rd=Licensing/CrystalStacker
+CUA-OPL-1.0	current	CUA Office Public License v1.0	https://opensource.org/licenses/CUA-OPL-1.0
+Cube	current	Cube License	https://fedoraproject.org/wiki/Licensing/Cube
+curl	current	curl License	https://github.com/bagder/curl/blob/master/COPYING
+cve-tou	current	Common Vulnerability Enumeration ToU License	https://www.cve.org/Legal/TermsOfUse
+D-FSL-1.0	current	Deutsche Freie Software Lizenz	http://www.dipp.nrw.de/d-fsl/lizenzen/	http://www.dipp.nrw.de/d-fsl/index_html/lizenzen/de/D-FSL-1_0_de.txt	http://www.dipp.nrw.de/d-fsl/index_html/lizenzen/en/D-FSL-1_0_en.txt	https://www.hbz-nrw.de/produkte/open-access/lizenzen/dfsl	https://www.hbz-nrw.de/produkte/open-access/lizenzen/dfsl/deutsche-freie-software-lizenz	https://www.hbz-nrw.de/produkte/open-access/lizenzen/dfsl/german-free-software-license	https://www.hbz-nrw.de/produkte/open-access/lizenzen/dfsl/D-FSL-1_0_de.txt/at_download/file	https://www.hbz-nrw.de/produkte/open-access/lizenzen/dfsl/D-FSL-1_0_en.txt/at_download/file
+DEC-3-Clause	current	DEC 3-Clause License	https://gitlab.freedesktop.org/xorg/xserver/-/blob/master/COPYING?ref_type=heads#L239
+diffmark	current	diffmark license	https://fedoraproject.org/wiki/Licensing/diffmark
+DL-DE-BY-2.0	current	Data licence Germany – attribution – version 2.0	https://www.govdata.de/dl-de/by-2-0
+DL-DE-ZERO-2.0	current	Data licence Germany – zero – version 2.0	https://www.govdata.de/dl-de/zero-2-0
+DOC	current	DOC License	http://www.cs.wustl.edu/~schmidt/ACE-copying.html	https://www.dre.vanderbilt.edu/~schmidt/ACE-copying.html
+DocBook-DTD	current	DocBook DTD License	http://www.docbook.org/xml/simple/1.1/docbook-simple-1.1.zip
+DocBook-Schema	current	DocBook Schema License	https://github.com/docbook/xslt10-stylesheets/blob/efd62655c11cc8773708df7a843613fa1e932bf8/xsl/assembly/schema/docbook51b7.rnc
+DocBook-Stylesheet	current	DocBook Stylesheet License	http://www.docbook.org/xml/5.0/docbook-5.0.zip
+DocBook-XML	current	DocBook XML License	https://github.com/docbook/xslt10-stylesheets/blob/efd62655c11cc8773708df7a843613fa1e932bf8/xsl/COPYING#L27
+Dotseqn	current	Dotseqn License	https://fedoraproject.org/wiki/Licensing/Dotseqn
+DRL-1.0	current	Detection Rule License 1.0	https://github.com/Neo23x0/sigma/blob/master/LICENSE.Detection.Rules.md
+DRL-1.1	current	Detection Rule License 1.1	https://github.com/SigmaHQ/Detection-Rule-License/blob/6ec7fbde6101d101b5b5d1fcb8f9b69fbc76c04a/LICENSE.Detection.Rules.md
+DSDP	current	DSDP License	https://fedoraproject.org/wiki/Licensing/DSDP
+dtoa	current	David M. Gay dtoa License	https://github.com/SWI-Prolog/swipl-devel/blob/master/src/os/dtoa.c	https://sourceware.org/git/?p=newlib-cygwin.git;a=blob;f=newlib/libc/stdlib/mprec.h;hb=HEAD
+dvipdfm	current	dvipdfm License	https://fedoraproject.org/wiki/Licensing/dvipdfm
+ECL-1.0	current	Educational Community License v1.0	https://opensource.org/licenses/ECL-1.0
+ECL-2.0	current	Educational Community License v2.0	https://opensource.org/licenses/ECL-2.0
+EFL-1.0	current	Eiffel Forum License v1.0	http://www.eiffel-nice.org/license/forum.txt	https://opensource.org/licenses/EFL-1.0
+EFL-2.0	current	Eiffel Forum License v2.0	http://www.eiffel-nice.org/license/eiffel-forum-license-2.html	https://opensource.org/licenses/EFL-2.0
+eGenix	current	eGenix.com Public License 1.1.0	http://www.egenix.com/products/eGenix.com-Public-License-1.1.0.pdf	https://fedoraproject.org/wiki/Licensing/eGenix.com_Public_License_1.1.0
+Elastic-2.0	current	Elastic License 2.0	https://www.elastic.co/licensing/elastic-license	https://github.com/elastic/elasticsearch/blob/master/licenses/ELASTIC-LICENSE-2.0.txt
+Entessa	current	Entessa Public License v1.0	https://opensource.org/licenses/Entessa
+EPICS	current	EPICS Open License	https://epics.anl.gov/license/open.php
+EPL-1.0	current	Eclipse Public License 1.0	http://www.eclipse.org/legal/epl-v10.html	https://opensource.org/licenses/EPL-1.0
+EPL-2.0	current	Eclipse Public License 2.0	https://www.eclipse.org/legal/epl-2.0	https://www.opensource.org/licenses/EPL-2.0	https://www.eclipse.org/legal/epl-v20.html	https://projects.eclipse.org/license/epl-2.0
+ErlPL-1.1	current	Erlang Public License v1.1	http://www.erlang.org/EPLICENSE
+etalab-2.0	current	Etalab Open License 2.0	https://github.com/DISIC/politique-de-contribution-open-source/blob/master/LICENSE.pdf	https://raw.githubusercontent.com/DISIC/politique-de-contribution-open-source/master/LICENSE
+EUDatagrid	current	EU DataGrid Software License	http://eu-datagrid.web.cern.ch/eu-datagrid/license.html	https://opensource.org/licenses/EUDatagrid
+EUPL-1.0	current	European Union Public License 1.0	http://ec.europa.eu/idabc/en/document/7330.html	http://ec.europa.eu/idabc/servlets/Doc027f.pdf?id=31096
+EUPL-1.1	current	European Union Public License 1.1	https://joinup.ec.europa.eu/software/page/eupl/licence-eupl	https://joinup.ec.europa.eu/sites/default/files/custom-page/attachment/eupl1.1.-licence-en_0.pdf	https://opensource.org/licenses/EUPL-1.1
+EUPL-1.2	current	European Union Public License 1.2	https://joinup.ec.europa.eu/page/eupl-text-11-12	https://joinup.ec.europa.eu/sites/default/files/custom-page/attachment/eupl_v1.2_en.pdf	https://joinup.ec.europa.eu/sites/default/files/custom-page/attachment/2020-03/EUPL-1.2%20EN.txt	https://joinup.ec.europa.eu/sites/default/files/inline-files/EUPL%20v1_2%20EN(1).txt	http://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX:32017D0863	https://opensource.org/licenses/EUPL-1.2
+Eurosym	current	Eurosym License	https://fedoraproject.org/wiki/Licensing/Eurosym
+Fair	current	Fair License	https://web.archive.org/web/20150926120323/http://fairlicense.org/	https://opensource.org/licenses/Fair
+FBM	current	Fuzzy Bitmap License	https://github.com/SWI-Prolog/packages-xpce/blob/161a40cd82004f731ba48024f9d30af388a7edf5/src/img/gifwrite.c#L21-L26
+FDK-AAC	current	Fraunhofer FDK AAC Codec Library	https://fedoraproject.org/wiki/Licensing/FDK-AAC	https://directory.fsf.org/wiki/License:Fdk
+Ferguson-Twofish	current	Ferguson Twofish License	https://github.com/wernerd/ZRTPCPP/blob/6b3cd8e6783642292bad0c21e3e5e5ce45ff3e03/cryptcommon/twofish.c#L113C3-L127
+Frameworx-1.0	current	Frameworx Open License 1.0	https://opensource.org/licenses/Frameworx-1.0
+FreeBSD-DOC	current	FreeBSD Documentation License	https://www.freebsd.org/copyright/freebsd-doc-license/
+FreeImage	current	FreeImage Public License v1.0	http://freeimage.sourceforge.net/freeimage-license.txt
+FSFAP	current	FSF All Permissive License	https://www.gnu.org/prep/maintain/html_node/License-Notices-for-Other-Files.html
+FSFAP-no-warranty-disclaimer	current	FSF All Permissive License (without Warranty)	https://git.savannah.gnu.org/cgit/wget.git/tree/util/trunc.c?h=v1.21.3&id=40747a11e44ced5a8ac628a41f879ced3e2ebce9#n6
+FSFUL	current	FSF Unlimited License	https://fedoraproject.org/wiki/Licensing/FSF_Unlimited_License
+FSFULLR	current	FSF Unlimited License (with License Retention)	https://fedoraproject.org/wiki/Licensing/FSF_Unlimited_License#License_Retention_Variant
+FSFULLRSD	current	FSF Unlimited License (with License Retention and Short Disclaimer)	https://git.savannah.gnu.org/cgit/gnulib.git/tree/modules/COPYING?id=7b08932179d0d6b017f7df01a2ddf6e096b038e3
+FSFULLRWD	current	FSF Unlimited License (With License Retention and Warranty Disclaimer)	https://lists.gnu.org/archive/html/autoconf/2012-04/msg00061.html
+FSL-1.1-ALv2	current	Functional Source License, Version 1.1, ALv2 Future License	https://fsl.software/FSL-1.1-ALv2.template.md
+FSL-1.1-MIT	current	Functional Source License, Version 1.1, MIT Future License	https://fsl.software/FSL-1.1-MIT.template.md
+FTL	current	Freetype Project License	http://freetype.fis.uniroma2.it/FTL.TXT	http://git.savannah.gnu.org/cgit/freetype/freetype2.git/tree/docs/FTL.TXT	http://gitlab.freedesktop.org/freetype/freetype/-/raw/master/docs/FTL.TXT
+Furuseth	current	Furuseth License	https://git.openldap.org/openldap/openldap/-/blob/master/COPYRIGHT?ref_type=heads#L39-51
+fwlw	current	fwlw License	https://mirrors.nic.cz/tex-archive/macros/latex/contrib/fwlw/README
+Game-Programming-Gems	current	Game Programming Gems License	https://github.com/OGRECave/ogre/blob/master/OgreMain/include/OgreSingleton.h#L28C3-L35C46
+GCR-docs	current	Gnome GCR Documentation License	https://github.com/GNOME/gcr/blob/master/docs/COPYING
+GD	current	GD License	https://libgd.github.io/manuals/2.3.0/files/license-txt.html
+generic-xts	current	Generic XTS License	https://github.com/mhogomchungu/zuluCrypt/blob/master/external_libraries/tcplay/generic_xts.c
+GFDL-1.1	deprecated	GNU Free Documentation License v1.1	https://www.gnu.org/licenses/old-licenses/fdl-1.1.txt
+GFDL-1.1-invariants-only	current	GNU Free Documentation License v1.1 only - invariants	https://www.gnu.org/licenses/old-licenses/fdl-1.1.txt
+GFDL-1.1-invariants-or-later	current	GNU Free Documentation License v1.1 or later - invariants	https://www.gnu.org/licenses/old-licenses/fdl-1.1.txt
+GFDL-1.1-no-invariants-only	current	GNU Free Documentation License v1.1 only - no invariants	https://www.gnu.org/licenses/old-licenses/fdl-1.1.txt
+GFDL-1.1-no-invariants-or-later	current	GNU Free Documentation License v1.1 or later - no invariants	https://www.gnu.org/licenses/old-licenses/fdl-1.1.txt
+GFDL-1.1-only	current	GNU Free Documentation License v1.1 only	https://www.gnu.org/licenses/old-licenses/fdl-1.1.txt
+GFDL-1.1-or-later	current	GNU Free Documentation License v1.1 or later	https://www.gnu.org/licenses/old-licenses/fdl-1.1.txt
+GFDL-1.2	deprecated	GNU Free Documentation License v1.2	https://www.gnu.org/licenses/old-licenses/fdl-1.2.txt
+GFDL-1.2-invariants-only	current	GNU Free Documentation License v1.2 only - invariants	https://www.gnu.org/licenses/old-licenses/fdl-1.2.txt
+GFDL-1.2-invariants-or-later	current	GNU Free Documentation License v1.2 or later - invariants	https://www.gnu.org/licenses/old-licenses/fdl-1.2.txt
+GFDL-1.2-no-invariants-only	current	GNU Free Documentation License v1.2 only - no invariants	https://www.gnu.org/licenses/old-licenses/fdl-1.2.txt
+GFDL-1.2-no-invariants-or-later	current	GNU Free Documentation License v1.2 or later - no invariants	https://www.gnu.org/licenses/old-licenses/fdl-1.2.txt
+GFDL-1.2-only	current	GNU Free Documentation License v1.2 only	https://www.gnu.org/licenses/old-licenses/fdl-1.2.txt
+GFDL-1.2-or-later	current	GNU Free Documentation License v1.2 or later	https://www.gnu.org/licenses/old-licenses/fdl-1.2.txt
+GFDL-1.3	deprecated	GNU Free Documentation License v1.3	https://www.gnu.org/licenses/fdl-1.3.txt
+GFDL-1.3-invariants-only	current	GNU Free Documentation License v1.3 only - invariants	https://www.gnu.org/licenses/fdl-1.3.txt
+GFDL-1.3-invariants-or-later	current	GNU Free Documentation License v1.3 or later - invariants	https://www.gnu.org/licenses/fdl-1.3.txt
+GFDL-1.3-no-invariants-only	current	GNU Free Documentation License v1.3 only - no invariants	https://www.gnu.org/licenses/fdl-1.3.txt
+GFDL-1.3-no-invariants-or-later	current	GNU Free Documentation License v1.3 or later - no invariants	https://www.gnu.org/licenses/fdl-1.3.txt
+GFDL-1.3-only	current	GNU Free Documentation License v1.3 only	https://www.gnu.org/licenses/fdl-1.3.txt
+GFDL-1.3-or-later	current	GNU Free Documentation License v1.3 or later	https://www.gnu.org/licenses/fdl-1.3.txt
+Giftware	current	Giftware License	http://liballeg.org/license.html#allegro-4-the-giftware-license
+GL2PS	current	GL2PS License	http://www.geuz.org/gl2ps/COPYING.GL2PS
+Glide	current	3dfx Glide License	http://www.users.on.net/~triforce/glidexp/COPYING.txt
+Glulxe	current	Glulxe License	https://fedoraproject.org/wiki/Licensing/Glulxe
+GLWTPL	current	Good Luck With That Public License	https://github.com/me-shaon/GLWTPL/commit/da5f6bc734095efbacb442c0b31e33a65b9d6e85
+gnuplot	current	gnuplot License	https://fedoraproject.org/wiki/Licensing/Gnuplot
+GPL-1.0	deprecated	GNU General Public License v1.0 only	https://www.gnu.org/licenses/old-licenses/gpl-1.0-standalone.html
+GPL-1.0+	deprecated	GNU General Public License v1.0 or later	https://www.gnu.org/licenses/old-licenses/gpl-1.0-standalone.html
+GPL-1.0-only	current	GNU General Public License v1.0 only	https://www.gnu.org/licenses/old-licenses/gpl-1.0-standalone.html
+GPL-1.0-or-later	current	GNU General Public License v1.0 or later	https://www.gnu.org/licenses/old-licenses/gpl-1.0-standalone.html
+GPL-2.0	deprecated	GNU General Public License v2.0 only	https://www.gnu.org/licenses/old-licenses/gpl-2.0-standalone.html	https://opensource.org/licenses/GPL-2.0
+GPL-2.0+	deprecated	GNU General Public License v2.0 or later	https://www.gnu.org/licenses/old-licenses/gpl-2.0-standalone.html	https://opensource.org/licenses/GPL-2.0
+GPL-2.0-only	current	GNU General Public License v2.0 only	https://www.gnu.org/licenses/old-licenses/gpl-2.0-standalone.html	https://www.gnu.org/licenses/old-licenses/gpl-2.0.txt	https://opensource.org/licenses/GPL-2.0	https://github.com/openjdk/jdk/blob/6162e2c5213c5dd7c1127fd9616b543efa898962/LICENSE
+GPL-2.0-or-later	current	GNU General Public License v2.0 or later	https://www.gnu.org/licenses/old-licenses/gpl-2.0-standalone.html	https://opensource.org/licenses/GPL-2.0	https://github.com/openjdk/jdk/blob/6162e2c5213c5dd7c1127fd9616b543efa898962/LICENSE
+GPL-3.0	deprecated	GNU General Public License v3.0 only	https://www.gnu.org/licenses/gpl-3.0-standalone.html	https://opensource.org/licenses/GPL-3.0
+GPL-3.0+	deprecated	GNU General Public License v3.0 or later	https://www.gnu.org/licenses/gpl-3.0-standalone.html	https://opensource.org/licenses/GPL-3.0
+GPL-3.0-only	current	GNU General Public License v3.0 only	https://www.gnu.org/licenses/gpl-3.0-standalone.html	https://opensource.org/licenses/GPL-3.0
+GPL-3.0-or-later	current	GNU General Public License v3.0 or later	https://www.gnu.org/licenses/gpl-3.0-standalone.html	https://opensource.org/licenses/GPL-3.0
+Graphics-Gems	current	Graphics Gems License	https://github.com/erich666/GraphicsGems/blob/master/LICENSE.md
+gSOAP-1.3b	current	gSOAP Public License v1.3b	http://www.cs.fsu.edu/~engelen/license.html
+gtkbook	current	gtkbook License	https://github.com/slogan621/gtkbook	https://github.com/oetiker/rrdtool-1.x/blob/master/src/plbasename.c#L8-L11
+Gutmann	current	Gutmann License	https://www.cs.auckland.ac.nz/~pgut001/dumpasn1.c
+HaskellReport	current	Haskell Language Report License	https://fedoraproject.org/wiki/Licensing/Haskell_Language_Report_License
+HDF5	current	HDF5 License	https://github.com/HDFGroup/hdf5/?tab=License-1-ov-file#readme
+hdparm	current	hdparm License	https://github.com/Distrotech/hdparm/blob/4517550db29a91420fb2b020349523b1b4512df2/LICENSE.TXT
+HIDAPI	current	HIDAPI License	https://github.com/signal11/hidapi/blob/master/LICENSE-orig.txt
+Hippocratic-2.1	current	Hippocratic License 2.1	https://firstdonoharm.dev/version/2/1/license.html	https://github.com/EthicalSource/hippocratic-license/blob/58c0e646d64ff6fbee275bfe2b9492f914e3ab2a/LICENSE.txt
+HP-1986	current	Hewlett-Packard 1986 License	https://sourceware.org/git/?p=newlib-cygwin.git;a=blob;f=newlib/libc/machine/hppa/memchr.S;h=1cca3e5e8867aa4bffef1f75a5c1bba25c0c441e;hb=HEAD#l2
+HP-1989	current	Hewlett-Packard 1989 License	https://github.com/bleargh45/Data-UUID/blob/master/LICENSE
+HPND	current	Historical Permission Notice and Disclaimer	https://opensource.org/licenses/HPND	http://lists.opensource.org/pipermail/license-discuss_lists.opensource.org/2002-November/006304.html
+HPND-DEC	current	Historical Permission Notice and Disclaimer - DEC variant	https://gitlab.freedesktop.org/xorg/app/xkbcomp/-/blob/master/COPYING?ref_type=heads#L69
+HPND-doc	current	Historical Permission Notice and Disclaimer - documentation variant	https://gitlab.freedesktop.org/xorg/lib/libxext/-/blob/master/COPYING?ref_type=heads#L185-197	https://gitlab.freedesktop.org/xorg/lib/libxtst/-/blob/master/COPYING?ref_type=heads#L70-77
+HPND-doc-sell	current	Historical Permission Notice and Disclaimer - documentation sell variant	https://gitlab.freedesktop.org/xorg/lib/libxtst/-/blob/master/COPYING?ref_type=heads#L108-117	https://gitlab.freedesktop.org/xorg/lib/libxext/-/blob/master/COPYING?ref_type=heads#L153-162
+HPND-export-US	current	HPND with US Government export control warning	https://www.kermitproject.org/ck90.html#source
+HPND-export-US-acknowledgement	current	HPND with US Government export control warning and acknowledgment	https://github.com/krb5/krb5/blob/krb5-1.21.2-final/NOTICE#L831-L852	https://web.mit.edu/kerberos/krb5-1.21/doc/mitK5license.html
+HPND-export-US-modify	current	HPND with US Government export control warning and modification rqmt	https://github.com/krb5/krb5/blob/krb5-1.21.2-final/NOTICE#L1157-L1182	https://github.com/pythongssapi/k5test/blob/v0.10.3/K5TEST-LICENSE.txt
+HPND-export2-US	current	HPND with US Government export control and 2 disclaimers	https://github.com/krb5/krb5/blob/krb5-1.21.2-final/NOTICE#L111-L133	https://web.mit.edu/kerberos/krb5-1.21/doc/mitK5license.html
+HPND-Fenneberg-Livingston	current	Historical Permission Notice and Disclaimer - Fenneberg-Livingston variant	https://github.com/FreeRADIUS/freeradius-client/blob/master/COPYRIGHT#L32	https://github.com/radcli/radcli/blob/master/COPYRIGHT#L34
+HPND-INRIA-IMAG	current	Historical Permission Notice and Disclaimer    - INRIA-IMAG variant	https://github.com/ppp-project/ppp/blob/master/pppd/ipv6cp.c#L75-L83
+HPND-Intel	current	Historical Permission Notice and Disclaimer - Intel variant	https://sourceware.org/git/?p=newlib-cygwin.git;a=blob;f=newlib/libc/machine/i960/memcpy.S;hb=HEAD
+HPND-Kevlin-Henney	current	Historical Permission Notice and Disclaimer - Kevlin Henney variant	https://github.com/mruby/mruby/blob/83d12f8d52522cdb7c8cc46fad34821359f453e6/mrbgems/mruby-dir/src/Win/dirent.c#L127-L140
+HPND-Markus-Kuhn	current	Historical Permission Notice and Disclaimer - Markus Kuhn variant	https://www.cl.cam.ac.uk/~mgk25/ucs/wcwidth.c	https://sourceware.org/git/?p=binutils-gdb.git;a=blob;f=readline/readline/support/wcwidth.c;h=0f5ec995796f4813abbcf4972aec0378ab74722a;hb=HEAD#l55
+HPND-merchantability-variant	current	Historical Permission Notice and Disclaimer - merchantability variant	https://sourceware.org/git/?p=newlib-cygwin.git;a=blob;f=newlib/libc/misc/fini.c;hb=HEAD
+HPND-MIT-disclaimer	current	Historical Permission Notice and Disclaimer with MIT disclaimer	https://metacpan.org/release/NLNETLABS/Net-DNS-SEC-1.22/source/LICENSE
+HPND-Netrek	current	Historical Permission Notice and Disclaimer - Netrek variant
+HPND-Pbmplus	current	Historical Permission Notice and Disclaimer - Pbmplus variant	https://sourceforge.net/p/netpbm/code/HEAD/tree/super_stable/netpbm.c#l8
+HPND-sell-MIT-disclaimer-xserver	current	Historical Permission Notice and Disclaimer - sell xserver variant with MIT disclaimer	https://gitlab.freedesktop.org/xorg/xserver/-/blob/master/COPYING?ref_type=heads#L1781
+HPND-sell-regexpr	current	Historical Permission Notice and Disclaimer - sell regexpr variant	https://gitlab.com/bacula-org/bacula/-/blob/Branch-11.0/bacula/LICENSE-FOSS?ref_type=heads#L245
+HPND-sell-variant	current	Historical Permission Notice and Disclaimer - sell variant	https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git/tree/net/sunrpc/auth_gss/gss_generic_token.c?h=v4.19	https://github.com/kfish/xsel/blob/master/COPYING
+HPND-sell-variant-MIT-disclaimer	current	HPND sell variant with MIT disclaimer	https://github.com/sigmavirus24/x11-ssh-askpass/blob/master/README
+HPND-sell-variant-MIT-disclaimer-rev	current	HPND sell variant with MIT disclaimer - reverse	https://github.com/sigmavirus24/x11-ssh-askpass/blob/master/dynlist.c
+HPND-UC	current	Historical Permission Notice and Disclaimer - University of California variant	https://core.tcl-lang.org/tk/file?name=compat/unistd.h
+HPND-UC-export-US	current	Historical Permission Notice and Disclaimer - University of California, US export warning	https://github.com/RTimothyEdwards/magic/blob/master/LICENSE
+HTMLTIDY	current	HTML Tidy License	https://github.com/htacg/tidy-html5/blob/next/README/LICENSE.md
+IBM-pibs	current	IBM PowerPC Initialization and Boot Software	http://git.denx.de/?p=u-boot.git;a=blob;f=arch/powerpc/cpu/ppc4xx/miiphy.c;h=297155fdafa064b955e53e9832de93bfb0cfb85b;hb=9fab4bf4cc077c21e43941866f3f2c196f28670d
+ICU	current	ICU License	http://source.icu-project.org/repos/icu/icu/trunk/license.html
+IEC-Code-Components-EULA	current	IEC    Code Components End-user licence agreement	https://www.iec.ch/webstore/custserv/pdf/CC-EULA.pdf	https://www.iec.ch/CCv1	https://www.iec.ch/copyright
+IJG	current	Independent JPEG Group License	http://dev.w3.org/cvsweb/Amaya/libjpeg/Attic/README?rev=1.2
+IJG-short	current	Independent JPEG Group License - short	https://sourceforge.net/p/xmedcon/code/ci/master/tree/libs/ljpg/
+ImageMagick	current	ImageMagick License	http://www.imagemagick.org/script/license.php
+iMatix	current	iMatix Standard Function Library Agreement	http://legacy.imatix.com/html/sfl/sfl4.htm#license
+Imlib2	current	Imlib2 License	http://trac.enlightenment.org/e/browser/trunk/imlib2/COPYING	https://git.enlightenment.org/legacy/imlib2.git/tree/COPYING
+Info-ZIP	current	Info-ZIP License	http://www.info-zip.org/license.html
+Inner-Net-2.0	current	Inner Net License v2.0	https://fedoraproject.org/wiki/Licensing/Inner_Net_License	https://sourceware.org/git/?p=glibc.git;a=blob;f=LICENSES;h=530893b1dc9ea00755603c68fb36bd4fc38a7be8;hb=HEAD#l207
+InnoSetup	current	Inno Setup License	https://github.com/jrsoftware/issrc/blob/HEAD/license.txt
+Intel	current	Intel Open Source License	https://opensource.org/licenses/Intel
+Intel-ACPI	current	Intel ACPI Software License Agreement	https://fedoraproject.org/wiki/Licensing/Intel_ACPI_Software_License_Agreement
+Interbase-1.0	current	Interbase Public License v1.0	https://web.archive.org/web/20060319014854/http://info.borland.com/devsupport/interbase/opensource/IPL.html
+IPA	current	IPA Font License	https://opensource.org/licenses/IPA
+IPL-1.0	current	IBM Public License v1.0	https://opensource.org/licenses/IPL-1.0
+ISC	current	ISC License	https://www.isc.org/licenses/	https://www.isc.org/downloads/software-support-policy/isc-license/	https://opensource.org/licenses/ISC
+ISC-Veillard	current	ISC Veillard variant	https://raw.githubusercontent.com/GNOME/libxml2/4c2e7c651f6c2f0d1a74f350cbda95f7df3e7017/hash.c	https://github.com/GNOME/libxml2/blob/master/dict.c	https://sourceforge.net/p/ctrio/git/ci/master/tree/README
+Jam	current	Jam License	https://www.boost.org/doc/libs/1_35_0/doc/html/jam.html	https://web.archive.org/web/20160330173339/https://swarm.workshop.perforce.com/files/guest/perforce_software/jam/src/README
+JasPer-2.0	current	JasPer License	http://www.ece.uvic.ca/~mdadams/jasper/LICENSE
+jove	current	Jove License	https://github.com/jonmacs/jove/blob/4_17/LICENSE
+JPL-image	current	JPL Image Use Policy	https://www.jpl.nasa.gov/jpl-image-use-policy
+JPNIC	current	Japan Network Information Center License	https://gitlab.isc.org/isc-projects/bind9/blob/master/COPYRIGHT#L366
+JSON	current	JSON License	http://www.json.org/license.html
+Kastrup	current	Kastrup License	https://ctan.math.utah.edu/ctan/tex-archive/macros/generic/kastrup/binhex.dtx
+Kazlib	current	Kazlib License	http://git.savannah.gnu.org/cgit/kazlib.git/tree/except.c?id=0062df360c2d17d57f6af19b0e444c51feb99036
+Knuth-CTAN	current	Knuth CTAN License	https://ctan.org/license/knuth
+LAL-1.2	current	Licence Art Libre 1.2	http://artlibre.org/licence/lal/licence-art-libre-12/
+LAL-1.3	current	Licence Art Libre 1.3	https://artlibre.org/
+Latex2e	current	Latex2e License	https://fedoraproject.org/wiki/Licensing/Latex2e
+Latex2e-translated-notice	current	Latex2e with translated notice permission	https://git.savannah.gnu.org/cgit/indent.git/tree/doc/indent.texi?id=a74c6b4ee49397cf330b333da1042bffa60ed14f#n74
+Leptonica	current	Leptonica License	https://fedoraproject.org/wiki/Licensing/Leptonica
+LGPL-2.0	deprecated	GNU Library General Public License v2 only	https://www.gnu.org/licenses/old-licenses/lgpl-2.0-standalone.html
+LGPL-2.0+	deprecated	GNU Library General Public License v2 or later	https://www.gnu.org/licenses/old-licenses/lgpl-2.0-standalone.html
+LGPL-2.0-only	current	GNU Library General Public License v2 only	https://www.gnu.org/licenses/old-licenses/lgpl-2.0-standalone.html
+LGPL-2.0-or-later	current	GNU Library General Public License v2 or later	https://www.gnu.org/licenses/old-licenses/lgpl-2.0-standalone.html
+LGPL-2.1	deprecated	GNU Lesser General Public License v2.1 only	https://www.gnu.org/licenses/old-licenses/lgpl-2.1-standalone.html	https://opensource.org/licenses/LGPL-2.1
+LGPL-2.1+	deprecated	GNU Lesser General Public License v2.1 or later	https://www.gnu.org/licenses/old-licenses/lgpl-2.1-standalone.html	https://opensource.org/licenses/LGPL-2.1
+LGPL-2.1-only	current	GNU Lesser General Public License v2.1 only	https://www.gnu.org/licenses/old-licenses/lgpl-2.1-standalone.html	https://opensource.org/licenses/LGPL-2.1
+LGPL-2.1-or-later	current	GNU Lesser General Public License v2.1 or later	https://www.gnu.org/licenses/old-licenses/lgpl-2.1-standalone.html	https://opensource.org/licenses/LGPL-2.1
+LGPL-3.0	deprecated	GNU Lesser General Public License v3.0 only	https://www.gnu.org/licenses/lgpl-3.0-standalone.html	https://www.gnu.org/licenses/lgpl+gpl-3.0.txt	https://opensource.org/licenses/LGPL-3.0
+LGPL-3.0+	deprecated	GNU Lesser General Public License v3.0 or later	https://www.gnu.org/licenses/lgpl-3.0-standalone.html	https://www.gnu.org/licenses/lgpl+gpl-3.0.txt	https://opensource.org/licenses/LGPL-3.0
+LGPL-3.0-only	current	GNU Lesser General Public License v3.0 only	https://www.gnu.org/licenses/lgpl-3.0-standalone.html	https://www.gnu.org/licenses/lgpl+gpl-3.0.txt	https://opensource.org/licenses/LGPL-3.0
+LGPL-3.0-or-later	current	GNU Lesser General Public License v3.0 or later	https://www.gnu.org/licenses/lgpl-3.0-standalone.html	https://www.gnu.org/licenses/lgpl+gpl-3.0.txt	https://opensource.org/licenses/LGPL-3.0
+LGPLLR	current	Lesser General Public License For Linguistic Resources	http://www-igm.univ-mlv.fr/~unitex/lgpllr.html
+Libpng	current	libpng License	http://www.libpng.org/pub/png/src/libpng-LICENSE.txt
+libpng-1.6.35	current	PNG Reference Library License v1 (for libpng 0.5 through 1.6.35)	http://www.libpng.org/pub/png/src/libpng-LICENSE.txt
+libpng-2.0	current	PNG Reference Library version 2	http://www.libpng.org/pub/png/src/libpng-LICENSE.txt
+libselinux-1.0	current	libselinux public domain notice	https://github.com/SELinuxProject/selinux/blob/master/libselinux/LICENSE
+libtiff	current	libtiff License	https://fedoraproject.org/wiki/Licensing/libtiff
+libutil-David-Nugent	current	libutil David Nugent License	http://web.mit.edu/freebsd/head/lib/libutil/login_ok.3	https://cgit.freedesktop.org/libbsd/tree/man/setproctitle.3bsd
+LiLiQ-P-1.1	current	Licence Libre du Québec – Permissive version 1.1	https://forge.gouv.qc.ca/licence/fr/liliq-v1-1/	http://opensource.org/licenses/LiLiQ-P-1.1
+LiLiQ-R-1.1	current	Licence Libre du Québec – Réciprocité version 1.1	https://www.forge.gouv.qc.ca/participez/licence-logicielle/licence-libre-du-quebec-liliq-en-francais/licence-libre-du-quebec-reciprocite-liliq-r-v1-1/	http://opensource.org/licenses/LiLiQ-R-1.1
+LiLiQ-Rplus-1.1	current	Licence Libre du Québec – Réciprocité forte version 1.1	https://www.forge.gouv.qc.ca/participez/licence-logicielle/licence-libre-du-quebec-liliq-en-francais/licence-libre-du-quebec-reciprocite-forte-liliq-r-v1-1/	http://opensource.org/licenses/LiLiQ-Rplus-1.1
+Linux-man-pages-1-para	current	Linux man-pages - 1 paragraph	https://git.kernel.org/pub/scm/docs/man-pages/man-pages.git/tree/man2/getcpu.2#n4
+Linux-man-pages-copyleft	current	Linux man-pages Copyleft	https://www.kernel.org/doc/man-pages/licenses.html
+Linux-man-pages-copyleft-2-para	current	Linux man-pages Copyleft - 2 paragraphs	https://git.kernel.org/pub/scm/docs/man-pages/man-pages.git/tree/man2/move_pages.2#n5	https://git.kernel.org/pub/scm/docs/man-pages/man-pages.git/tree/man2/migrate_pages.2#n8
+Linux-man-pages-copyleft-var	current	Linux man-pages Copyleft Variant	https://git.kernel.org/pub/scm/docs/man-pages/man-pages.git/tree/man2/set_mempolicy.2#n5
+Linux-OpenIB	current	Linux Kernel Variant of OpenIB.org license	https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git/tree/drivers/infiniband/core/sa.h
+LOOP	current	Common Lisp LOOP License	https://gitlab.com/embeddable-common-lisp/ecl/-/blob/develop/src/lsp/loop.lsp	http://git.savannah.gnu.org/cgit/gcl.git/tree/gcl/lsp/gcl_loop.lsp?h=Version_2_6_13pre	https://sourceforge.net/p/sbcl/sbcl/ci/master/tree/src/code/loop.lisp	https://github.com/cl-adams/adams/blob/master/LICENSE.md	https://github.com/blakemcbride/eclipse-lisp/blob/master/lisp/loop.lisp	https://gitlab.common-lisp.net/cmucl/cmucl/-/blob/master/src/code/loop.lisp
+LPD-document	current	LPD Documentation License	https://github.com/Cyan4973/xxHash/blob/dev/doc/xxhash_spec.md	https://www.ietf.org/rfc/rfc1952.txt
+LPL-1.0	current	Lucent Public License Version 1.0	https://opensource.org/licenses/LPL-1.0
+LPL-1.02	current	Lucent Public License v1.02	http://plan9.bell-labs.com/plan9/license.html	https://opensource.org/licenses/LPL-1.02
+LPPL-1.0	current	LaTeX Project Public License v1.0	http://www.latex-project.org/lppl/lppl-1-0.txt
+LPPL-1.1	current	LaTeX Project Public License v1.1	http://www.latex-project.org/lppl/lppl-1-1.txt
+LPPL-1.2	current	LaTeX Project Public License v1.2	http://www.latex-project.org/lppl/lppl-1-2.txt
+LPPL-1.3a	current	LaTeX Project Public License v1.3a	http://www.latex-project.org/lppl/lppl-1-3a.txt
+LPPL-1.3c	current	LaTeX Project Public License v1.3c	http://www.latex-project.org/lppl/lppl-1-3c.txt	https://opensource.org/licenses/LPPL-1.3c
+lsof	current	lsof License	https://github.com/lsof-org/lsof/blob/master/COPYING
+Lucida-Bitmap-Fonts	current	Lucida Bitmap Fonts License	https://gitlab.freedesktop.org/xorg/font/bh-100dpi/-/blob/master/COPYING?ref_type=heads
+LZMA-SDK-9.11-to-9.20	current	LZMA SDK License (versions 9.11 to 9.20)	https://www.7-zip.org/sdk.html	https://sourceforge.net/projects/sevenzip/files/LZMA%20SDK/
+LZMA-SDK-9.22	current	LZMA SDK License (versions 9.22 and beyond)	https://www.7-zip.org/sdk.html	https://sourceforge.net/projects/sevenzip/files/LZMA%20SDK/
+Mackerras-3-Clause	current	Mackerras 3-Clause License	https://github.com/ppp-project/ppp/blob/master/pppd/chap_ms.c#L6-L28
+Mackerras-3-Clause-acknowledgment	current	Mackerras 3-Clause - acknowledgment variant	https://github.com/ppp-project/ppp/blob/master/pppd/auth.c#L6-L28
+magaz	current	magaz License	https://mirrors.nic.cz/tex-archive/macros/latex/contrib/magaz/magaz.tex	https://mirrors.ctan.org/macros/latex/contrib/version/version.sty
+mailprio	current	mailprio License	https://fossies.org/linux/sendmail/contrib/mailprio
+MakeIndex	current	MakeIndex License	https://fedoraproject.org/wiki/Licensing/MakeIndex
+man2html	current	man2html License	http://primates.ximian.com/~flucifredi/man/man-1.6g.tar.gz	https://github.com/hamano/man2html/blob/master/man2html.c	https://docs.oracle.com/cd/E81115_01/html/E81116/licenses.html
+Martin-Birgmeier	current	Martin Birgmeier License	https://github.com/Perl/perl5/blob/blead/util.c#L6136
+McPhee-slideshow	current	McPhee Slideshow License	https://mirror.las.iastate.edu/tex-archive/graphics/metapost/contrib/macros/slideshow/slideshow.mp
+metamail	current	metamail License	https://github.com/Dual-Life/mime-base64/blob/master/Base64.xs#L12
+Minpack	current	Minpack License	http://www.netlib.org/minpack/disclaimer	https://gitlab.com/libeigen/eigen/-/blob/master/COPYING.MINPACK
+MIPS	current	MIPS License	https://sourceware.org/cgit/binutils-gdb/tree/include/coff/sym.h#n11
+MirOS	current	The MirOS Licence	https://opensource.org/licenses/MirOS
+MIT	current	MIT License	https://opensource.org/license/mit/	http://opensource.org/licenses/MIT
+MIT-0	current	MIT No Attribution	https://github.com/aws/mit-0	https://romanrm.net/mit-zero	https://github.com/awsdocs/aws-cloud9-user-guide/blob/master/LICENSE-SAMPLECODE
+MIT-advertising	current	Enlightenment License (e16)	https://fedoraproject.org/wiki/Licensing/MIT_With_Advertising
+MIT-Click	current	MIT Click License	https://github.com/kohler/t1utils/blob/master/LICENSE
+MIT-CMU	current	CMU License	https://fedoraproject.org/wiki/Licensing:MIT?rd=Licensing/MIT#CMU_Style	https://github.com/python-pillow/Pillow/blob/fffb426092c8db24a5f4b6df243a8a3c01fb63cd/LICENSE
+MIT-enna	current	enna License	https://fedoraproject.org/wiki/Licensing/MIT#enna
+MIT-feh	current	feh License	https://fedoraproject.org/wiki/Licensing/MIT#feh
+MIT-Festival	current	MIT Festival Variant	https://github.com/festvox/flite/blob/master/COPYING	https://github.com/festvox/speech_tools/blob/master/COPYING
+MIT-Khronos-old	current	MIT Khronos - old variant	https://github.com/KhronosGroup/SPIRV-Cross/blob/main/LICENSES/LicenseRef-KhronosFreeUse.txt
+MIT-Modern-Variant	current	MIT License Modern Variant	https://fedoraproject.org/wiki/Licensing:MIT#Modern_Variants	https://ptolemy.berkeley.edu/copyright.htm	https://pirlwww.lpl.arizona.edu/resources/guide/software/PerlTk/Tixlic.html
+MIT-open-group	current	MIT Open Group variant	https://gitlab.freedesktop.org/xorg/app/iceauth/-/blob/master/COPYING	https://gitlab.freedesktop.org/xorg/app/xsetroot/-/blob/master/COPYING	https://gitlab.freedesktop.org/xorg/app/xauth/-/blob/master/COPYING
+MIT-testregex	current	MIT testregex Variant	https://github.com/dotnet/runtime/blob/55e1ac7c07df62c4108d4acedf78f77574470ce5/src/libraries/System.Text.RegularExpressions/tests/FunctionalTests/AttRegexTests.cs#L12-L28
+MIT-Wu	current	MIT Tom Wu Variant	https://github.com/chromium/octane/blob/master/crypto.js
+MITNFA	current	MIT +no-false-attribs license	https://fedoraproject.org/wiki/Licensing/MITNFA
+MMIXware	current	MMIXware License	https://gitlab.lrz.de/mmix/mmixware/-/blob/master/boilerplate.w
+Motosoto	current	Motosoto License	https://opensource.org/licenses/Motosoto
+MPEG-SSG	current	MPEG Software Simulation	https://sourceforge.net/p/netpbm/code/HEAD/tree/super_stable/converter/ppm/ppmtompeg/jrevdct.c#l1189
+mpi-permissive	current	mpi Permissive License	https://sources.debian.org/src/openmpi/4.1.0-10/ompi/debuggers/msgq_interface.h/?hl=19#L19
+mpich2	current	mpich2 License	https://fedoraproject.org/wiki/Licensing/MIT
+MPL-1.0	current	Mozilla Public License 1.0	http://www.mozilla.org/MPL/MPL-1.0.html	https://opensource.org/licenses/MPL-1.0
+MPL-1.1	current	Mozilla Public License 1.1	http://www.mozilla.org/MPL/MPL-1.1.html	https://opensource.org/licenses/MPL-1.1
+MPL-2.0	current	Mozilla Public License 2.0	https://www.mozilla.org/MPL/2.0/	https://opensource.org/licenses/MPL-2.0
+mplus	current	mplus Font License	https://fedoraproject.org/wiki/Licensing:Mplus?rd=Licensing/mplus
+MS-LPL	current	Microsoft Limited Public License	https://www.openhub.net/licenses/mslpl	https://github.com/gabegundy/atlserver/blob/master/License.txt	https://en.wikipedia.org/wiki/Shared_Source_Initiative#Microsoft_Limited_Public_License_(Ms-LPL)
+MS-PL	current	Microsoft Public License	http://www.microsoft.com/opensource/licenses.mspx	https://opensource.org/licenses/MS-PL
+MS-RL	current	Microsoft Reciprocal License	http://www.microsoft.com/opensource/licenses.mspx	https://opensource.org/licenses/MS-RL
+MTLL	current	Matrix Template Library License	https://fedoraproject.org/wiki/Licensing/Matrix_Template_Library_License
+MulanPSL-1.0	current	Mulan Permissive Software License, Version 1	https://license.coscl.org.cn/MulanPSL/	https://github.com/yuwenlong/longphp/blob/25dfb70cc2a466dc4bb55ba30901cbce08d164b5/LICENSE
+MulanPSL-2.0	current	Mulan Permissive Software License, Version 2	https://license.coscl.org.cn/MulanPSL2
+Multics	current	Multics License	https://opensource.org/licenses/Multics
+Mup	current	Mup License	https://fedoraproject.org/wiki/Licensing/Mup
+NAIST-2003	current	Nara Institute of Science and Technology License (2003)	https://enterprise.dejacode.com/licenses/public/naist-2003/#license-text	https://github.com/nodejs/node/blob/4a19cc8947b1bba2b2d27816ec3d0edf9b28e503/LICENSE#L343
+NASA-1.3	current	NASA Open Source Agreement 1.3	http://ti.arc.nasa.gov/opensource/nosa/	https://opensource.org/licenses/NASA-1.3
+Naumen	current	Naumen Public License	https://opensource.org/licenses/Naumen
+NBPL-1.0	current	Net Boolean Public License v1	http://www.openldap.org/devel/gitweb.cgi?p=openldap.git;a=blob;f=LICENSE;hb=37b4b3f6cc4bf34e1d3dec61e69914b9819d8894
+NCBI-PD	current	NCBI Public Domain Notice	https://github.com/ncbi/sra-tools/blob/e8e5b6af4edc460156ad9ce5902d0779cffbf685/LICENSE	https://github.com/ncbi/datasets/blob/0ea4cd16b61e5b799d9cc55aecfa016d6c9bd2bf/LICENSE.md	https://github.com/ncbi/gprobe/blob/de64d30fee8b4c4013094d7d3139ea89b5dd1ace/LICENSE	https://github.com/ncbi/egapx/blob/08930b9dec0c69b2d1a05e5153c7b95ef0a3eb0f/LICENSE	https://github.com/ncbi/datasets/blob/master/LICENSE.md
+NCGL-UK-2.0	current	Non-Commercial Government Licence	http://www.nationalarchives.gov.uk/doc/non-commercial-government-licence/version/2/
+NCL	current	NCL Source Code License	https://gitlab.freedesktop.org/pipewire/pipewire/-/blob/master/src/modules/module-filter-chain/pffft.c?ref_type=heads#L1-52
+NCSA	current	University of Illinois/NCSA Open Source License	http://otm.illinois.edu/uiuc_openSource	https://opensource.org/licenses/NCSA
+Net-SNMP	deprecated	Net-SNMP License	http://net-snmp.sourceforge.net/about/license.html
+NetCDF	current	NetCDF license	http://www.unidata.ucar.edu/software/netcdf/copyright.html
+Newsletr	current	Newsletr License	https://fedoraproject.org/wiki/Licensing/Newsletr
+NGPL	current	Nethack General Public License	https://opensource.org/licenses/NGPL
+ngrep	current	ngrep License	https://github.com/jpr5/ngrep/blob/master/LICENSE
+NICTA-1.0	current	NICTA Public Software License, Version 1.0	https://opensource.apple.com/source/mDNSResponder/mDNSResponder-320.10/mDNSPosix/nss_ReadMe.txt
+NIST-PD	current	NIST Public Domain Notice	https://github.com/tcheneau/simpleRPL/blob/e645e69e38dd4e3ccfeceb2db8cba05b7c2e0cd3/LICENSE.txt	https://github.com/tcheneau/Routing/blob/f09f46fcfe636107f22f2c98348188a65a135d98/README.md
+NIST-PD-fallback	current	NIST Public Domain Notice with license fallback	https://github.com/usnistgov/jsip/blob/59700e6926cbe96c5cdae897d9a7d2656b42abe3/LICENSE	https://github.com/usnistgov/fipy/blob/86aaa5c2ba2c6f1be19593c5986071cf6568cc34/LICENSE.rst
+NIST-Software	current	NIST Software License	https://github.com/open-quantum-safe/liboqs/blob/40b01fdbb270f8614fde30e65d30e9da18c02393/src/common/rand/rand_nist.c#L1-L15
+NLOD-1.0	current	Norwegian Licence for Open Government Data (NLOD) 1.0	http://data.norge.no/nlod/en/1.0
+NLOD-2.0	current	Norwegian Licence for Open Government Data (NLOD) 2.0	http://data.norge.no/nlod/en/2.0
+NLPL	current	No Limit Public License	https://fedoraproject.org/wiki/Licensing/NLPL
+Nokia	current	Nokia Open Source License	https://opensource.org/licenses/nokia
+NOSL	current	Netizen Open Source License	http://bits.netizen.com.au/licenses/NOSL/nosl.txt
+Noweb	current	Noweb License	https://fedoraproject.org/wiki/Licensing/Noweb
+NPL-1.0	current	Netscape Public License v1.0	http://www.mozilla.org/MPL/NPL/1.0/
+NPL-1.1	current	Netscape Public License v1.1	http://www.mozilla.org/MPL/NPL/1.1/
+NPOSL-3.0	current	Non-Profit Open Software License 3.0	https://opensource.org/licenses/NOSL3.0
+NRL	current	NRL License	http://web.mit.edu/network/isakmp/nrllicense.html
+NTIA-PD	current	NTIA Public Domain Notice	https://raw.githubusercontent.com/NTIA/itm/refs/heads/master/LICENSE.md	https://raw.githubusercontent.com/NTIA/scos-sensor/refs/heads/master/LICENSE.md
+NTP	current	NTP License	https://opensource.org/licenses/NTP
+NTP-0	current	NTP No Attribution	https://github.com/tytso/e2fsprogs/blob/master/lib/et/et_name.c
+Nunit	deprecated	Nunit License	https://fedoraproject.org/wiki/Licensing/Nunit
+O-UDA-1.0	current	Open Use of Data Agreement v1.0	https://github.com/microsoft/Open-Use-of-Data-Agreement/blob/v1.0/O-UDA-1.0.md	https://cdla.dev/open-use-of-data-agreement-v1-0/
+OAR	current	OAR License	https://sourceware.org/git/?p=newlib-cygwin.git;a=blob;f=newlib/libc/string/strsignal.c;hb=HEAD#l35
+OCCT-PL	current	Open CASCADE Technology Public License	http://www.opencascade.com/content/occt-public-license
+OCLC-2.0	current	OCLC Research Public License 2.0	http://www.oclc.org/research/activities/software/license/v2final.htm	https://opensource.org/licenses/OCLC-2.0
+ODbL-1.0	current	Open Data Commons Open Database License v1.0	http://www.opendatacommons.org/licenses/odbl/1.0/	https://opendatacommons.org/licenses/odbl/1-0/
+ODC-By-1.0	current	Open Data Commons Attribution License v1.0	https://opendatacommons.org/licenses/by/1.0/
+OFFIS	current	OFFIS License	https://sourceforge.net/p/xmedcon/code/ci/master/tree/libs/dicom/README
+OFL-1.0	current	SIL Open Font License 1.0	http://scripts.sil.org/cms/scripts/page.php?item_id=OFL10_web
+OFL-1.0-no-RFN	current	SIL Open Font License 1.0 with no Reserved Font Name	http://scripts.sil.org/cms/scripts/page.php?item_id=OFL10_web
+OFL-1.0-RFN	current	SIL Open Font License 1.0 with Reserved Font Name	http://scripts.sil.org/cms/scripts/page.php?item_id=OFL10_web
+OFL-1.1	current	SIL Open Font License 1.1	http://scripts.sil.org/cms/scripts/page.php?item_id=OFL_web	https://opensource.org/licenses/OFL-1.1
+OFL-1.1-no-RFN	current	SIL Open Font License 1.1 with no Reserved Font Name	http://scripts.sil.org/cms/scripts/page.php?item_id=OFL_web	https://opensource.org/licenses/OFL-1.1
+OFL-1.1-RFN	current	SIL Open Font License 1.1 with Reserved Font Name	http://scripts.sil.org/cms/scripts/page.php?item_id=OFL_web	https://opensource.org/licenses/OFL-1.1
+OGC-1.0	current	OGC Software License, Version 1.0	https://www.ogc.org/ogc/software/1.0
+OGDL-Taiwan-1.0	current	Taiwan Open Government Data License, version 1.0	https://data.gov.tw/license
+OGL-Canada-2.0	current	Open Government Licence - Canada	https://open.canada.ca/en/open-government-licence-canada
+OGL-UK-1.0	current	Open Government Licence v1.0	http://www.nationalarchives.gov.uk/doc/open-government-licence/version/1/
+OGL-UK-2.0	current	Open Government Licence v2.0	http://www.nationalarchives.gov.uk/doc/open-government-licence/version/2/
+OGL-UK-3.0	current	Open Government Licence v3.0	http://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/
+OGTSL	current	Open Group Test Suite License	http://www.opengroup.org/testing/downloads/The_Open_Group_TSL.txt	https://opensource.org/licenses/OGTSL
+OLDAP-1.1	current	Open LDAP Public License v1.1	http://www.openldap.org/devel/gitweb.cgi?p=openldap.git;a=blob;f=LICENSE;hb=806557a5ad59804ef3a44d5abfbe91d706b0791f
+OLDAP-1.2	current	Open LDAP Public License v1.2	http://www.openldap.org/devel/gitweb.cgi?p=openldap.git;a=blob;f=LICENSE;hb=42b0383c50c299977b5893ee695cf4e486fb0dc7
+OLDAP-1.3	current	Open LDAP Public License v1.3	http://www.openldap.org/devel/gitweb.cgi?p=openldap.git;a=blob;f=LICENSE;hb=e5f8117f0ce088d0bd7a8e18ddf37eaa40eb09b1
+OLDAP-1.4	current	Open LDAP Public License v1.4	http://www.openldap.org/devel/gitweb.cgi?p=openldap.git;a=blob;f=LICENSE;hb=c9f95c2f3f2ffb5e0ae55fe7388af75547660941
+OLDAP-2.0	current	Open LDAP Public License v2.0 (or possibly 2.0A and 2.0B)	http://www.openldap.org/devel/gitweb.cgi?p=openldap.git;a=blob;f=LICENSE;hb=cbf50f4e1185a21abd4c0a54d3f4341fe28f36ea
+OLDAP-2.0.1	current	Open LDAP Public License v2.0.1	http://www.openldap.org/devel/gitweb.cgi?p=openldap.git;a=blob;f=LICENSE;hb=b6d68acd14e51ca3aab4428bf26522aa74873f0e
+OLDAP-2.1	current	Open LDAP Public License v2.1	http://www.openldap.org/devel/gitweb.cgi?p=openldap.git;a=blob;f=LICENSE;hb=b0d176738e96a0d3b9f85cb51e140a86f21be715
+OLDAP-2.2	current	Open LDAP Public License v2.2	http://www.openldap.org/devel/gitweb.cgi?p=openldap.git;a=blob;f=LICENSE;hb=470b0c18ec67621c85881b2733057fecf4a1acc3
+OLDAP-2.2.1	current	Open LDAP Public License v2.2.1	http://www.openldap.org/devel/gitweb.cgi?p=openldap.git;a=blob;f=LICENSE;hb=4bc786f34b50aa301be6f5600f58a980070f481e
+OLDAP-2.2.2	current	Open LDAP Public License 2.2.2	http://www.openldap.org/devel/gitweb.cgi?p=openldap.git;a=blob;f=LICENSE;hb=df2cc1e21eb7c160695f5b7cffd6296c151ba188
+OLDAP-2.3	current	Open LDAP Public License v2.3	http://www.openldap.org/devel/gitweb.cgi?p=openldap.git;a=blob;f=LICENSE;hb=d32cf54a32d581ab475d23c810b0a7fbaf8d63c3
+OLDAP-2.4	current	Open LDAP Public License v2.4	http://www.openldap.org/devel/gitweb.cgi?p=openldap.git;a=blob;f=LICENSE;hb=cd1284c4a91a8a380d904eee68d1583f989ed386
+OLDAP-2.5	current	Open LDAP Public License v2.5	http://www.openldap.org/devel/gitweb.cgi?p=openldap.git;a=blob;f=LICENSE;hb=6852b9d90022e8593c98205413380536b1b5a7cf
+OLDAP-2.6	current	Open LDAP Public License v2.6	http://www.openldap.org/devel/gitweb.cgi?p=openldap.git;a=blob;f=LICENSE;hb=1cae062821881f41b73012ba816434897abf4205
+OLDAP-2.7	current	Open LDAP Public License v2.7	http://www.openldap.org/devel/gitweb.cgi?p=openldap.git;a=blob;f=LICENSE;hb=47c2415c1df81556eeb39be6cad458ef87c534a2
+OLDAP-2.8	current	Open LDAP Public License v2.8	http://www.openldap.org/software/release/license.html
+OLFL-1.3	current	Open Logistics Foundation License Version 1.3	https://openlogisticsfoundation.org/licenses/	https://opensource.org/license/olfl-1-3/
+OML	current	Open Market License	https://fedoraproject.org/wiki/Licensing/Open_Market_License
+OpenPBS-2.3	current	OpenPBS v2.3 Software License	https://github.com/adaptivecomputing/torque/blob/master/PBS_License.txt	https://www.mcs.anl.gov/research/projects/openpbs/PBS_License.txt
+OpenSSL	current	OpenSSL License	http://www.openssl.org/source/license.html
+OpenSSL-standalone	current	OpenSSL License - standalone	https://library.netapp.com/ecm/ecm_download_file/ECMP1196395	https://hstechdocs.helpsystems.com/manuals/globalscape/archive/cuteftp6/open_ssl_license_agreement.htm
+OpenVision	current	OpenVision License	https://github.com/krb5/krb5/blob/krb5-1.21.2-final/NOTICE#L66-L98	https://web.mit.edu/kerberos/krb5-1.21/doc/mitK5license.html	https://fedoraproject.org/wiki/Licensing:MIT#OpenVision_Variant
+OPL-1.0	current	Open Public License v1.0	http://old.koalateam.com/jackaroo/OPL_1_0.TXT	https://fedoraproject.org/wiki/Licensing/Open_Public_License
+OPL-UK-3.0	current	United    Kingdom Open Parliament Licence v3.0	https://www.parliament.uk/site-information/copyright-parliament/open-parliament-licence/
+OPUBL-1.0	current	Open Publication License v1.0	http://opencontent.org/openpub/	https://www.debian.org/opl	https://www.ctan.org/license/opl
+OSET-PL-2.1	current	OSET Public License version 2.1	http://www.osetfoundation.org/public-license	https://opensource.org/licenses/OPL-2.1
+OSL-1.0	current	Open Software License 1.0	https://opensource.org/licenses/OSL-1.0
+OSL-1.1	current	Open Software License 1.1	https://fedoraproject.org/wiki/Licensing/OSL1.1
+OSL-2.0	current	Open Software License 2.0	http://web.archive.org/web/20041020171434/http://www.rosenlaw.com/osl2.0.html
+OSL-2.1	current	Open Software License 2.1	http://web.archive.org/web/20050212003940/http://www.rosenlaw.com/osl21.htm	https://opensource.org/licenses/OSL-2.1
+OSL-3.0	current	Open Software License 3.0	https://web.archive.org/web/20120101081418/http://rosenlaw.com:80/OSL3.0.htm	https://opensource.org/licenses/OSL-3.0
+PADL	current	PADL License	https://git.openldap.org/openldap/openldap/-/blob/master/libraries/libldap/os-local.c?ref_type=heads#L19-23
+Parity-6.0.0	current	The Parity Public License 6.0.0	https://paritylicense.com/versions/6.0.0.html
+Parity-7.0.0	current	The Parity Public License 7.0.0	https://paritylicense.com/versions/7.0.0.html
+PDDL-1.0	current	Open Data Commons Public Domain Dedication & License 1.0	http://opendatacommons.org/licenses/pddl/1.0/	https://opendatacommons.org/licenses/pddl/
+PHP-3.0	current	PHP License v3.0	http://www.php.net/license/3_0.txt	https://opensource.org/licenses/PHP-3.0
+PHP-3.01	current	PHP License v3.01	http://www.php.net/license/3_01.txt
+Pixar	current	Pixar License	https://github.com/PixarAnimationStudios/OpenSubdiv/raw/v3_5_0/LICENSE.txt	https://graphics.pixar.com/opensubdiv/docs/license.html	https://github.com/PixarAnimationStudios/OpenSubdiv/blob/v3_5_0/opensubdiv/version.cpp#L2-L22
+pkgconf	current	pkgconf License	https://github.com/pkgconf/pkgconf/blob/master/cli/main.c#L8
+Plexus	current	Plexus Classworlds License	https://fedoraproject.org/wiki/Licensing/Plexus_Classworlds_License
+pnmstitch	current	pnmstitch License	https://sourceforge.net/p/netpbm/code/HEAD/tree/super_stable/editor/pnmstitch.c#l2
+PolyForm-Noncommercial-1.0.0	current	PolyForm Noncommercial License 1.0.0	https://polyformproject.org/licenses/noncommercial/1.0.0
+PolyForm-Small-Business-1.0.0	current	PolyForm Small Business License 1.0.0	https://polyformproject.org/licenses/small-business/1.0.0
+PostgreSQL	current	PostgreSQL License	http://www.postgresql.org/about/licence	https://opensource.org/licenses/PostgreSQL
+PPL	current	Peer Production License	https://wiki.p2pfoundation.net/Peer_Production_License	http://www.networkcultures.org/_uploads/%233notebook_telekommunist.pdf
+PSF-2.0	current	Python Software Foundation License 2.0	https://opensource.org/licenses/Python-2.0	https://matplotlib.org/stable/project/license.html
+psfrag	current	psfrag License	https://fedoraproject.org/wiki/Licensing/psfrag
+psutils	current	psutils License	https://fedoraproject.org/wiki/Licensing/psutils
+Python-2.0	current	Python License 2.0	https://opensource.org/licenses/Python-2.0
+Python-2.0.1	current	Python License 2.0.1	https://www.python.org/download/releases/2.0.1/license/	https://docs.python.org/3/license.html	https://github.com/python/cpython/blob/main/LICENSE
+python-ldap	current	Python ldap License	https://github.com/python-ldap/python-ldap/blob/main/LICENCE
+Qhull	current	Qhull License	https://fedoraproject.org/wiki/Licensing/Qhull
+QPL-1.0	current	Q Public License 1.0	http://doc.qt.nokia.com/3.3/license.html	https://opensource.org/licenses/QPL-1.0	https://doc.qt.io/archives/3.3/license.html
+QPL-1.0-INRIA-2004	current	Q Public License 1.0 - INRIA 2004 variant	https://github.com/maranget/hevea/blob/master/LICENSE
+radvd	current	radvd License	https://github.com/radvd-project/radvd/blob/master/COPYRIGHT
+Rdisc	current	Rdisc License	https://fedoraproject.org/wiki/Licensing/Rdisc_License
+RHeCos-1.1	current	Red Hat eCos Public License v1.1	http://ecos.sourceware.org/old-license.html
+RPL-1.1	current	Reciprocal Public License 1.1	https://opensource.org/licenses/RPL-1.1
+RPL-1.5	current	Reciprocal Public License 1.5	https://opensource.org/licenses/RPL-1.5
+RPSL-1.0	current	RealNetworks Public Source License v1.0	https://helixcommunity.org/content/rpsl	https://opensource.org/licenses/RPSL-1.0
+RSA-MD	current	RSA Message-Digest License	http://www.faqs.org/rfcs/rfc1321.html
+RSCPL	current	Ricoh Source Code Public License	http://wayback.archive.org/web/20060715140826/http://www.risource.org/RPL/RPL-1.0A.shtml	https://opensource.org/licenses/RSCPL
+Ruby	current	Ruby License	https://www.ruby-lang.org/en/about/license.txt
+Ruby-pty	current	Ruby pty extension license	https://github.com/ruby/ruby/blob/9f6deaa6888a423720b4b127b5314f0ad26cc2e6/ext/pty/pty.c#L775-L786	https://github.com/ruby/ruby/commit/0a64817fb80016030c03518fb9459f63c11605ea#diff-ef5fa30838d6d0cecad9e675cc50b24628cfe2cb277c346053fafcc36c91c204	https://github.com/ruby/ruby/commit/0a64817fb80016030c03518fb9459f63c11605ea#diff-fedf217c1ce44bda01f0a678d3ff8b198bed478754d699c527a698ad933979a0
+SAX-PD	current	Sax Public Domain Notice	http://www.saxproject.org/copying.html
+SAX-PD-2.0	current	Sax Public Domain Notice 2.0	http://www.saxproject.org/copying.html
+Saxpath	current	Saxpath License	https://fedoraproject.org/wiki/Licensing/Saxpath_License
+SCEA	current	SCEA Shared Source License	http://research.scea.com/scea_shared_source_license.html
+SchemeReport	current	Scheme Language Report License
+Sendmail	current	Sendmail License	http://www.sendmail.com/pdfs/open_source/sendmail_license.pdf	https://web.archive.org/web/20160322142305/https://www.sendmail.com/pdfs/open_source/sendmail_license.pdf
+Sendmail-8.23	current	Sendmail License 8.23	https://www.proofpoint.com/sites/default/files/sendmail-license.pdf	https://web.archive.org/web/20181003101040/https://www.proofpoint.com/sites/default/files/sendmail-license.pdf
+Sendmail-Open-Source-1.1	current	Sendmail Open Source License v1.1	https://github.com/trusteddomainproject/OpenDMARC/blob/master/LICENSE.Sendmail
+SGI-B-1.0	current	SGI Free Software License B v1.0	http://oss.sgi.com/projects/FreeB/SGIFreeSWLicB.1.0.html
+SGI-B-1.1	current	SGI Free Software License B v1.1	http://oss.sgi.com/projects/FreeB/
+SGI-B-2.0	current	SGI Free Software License B v2.0	http://oss.sgi.com/projects/FreeB/SGIFreeSWLicB.2.0.pdf
+SGI-OpenGL	current	SGI OpenGL License	https://gitlab.freedesktop.org/mesa/glw/-/blob/master/README?ref_type=heads
+SGP4	current	SGP4 Permission Notice	https://celestrak.org/publications/AIAA/2006-6753/faq.php
+SHL-0.5	current	Solderpad Hardware License v0.5	https://solderpad.org/licenses/SHL-0.5/
+SHL-0.51	current	Solderpad Hardware License, Version 0.51	https://solderpad.org/licenses/SHL-0.51/
+SimPL-2.0	current	Simple Public License 2.0	https://opensource.org/licenses/SimPL-2.0
+SISSL	current	Sun Industry Standards Source License v1.1	http://www.openoffice.org/licenses/sissl_license.html	https://opensource.org/licenses/SISSL
+SISSL-1.2	current	Sun Industry Standards Source License v1.2	http://gridscheduler.sourceforge.net/Gridengine_SISSL_license.html
+SL	current	SL License	https://github.com/mtoyoda/sl/blob/master/LICENSE
+Sleepycat	current	Sleepycat License	https://opensource.org/licenses/Sleepycat
+SMAIL-GPL	current	SMAIL General Public License	https://sources.debian.org/copyright/license/debianutils/4.11.2/
+SMLNJ	current	Standard ML of New Jersey License	https://www.smlnj.org/license.html
+SMPPL	current	Secure Messaging Protocol Public License	https://github.com/dcblake/SMP/blob/master/Documentation/License.txt
+SNIA	current	SNIA Public License 1.1	https://fedoraproject.org/wiki/Licensing/SNIA_Public_License
+snprintf	current	snprintf License	https://github.com/openssh/openssh-portable/blob/master/openbsd-compat/bsd-snprintf.c#L2
+SOFA	current	SOFA Software License	http://www.iausofa.org/tandc.html
+softSurfer	current	softSurfer License	https://github.com/mm2/Little-CMS/blob/master/src/cmssm.c#L207	https://fedoraproject.org/wiki/Licensing/softSurfer
+Soundex	current	Soundex License	https://metacpan.org/release/RJBS/Text-Soundex-3.05/source/Soundex.pm#L3-11
+Spencer-86	current	Spencer License 86	https://fedoraproject.org/wiki/Licensing/Henry_Spencer_Reg-Ex_Library_License
+Spencer-94	current	Spencer License 94	https://fedoraproject.org/wiki/Licensing/Henry_Spencer_Reg-Ex_Library_License	https://metacpan.org/release/KNOK/File-MMagic-1.30/source/COPYING#L28
+Spencer-99	current	Spencer License 99	http://www.opensource.apple.com/source/tcl/tcl-5/tcl/generic/regfronts.c
+SPL-1.0	current	Sun Public License v1.0	https://opensource.org/licenses/SPL-1.0
+ssh-keyscan	current	ssh-keyscan License	https://github.com/openssh/openssh-portable/blob/master/LICENCE#L82
+SSH-OpenSSH	current	SSH OpenSSH license	https://github.com/openssh/openssh-portable/blob/1b11ea7c58cd5c59838b5fa574cd456d6047b2d4/LICENCE#L10
+SSH-short	current	SSH short notice	https://github.com/openssh/openssh-portable/blob/1b11ea7c58cd5c59838b5fa574cd456d6047b2d4/pathnames.h	http://web.mit.edu/kolya/.f/root/athena.mit.edu/sipb.mit.edu/project/openssh/OldFiles/src/openssh-2.9.9p2/ssh-add.1	https://joinup.ec.europa.eu/svn/lesoll/trunk/italc/lib/src/dsa_key.cpp
+SSLeay-standalone	current	SSLeay License - standalone	https://www.tq-group.com/filedownloads/files/software-license-conditions/OriginalSSLeay/OriginalSSLeay.pdf
+SSPL-1.0	current	Server Side Public License, v 1	https://www.mongodb.com/licensing/server-side-public-license
+StandardML-NJ	deprecated	Standard ML of New Jersey License	https://www.smlnj.org/license.html
+SugarCRM-1.1.3	current	SugarCRM Public License v1.1.3	http://www.sugarcrm.com/crm/SPL
+SUL-1.0	current	Sustainable Use License v1.0	https://github.com/n8n-io/n8n/blob/master/LICENSE.md
+Sun-PPP	current	Sun PPP License	https://github.com/ppp-project/ppp/blob/master/pppd/eap.c#L7-L16
+Sun-PPP-2000	current	Sun PPP License (2000)	https://github.com/ppp-project/ppp/blob/master/modules/ppp_ahdlc.c#L7-L19
+SunPro	current	SunPro License	https://github.com/freebsd/freebsd-src/blob/main/lib/msun/src/e_acosh.c	https://github.com/freebsd/freebsd-src/blob/main/lib/msun/src/e_lgammal.c
+SWL	current	Scheme Widget Library (SWL) Software License Agreement	https://fedoraproject.org/wiki/Licensing/SWL
+swrule	current	swrule License	https://ctan.math.utah.edu/ctan/tex-archive/macros/generic/misc/swrule.sty
+Symlinks	current	Symlinks License	https://www.mail-archive.com/debian-bugs-rc@lists.debian.org/msg11494.html
+TAPR-OHL-1.0	current	TAPR Open Hardware License v1.0	https://www.tapr.org/OHL
+TCL	current	TCL/TK License	http://www.tcl.tk/software/tcltk/license.html	https://fedoraproject.org/wiki/Licensing/TCL
+TCP-wrappers	current	TCP Wrappers License	http://rc.quest.com/topics/openssh/license.php#tcpwrappers
+TermReadKey	current	TermReadKey License	https://github.com/jonathanstowe/TermReadKey/blob/master/README#L9-L10
+TGPPL-1.0	current	Transitive Grace Period Public Licence 1.0	https://fedoraproject.org/wiki/Licensing/TGPPL	https://tahoe-lafs.org/trac/tahoe-lafs/browser/trunk/COPYING.TGPPL.rst
+ThirdEye	current	ThirdEye License	https://sourceware.org/cgit/binutils-gdb/tree/include/coff/symconst.h#n11
+threeparttable	current	threeparttable License	https://fedoraproject.org/wiki/Licensing/Threeparttable
+TMate	current	TMate Open Source License	http://svnkit.com/license.html
+TORQUE-1.1	current	TORQUE v2.5+ Software License v1.1	https://fedoraproject.org/wiki/Licensing/TORQUEv1.1
+TOSL	current	Trusster Open Source License	https://fedoraproject.org/wiki/Licensing/TOSL
+TPDL	current	Time::ParseDate License	https://metacpan.org/pod/Time::ParseDate#LICENSE
+TPL-1.0	current	THOR Public License 1.0	https://fedoraproject.org/wiki/Licensing:ThorPublicLicense
+TrustedQSL	current	TrustedQSL License	https://sourceforge.net/p/trustedqsl/tqsl/ci/master/tree/LICENSE.txt
+TTWL	current	Text-Tabs+Wrap License	https://fedoraproject.org/wiki/Licensing/TTWL	https://github.com/ap/Text-Tabs/blob/master/lib.modern/Text/Tabs.pm#L148
+TTYP0	current	TTYP0 License	https://people.mpi-inf.mpg.de/~uwe/misc/uw-ttyp0/
+TU-Berlin-1.0	current	Technische Universitaet Berlin License 1.0	https://github.com/swh/ladspa/blob/7bf6f3799fdba70fda297c2d8fd9f526803d9680/gsm/COPYRIGHT
+TU-Berlin-2.0	current	Technische Universitaet Berlin License 2.0	https://github.com/CorsixTH/deps/blob/fd339a9f526d1d9c9f01ccf39e438a015da50035/licences/libgsm.txt
+Ubuntu-font-1.0	current	Ubuntu Font Licence v1.0	https://ubuntu.com/legal/font-licence	https://assets.ubuntu.com/v1/81e5605d-ubuntu-font-licence-1.0.txt
+UCAR	current	UCAR License	https://github.com/Unidata/UDUNITS-2/blob/master/COPYRIGHT
+UCL-1.0	current	Upstream Compatibility License v1.0	https://opensource.org/licenses/UCL-1.0
+ulem	current	ulem License	https://mirrors.ctan.org/macros/latex/contrib/ulem/README
+UMich-Merit	current	Michigan/Merit Networks License	https://github.com/radcli/radcli/blob/master/COPYRIGHT#L64
+Unicode-3.0	current	Unicode License v3	https://www.unicode.org/license.txt
+Unicode-DFS-2015	current	Unicode License Agreement - Data Files and Software (2015)	https://web.archive.org/web/20151224134844/http://unicode.org/copyright.html
+Unicode-DFS-2016	current	Unicode License Agreement - Data Files and Software (2016)	https://www.unicode.org/license.txt	http://web.archive.org/web/20160823201924/http://www.unicode.org/copyright.html#License	http://www.unicode.org/copyright.html
+Unicode-TOU	current	Unicode Terms of Use	http://web.archive.org/web/20140704074106/http://www.unicode.org/copyright.html	http://www.unicode.org/copyright.html
+UnixCrypt	current	UnixCrypt License	https://foss.heptapod.net/python-libs/passlib/-/blob/branch/stable/LICENSE#L70	https://opensource.apple.com/source/JBoss/JBoss-737/jboss-all/jetty/src/main/org/mortbay/util/UnixCrypt.java.auto.html	https://archive.eclipse.org/jetty/8.0.1.v20110908/xref/org/eclipse/jetty/http/security/UnixCrypt.html
+Unlicense	current	The Unlicense	https://unlicense.org/
+Unlicense-libtelnet	current	Unlicense - libtelnet variant	https://github.com/seanmiddleditch/libtelnet/blob/develop/COPYING
+Unlicense-libwhirlpool	current	Unlicense - libwhirlpool variant	https://github.com/dfateyev/libwhirlpool/blob/master/README#L27
+UPL-1.0	current	Universal Permissive License v1.0	https://opensource.org/licenses/UPL
+URT-RLE	current	Utah Raster Toolkit Run Length Encoded License	https://sourceforge.net/p/netpbm/code/HEAD/tree/super_stable/converter/other/pnmtorle.c	https://sourceforge.net/p/netpbm/code/HEAD/tree/super_stable/converter/other/rletopnm.c
+Vim	current	Vim License	http://vimdoc.sourceforge.net/htmldoc/uganda.html
+VOSTROM	current	VOSTROM Public License for Open Source	https://fedoraproject.org/wiki/Licensing/VOSTROM
+VSL-1.0	current	Vovida Software License v1.0	https://opensource.org/licenses/VSL-1.0
+W3C	current	W3C Software Notice and License (2002-12-31)	http://www.w3.org/Consortium/Legal/2002/copyright-software-20021231.html	https://opensource.org/licenses/W3C
+W3C-19980720	current	W3C Software Notice and License (1998-07-20)	http://www.w3.org/Consortium/Legal/copyright-software-19980720.html
+W3C-20150513	current	W3C Software Notice and Document License (2015-05-13)	https://www.w3.org/Consortium/Legal/2015/copyright-software-and-document	https://www.w3.org/copyright/software-license-2015/	https://www.w3.org/copyright/software-license-2023/
+w3m	current	w3m License	https://github.com/tats/w3m/blob/master/COPYING
+Watcom-1.0	current	Sybase Open Watcom Public License 1.0	https://opensource.org/licenses/Watcom-1.0
+Widget-Workshop	current	Widget Workshop License	https://github.com/novnc/noVNC/blob/master/core/crypto/des.js#L24
+Wsuipa	current	Wsuipa License	https://fedoraproject.org/wiki/Licensing/Wsuipa
+WTFPL	current	Do What The F*ck You Want To Public License	http://www.wtfpl.net/about/	http://sam.zoy.org/wtfpl/COPYING
+wwl	current	WWL License	http://www.db.net/downloads/wwl+db-1.3.tgz
+wxWindows	deprecated	wxWindows Library License	https://opensource.org/licenses/WXwindows
+X11	current	X11 License	http://www.xfree86.org/3.3.6/COPYRIGHT2.html#3
+X11-distribute-modifications-variant	current	X11 License Distribution Modification Variant	https://github.com/mirror/ncurses/blob/master/COPYING
+X11-swapped	current	X11 swapped final paragraphs	https://github.com/fedeinthemix/chez-srfi/blob/master/srfi/LICENSE
+Xdebug-1.03	current	Xdebug License v 1.03	https://github.com/xdebug/xdebug/blob/master/LICENSE
+Xerox	current	Xerox License	https://fedoraproject.org/wiki/Licensing/Xerox
+Xfig	current	Xfig License	https://github.com/Distrotech/transfig/blob/master/transfig/transfig.c	https://fedoraproject.org/wiki/Licensing:MIT#Xfig_Variant	https://sourceforge.net/p/mcj/xfig/ci/master/tree/src/Makefile.am
+XFree86-1.1	current	XFree86 License 1.1	http://www.xfree86.org/current/LICENSE4.html
+xinetd	current	xinetd License	https://fedoraproject.org/wiki/Licensing/Xinetd_License
+xkeyboard-config-Zinoviev	current	xkeyboard-config Zinoviev License	https://gitlab.freedesktop.org/xkeyboard-config/xkeyboard-config/-/blob/master/COPYING?ref_type=heads#L178
+xlock	current	xlock License	https://fossies.org/linux/tiff/contrib/ras/ras2tif.c
+Xnet	current	X.Net License	https://opensource.org/licenses/Xnet
+xpp	current	XPP License	https://fedoraproject.org/wiki/Licensing/xpp
+XSkat	current	XSkat License	https://fedoraproject.org/wiki/Licensing/XSkat_License
+xzoom	current	xzoom License	https://metadata.ftp-master.debian.org/changelogs//main/x/xzoom/xzoom_0.3-27_copyright
+YPL-1.0	current	Yahoo! Public License v1.0	http://www.zimbra.com/license/yahoo_public_license_1.0.html
+YPL-1.1	current	Yahoo! Public License v1.1	http://www.zimbra.com/license/yahoo_public_license_1.1.html
+Zed	current	Zed License	https://fedoraproject.org/wiki/Licensing/Zed
+Zeeff	current	Zeeff License	ftp://ftp.tin.org/pub/news/utils/newsx/newsx-1.6.tar.gz
+Zend-2.0	current	Zend License v2.0	https://web.archive.org/web/20130517195954/http://www.zend.com/license/2_00.txt
+Zimbra-1.3	current	Zimbra Public License v1.3	http://web.archive.org/web/20100302225219/http://www.zimbra.com/license/zimbra-public-license-1-3.html
+Zimbra-1.4	current	Zimbra Public License v1.4	http://www.zimbra.com/legal/zimbra-public-license-1-4
+Zlib	current	zlib License	http://www.zlib.net/zlib_license.html	https://opensource.org/licenses/Zlib
+zlib-acknowledgement	current	zlib/libpng License with Acknowledgement	https://fedoraproject.org/wiki/Licensing/ZlibWithAcknowledgement
+ZPL-1.1	current	Zope Public License 1.1	http://old.zope.org/Resources/License/ZPL-1.1
+ZPL-2.0	current	Zope Public License 2.0	http://old.zope.org/Resources/License/ZPL-2.0	https://opensource.org/licenses/ZPL-2.0
+ZPL-2.1	current	Zope Public License 2.1	http://old.zope.org/Resources/ZPL/
+"""#####
