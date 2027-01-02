@@ -80,9 +80,10 @@ public enum LicenseReference {
     name.split(whereSeparator: \.isWhitespace).joined(separator: " ").lowercased()
   }
 
-  /// Lowercased, without surrounding whitespace, an `http://` or `https://` scheme, a leading `www.`,
-  /// trailing slashes, or one trailing `.txt`, `.html`, `.htm` or `.php` after the host, so the same
-  /// document served over either scheme or in another format is one URL, but `a.org.txt` stays a host.
+  /// Lowercased, without surrounding whitespace, an `http://` or `https://` scheme, a leading `www.`, and,
+  /// when there is no query or fragment, trailing slashes or one trailing `.txt`, `.html`, `.htm` or `.php`
+  /// after the host. So the same document served over either scheme or in another format is one URL, but
+  /// `a.org.txt` stays a host, and `?f=a.txt` stays that query value.
   static func normalizedURL(_ url: String) -> String {
     var u = url.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     for scheme in ["https://", "http://"] where u.hasPrefix(scheme) {
@@ -90,6 +91,7 @@ public enum LicenseReference {
       break
     }
     if u.hasPrefix("www.") { u.removeFirst("www.".count) }
+    guard !u.contains(where: { $0 == "?" || $0 == "#" }) else { return u }
     while u.hasSuffix("/") { u.removeLast() }
     for ext in [".txt", ".html", ".htm", ".php"] where u.contains("/") && u.hasSuffix(ext) {
       u.removeLast(ext.count)
