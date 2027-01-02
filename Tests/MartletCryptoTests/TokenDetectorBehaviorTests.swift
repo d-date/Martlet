@@ -909,6 +909,18 @@ import Testing
     #expect(names(#"SSL_CTX_set1_groups_list(conn->ctx, "X25519MLKEM768:X25519");"#) == ["X25519MLKEM768"])
   }
 
+  @Test func openSSLGroupListFollowsSeparatorsPrefixesAndRemovals() {
+    func names(_ list: String) -> [String] {
+      detect("SSL_CTX_set1_groups_list(ctx, \"\(list)\");", detector: .c).assets.map(\.name)
+    }
+    #expect(names("*X25519MLKEM768:X25519") == ["X25519MLKEM768"])
+    #expect(names("P-256/X25519MLKEM768/X25519") == ["X25519MLKEM768"])
+    #expect(names("?*SecP256r1MLKEM768:X25519") == ["SecP256r1MLKEM768"])
+    #expect(names("DEFAULT:-X25519MLKEM768").isEmpty)
+    #expect(names("X25519MLKEM768:SecP256r1MLKEM768:-x25519mlkem768") == ["SecP256r1MLKEM768"])
+    #expect(names("X25519MLKEM768:-X25519MLKEM768:*X25519MLKEM768") == ["X25519MLKEM768"])
+  }
+
   @Test func webCryptoKEMMethodsRecordOneOperation() {
     let enc = detect(#"crypto.subtle.encapsulateBits({ name: "ML-KEM-768" }, key)"#, detector: .javascript).assets
     #expect(enc.map(\.name) == ["ML-KEM-768"])

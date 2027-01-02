@@ -30,8 +30,24 @@ private let opensslPQCRules: [TokenRule] = [
   }
 } + ["SSL_CTX_set1_groups_list", "SSL_set1_groups_list"].map { fn in
   rule([.id(fn), .punct("("), .skipArg, .punct(","), .captureString]) { caps, l, p in
-    opensslPQC(caps[0].split(separator: ":").map(String.init), [], fn, l, p)
+    opensslPQC(opensslGroups(caps[0]), [], fn, l, p)
   }
+}
+
+/// The groups an OpenSSL group list ends up with: `:` and `/` separate groups, `*` and `?` prefixes are
+/// dropped, a repeated group is ignored, and a `-` prefix removes the group listed so far.
+private func opensslGroups(_ list: String) -> [String] {
+  var groups: [String] = []
+  for element in list.split(whereSeparator: { $0 == ":" || $0 == "/" }) {
+    let name = element.drop { "*?-".contains($0) }
+    let listed = groups.firstIndex { $0.uppercased() == name.uppercased() }
+    if element[..<name.startIndex].contains("-") {
+      if let listed { groups.remove(at: listed) }
+    } else if listed == nil {
+      groups.append(String(name))
+    }
+  }
+  return groups
 }
 
 // MARK: - OpenSSL EVP_*
