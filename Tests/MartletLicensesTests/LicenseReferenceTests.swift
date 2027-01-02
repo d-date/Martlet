@@ -67,6 +67,7 @@ func nameThatRestatesTheURLsLicense(name: String, url: String, expected: String)
   ("Dual license: MIT / GPL-2.0", "https://opensource.org/licenses/MIT"),
   ("Apache License 1.1", "https://www.apache.org/licenses/LICENSE-2.0"),
   ("New BSD License", "https://opensource.org/licenses/BSD-3-Clause"),
+  ("MPL 2.0+", "https://www.mozilla.org/MPL/2.0/"), ("EPL-2.0+", "https://www.eclipse.org/legal/epl-v20.html"),
 ])
 func nameThatQualifiesTheURLsLicenseNamesNothing(name: String, url: String) {
   #expect(LicenseReference.spdxID(name: name, url: url) == nil)

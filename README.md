@@ -238,10 +238,11 @@ A `<license>` entry names an SPDX license in these cases:
 
 Deprecated licenses match only by ID, not by full name or URL. A URL that two licenses share names neither. Nor does a URL of a license that has an `-only` and an `-or-later` form, such as GNU's GPL-2.0 text: both forms share that text, and the choice is made in each source file's notice. Other free text, such as `The Apache Software License, Version 2.0` or `New BSD License`, names nothing on its own. If the name and the URL name different licenses, the entry names neither.
 
-When only the URL names a license, a name must not say more than that license's SPDX name or ID. Martlet compares the words of each. It ignores case and punctuation, the words `the`, `software`, `license`, `licence`, `version` and `v`, and a `.0` at the end of a number. So `The Apache Software License, Version 2.0` with the Apache URL is `Apache-2.0`, because its words are those of `Apache-2.0`. But two names name nothing:
+When only the URL names a license, a name must not say more than that license's SPDX name or ID. Martlet compares the words of each. It ignores case and punctuation other than `+`, the words `the`, `software`, `license`, `licence`, `version` and `v`, and a `.0` at the end of a number. So `The Apache Software License, Version 2.0` with the Apache URL is `Apache-2.0`, because its words are those of `Apache-2.0`. But two names name nothing:
 
 - `Apache 2.0 with Commons Clause` with the Apache URL.
 - `CDDL+GPL License` with the GlassFish page that SPDX lists for CDDL-1.1.
+- `MPL 2.0+` with the MPL 2.0 URL, because the `+` also allows later versions.
 
 An entry with a URL and no name is read from the URL alone.
 

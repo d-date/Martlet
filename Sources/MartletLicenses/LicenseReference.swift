@@ -17,13 +17,13 @@ public enum LicenseReference {
     return said.isEmpty || said == words(byURL) || said == words(fullNames[byURL] ?? "") ? byURL : nil
   }
 
-  /// The words that tell license names apart: lowercased, split at anything but letters, digits and `.`,
-  /// without `the`, `software`, `license`, `licence`, `version` and `v`, a `v` before a number, or `.0`
-  /// at the end of a number. `The Apache Software License, Version 2.0` and `Apache-2.0` are both
-  /// `apache 2`.
+  /// The words that tell license names apart: lowercased, split at anything but letters, digits, `.` and
+  /// `+` (so `2.0+`, or later, is not `2.0`), without `the`, `software`, `license`, `licence`, `version`
+  /// and `v`, a `v` before a number, or `.0` at the end of a number. `The Apache Software License, Version
+  /// 2.0` and `Apache-2.0` are both `apache 2`.
   static func words(_ name: String) -> Set<String> {
     var result: Set<String> = []
-    for raw in name.lowercased().split(whereSeparator: { !($0.isLetter || $0.isNumber || $0 == ".") }) {
+    for raw in name.lowercased().split(whereSeparator: { !($0.isLetter || $0.isNumber || $0 == "." || $0 == "+") }) {
       var word = raw.trimmingCharacters(in: CharacterSet(charactersIn: "."))
       if word.hasPrefix("v"), word.dropFirst().first?.isNumber == true { word.removeFirst() }
       while word.hasSuffix(".0") { word.removeLast(2) }
