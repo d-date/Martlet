@@ -40,15 +40,15 @@ public struct MavenPOM: Equatable, Sendable {
 
   /// Reads the POM with `XMLParser`, keeping the text of `project/licenses/license/{name,url}` and
   /// `project/parent/{groupId,artifactId,version}`, trimmed, with elements matched by local name. Throws
-  /// `CatalogerError.malformed` for text that is not UTF-8 or not well-formed XML, a DOCTYPE (so no entity
-  /// is ever defined or expanded), a root other than `<project>`, a root left open (which not every
-  /// platform's parser rejects), or text outside it. A second `<parent>`, a field given twice, or an
-  /// element inside a field throws too, so no field is read from part of its text.
+  /// `CatalogerError.malformed` for text that is not UTF-8, has a NUL byte or is not well-formed XML, a
+  /// DOCTYPE (so no entity is ever defined or expanded), a root other than `<project>`, a second root, or
+  /// text outside the root. A second `<parent>`, a field given twice, or an element inside a field throws
+  /// too, so no field is read from part of its text.
   public init(parsing data: Data) throws {
     guard String(data: data, encoding: .utf8) != nil else { throw Self.malformed("not valid UTF-8") }
-    guard data.range(of: Data("<!DOCTYPE".utf8)) == nil else { throw Self.malformed("DOCTYPE is not read") }
+    guard !data.contains(0) else { throw Self.malformed("contains a NUL byte") }
     let reader = Reader()
-    let parser = XMLParser(data: data)
+    let parser = XMLParser(data: Self.wrapped(data))
     parser.shouldProcessNamespaces = true
     parser.delegate = reader
     let parsed = parser.parse()
@@ -66,6 +66,20 @@ public struct MavenPOM: Equatable, Sendable {
 
   private static func malformed(_ reason: String) -> CatalogerError { .malformed("POM: \(reason)") }
 
+  /// `data` without its BOM and XML declaration, inside an element of Martlet's own. XMLParser on Linux
+  /// ignores whatever follows the root; inside an element, that is content the reader sees. A DOCTYPE is
+  /// not well-formed there, so its declarations are never read.
+  private static func wrapped(_ data: Data) -> Data {
+    var body = data
+    if body.starts(with: [0xEF, 0xBB, 0xBF]) { body = body.dropFirst(3) }
+    if body.starts(with: Data("<?xml".utf8)), body.count > 5, [0x20, 0x09, 0x0A, 0x0D].contains(body[body.startIndex + 5]),
+      let end = body.range(of: Data("?>".utf8))
+    {
+      body = body[end.upperBound...]
+    }
+    return Data("<martlet>".utf8) + body + Data("</martlet>".utf8)
+  }
+
   /// Collects the fields from the parser's events, and stops the parse at the first rule the POM breaks.
   private final class Reader: NSObject, XMLParserDelegate {
     private(set) var licenses: [License] = []
@@ -73,6 +87,8 @@ public struct MavenPOM: Equatable, Sendable {
     private(set) var error: CatalogerError?
     /// True once the `<project>` root has closed.
     private(set) var isClosed = false
+    /// True once Martlet's own element around the POM has opened.
+    private var isWrapped = false
     private var path: [String] = []
     private var text = ""
     /// The fields read so far in the current `<license>` and in `<parent>`.
@@ -91,6 +107,10 @@ public struct MavenPOM: Equatable, Sendable {
       attributes: [String: String] = [:]
     ) {
       guard error == nil else { return }
+      guard isWrapped else {
+        isWrapped = true
+        return
+      }
       if path.isEmpty {
         if isClosed { return fail(parser, "more than one root element") }
         if name != "project" { return fail(parser, "the root element is <\(name)>, not <project>") }

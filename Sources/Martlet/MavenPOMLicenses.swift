@@ -14,7 +14,7 @@ public enum MavenPOMLicenses {
   /// same way. The license is the one SPDX ID `LicenseReference` gives every entry; any other set of
   /// entries declares nothing. Every cached copy of a POM must give the same result, and each entry of the
   /// version directory is a copy. A POM or parent not in the cache adds nothing. A copy that cannot be
-  /// read (an entry that is not one path segment or not a directory Martlet can list, or a POM that is
+  /// read (an entry that is not one ASCII path segment or not a directory Martlet can list, or a POM that is
   /// not read), or copies that declare different licenses, add a note.
   public static func enrich(_ r: CatalogResult, gradleUserHome: LocalFileSystem?) -> CatalogResult {
     guard let gradleUserHome, r.ecosystem == .gradle else { return r }
@@ -87,7 +87,7 @@ private struct Cache {
     var copies: Set<String?> = []
     for copy in home.entryNames(in: dir) {
       do {
-        guard Coordinate.isSegment(copy) else { throw FileSystemError(message: "Unsafe path: \(dir.string)/\(copy)") }
+        guard Coordinate.isSegment(copy), copy.unicodeScalars.allSatisfy(\.isASCII) else { throw FileSystemError(message: "Unsafe path: \(dir.string)/\(copy)") }
         guard try home.directoryEntryNames(in: dir.appending(copy)).contains(name) else { continue }
         let data = try home.readRegularFile(dir.appending(copy).appending(name), maxBytes: MavenPOMLicenses.maxPOMBytes)
         let pom = try MavenPOM(parsing: data)

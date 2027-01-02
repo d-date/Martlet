@@ -126,6 +126,18 @@ private func declared(_ r: CatalogResult, _ artifact: String) -> String? {
       ])
   }
 
+  @Test func nonASCIICopyIsNotRead() throws {
+    // On Linux an NFD name is its own directory, but RelativePath would fold it into the NFC one.
+    let r = try enrichX { root, version in
+      try write(apache, to: "caches/modules-2/files-2.1/com.example/x/1.0/e\u{301}/x-1.0.pom", in: root)
+    }
+    #expect(r.components[0].license == nil)
+    #expect(
+      r.diagnostics.map(\.message) == [
+        "POM not read in the Gradle cache: Unsafe path: caches/modules-2/files-2.1/com.example/x/1.0/e\u{301}"
+      ])
+  }
+
   @Test func oneReadableCopyDeclares() throws {
     #expect(try enrichX { _, _ in }.components[0].license?.declared == "MIT")
   }

@@ -48,6 +48,21 @@ private func parse(_ xml: String) throws -> MavenPOM { try MavenPOM(parsing: Dat
   #expect(pom.parent == nil)
 }
 
+@Test(arguments: [
+  "<?xml version=\"1.0\"?>\n<!-- a --><?pi x?><project><licenses><license><name>MIT</name></license></licenses></project>\n<!-- b -->\n<?pi y?>\n",
+  "<project><!-- <!DOCTYPE project> --><licenses><license><name>MIT</name></license></licenses></project>",
+  "<project><description><![CDATA[<!DOCTYPE project>]]></description><licenses><license><name>MIT</name></license></licenses></project>",
+])
+func commentsPIsAndDOCTYPETextAroundTheFieldsAreRead(xml: String) throws {
+  #expect(try parse(xml).licenses == [MavenPOM.License(name: "MIT")])
+}
+
+@Test func utf16WithoutABOMThrows() {
+  let xml = #"<!DOCTYPE project [<!ENTITY x "MIT">]><project><licenses><license><name>&x;</name></license></licenses></project>"#
+  let utf16LE = Data(xml.utf16.flatMap { [UInt8($0 & 0xFF), UInt8($0 >> 8)] })
+  #expect(throws: CatalogerError.self) { try MavenPOM(parsing: utf16LE) }
+}
+
 @Test func deeplyNestedPOMDoesNotStall() {
   let depth = 30_000
   let xml =
@@ -81,6 +96,7 @@ private func parse(_ xml: String) throws -> MavenPOM { try MavenPOM(parsing: Dat
   #"<project a="&foo;"></project>"#, #"<project a="<"></project>"#, #"<project a="1" a="2"></project>"#,
   "<project a=1></project>", #"<project a="1"b="2"></project>"#, #"<project></project a="1">"#,
   "<project a></project>", "<pom><licenses><license><name>MIT</name></license></licenses></pom>",
+  " <?xml version=\"1.0\"?><project></project>", "<project></project><?xml version=\"1.0\"?>",
 ])
 func malformedPOMThrows(xml: String) {
   #expect(throws: CatalogerError.self) { try parse(xml) }
