@@ -42,7 +42,8 @@ public enum MavenPOMLicenses {
   }
 }
 
-/// `group:artifact:version`, each part one path segment so it cannot leave the cache directory.
+/// `group:artifact:version`, each part one ASCII path segment, so it cannot leave the cache directory, nor
+/// reach another coordinate's directory when paths are read in NFC.
 struct Coordinate: Hashable, CustomStringConvertible {
   let group: String
   let artifact: String
@@ -58,7 +59,7 @@ struct Coordinate: Hashable, CustomStringConvertible {
   }
 
   static func isSegment(_ s: String) -> Bool {
-    !s.isEmpty && s != "." && s != ".." && !s.contains { "/\\:\0".contains($0) }
+    !s.isEmpty && s != "." && s != ".." && s.unicodeScalars.allSatisfy(\.isASCII) && !s.contains { "/\\:\0".contains($0) }
   }
 
   var description: String { "\(group):\(artifact):\(version)" }
@@ -87,7 +88,7 @@ private struct Cache {
     var copies: Set<String?> = []
     for copy in home.entryNames(in: dir) {
       do {
-        guard Coordinate.isSegment(copy), copy.unicodeScalars.allSatisfy(\.isASCII) else { throw FileSystemError(message: "Unsafe path: \(dir.string)/\(copy)") }
+        guard Coordinate.isSegment(copy) else { throw FileSystemError(message: "Unsafe path: \(dir.string)/\(copy)") }
         guard try home.directoryEntryNames(in: dir.appending(copy)).contains(name) else { continue }
         let data = try home.readRegularFile(dir.appending(copy).appending(name), maxBytes: MavenPOMLicenses.maxPOMBytes)
         let pom = try MavenPOM(parsing: data)

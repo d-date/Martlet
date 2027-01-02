@@ -146,6 +146,8 @@ private func declared(_ r: CatalogResult, _ artifact: String) -> String? {
 @Test(arguments: [
   ("..", "x", "1"), ("x", "..", "1"), ("x", "y", ".."), (".", "x", "1"), ("a/b", "x", "1"), ("x", "a\\b", "1"),
   ("x", "y", "C:1"), ("x", "y", "1\0"), ("", "x", "1"),
+  // Paths are read in NFC, so on Linux an NFD segment would reach another coordinate's directory.
+  ("e\u{301}", "x", "1"), ("x", "\u{E9}", "1"), ("x", "y", "1\u{A0}"),
 ])
 func coordinateIsOnePathSegmentEach(group: String, artifact: String, version: String) {
   #expect(Coordinate(group: group, artifact: artifact, version: version) == nil)
