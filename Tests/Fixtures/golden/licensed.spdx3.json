@@ -5,10 +5,10 @@
       "@id" : "_:creationinfo",
       "created" : "1970-01-01T00:00:00Z",
       "createdBy" : [
-        "https://github.com/d-date/swift-sbom/spdxdocs/licensed-9ca106d6-9182-5921-a474-1dcfcc912f76#SoftwareAgent-martlet"
+        "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#SoftwareAgent-martlet"
       ],
       "createdUsing" : [
-        "https://github.com/d-date/swift-sbom/spdxdocs/licensed-9ca106d6-9182-5921-a474-1dcfcc912f76#Tool-martlet"
+        "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#Tool-martlet"
       ],
       "specVersion" : "3.0.1",
       "type" : "CreationInfo"
@@ -17,66 +17,112 @@
       "creationInfo" : "_:creationinfo",
       "simplelicensing_licenseExpression" : "Apache-2.0 WITH Swift-exception",
       "simplelicensing_licenseListVersion" : "3.27.0",
-      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/licensed-9ca106d6-9182-5921-a474-1dcfcc912f76#LicenseExpression-Apache-2.0-WITH-Swift-exception",
+      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#LicenseExpression-Apache-2.0-WITH-Swift-exception",
+      "type" : "simplelicensing_LicenseExpression"
+    },
+    {
+      "creationInfo" : "_:creationinfo",
+      "simplelicensing_licenseExpression" : "BSD-2-Clause",
+      "simplelicensing_licenseListVersion" : "3.27.0",
+      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#LicenseExpression-BSD-2-Clause",
       "type" : "simplelicensing_LicenseExpression"
     },
     {
       "creationInfo" : "_:creationinfo",
       "simplelicensing_licenseExpression" : "MIT",
       "simplelicensing_licenseListVersion" : "3.27.0",
-      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/licensed-9ca106d6-9182-5921-a474-1dcfcc912f76#LicenseExpression-MIT",
+      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#LicenseExpression-MIT",
       "type" : "simplelicensing_LicenseExpression"
     },
     {
       "creationInfo" : "_:creationinfo",
-      "from" : "https://github.com/d-date/swift-sbom/spdxdocs/licensed-9ca106d6-9182-5921-a474-1dcfcc912f76#SPDXRef-pkg-swift-github.com-apple-swift-argument-parser-1.8.2",
+      "simplelicensing_licenseExpression" : "MIT OR Apache-2.0",
+      "simplelicensing_licenseListVersion" : "3.27.0",
+      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#LicenseExpression-MIT-OR-Apache-2.0",
+      "type" : "simplelicensing_LicenseExpression"
+    },
+    {
+      "creationInfo" : "_:creationinfo",
+      "from" : "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#SPDXRef-pkg-swift-github.com-apple-swift-argument-parser-1.8.2",
       "relationshipType" : "hasConcludedLicense",
-      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/licensed-9ca106d6-9182-5921-a474-1dcfcc912f76#Relationship-11ca6f4743c0f178",
+      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#Relationship-11ca6f4743c0f178",
       "to" : [
-        "https://github.com/d-date/swift-sbom/spdxdocs/licensed-9ca106d6-9182-5921-a474-1dcfcc912f76#LicenseExpression-Apache-2.0-WITH-Swift-exception"
+        "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#LicenseExpression-Apache-2.0-WITH-Swift-exception"
       ],
       "type" : "Relationship"
     },
     {
       "creationInfo" : "_:creationinfo",
-      "from" : "https://github.com/d-date/swift-sbom/spdxdocs/licensed-9ca106d6-9182-5921-a474-1dcfcc912f76#SPDXRef-file-.",
-      "relationshipType" : "dependsOn",
-      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/licensed-9ca106d6-9182-5921-a474-1dcfcc912f76#Relationship-17f2a9d8b65e95ac",
-      "to" : [
-        "https://github.com/d-date/swift-sbom/spdxdocs/licensed-9ca106d6-9182-5921-a474-1dcfcc912f76#SPDXRef-file-server",
-        "https://github.com/d-date/swift-sbom/spdxdocs/licensed-9ca106d6-9182-5921-a474-1dcfcc912f76#SPDXRef-file-web"
-      ],
-      "type" : "Relationship"
-    },
-    {
-      "creationInfo" : "_:creationinfo",
-      "from" : "https://github.com/d-date/swift-sbom/spdxdocs/licensed-9ca106d6-9182-5921-a474-1dcfcc912f76#SPDXRef-pkg-npm-is-number-7.0.0",
+      "from" : "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#SPDXRef-pkg-nuget-fixture.expression-1.0.0",
       "relationshipType" : "hasDeclaredLicense",
-      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/licensed-9ca106d6-9182-5921-a474-1dcfcc912f76#Relationship-3f181f0d37071f91",
+      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#Relationship-2f8942ed60e33a82",
       "to" : [
-        "https://github.com/d-date/swift-sbom/spdxdocs/licensed-9ca106d6-9182-5921-a474-1dcfcc912f76#LicenseExpression-MIT"
+        "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#LicenseExpression-MIT-OR-Apache-2.0"
+      ],
+      "type" : "Relationship"
+    },
+    {
+      "creationInfo" : "_:creationinfo",
+      "from" : "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#SPDXRef-pkg-nuget-fixture.file-2.1.0",
+      "relationshipType" : "hasConcludedLicense",
+      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#Relationship-30cd9e7b23250add",
+      "to" : [
+        "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#LicenseExpression-BSD-2-Clause"
+      ],
+      "type" : "Relationship"
+    },
+    {
+      "creationInfo" : "_:creationinfo",
+      "from" : "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#SPDXRef-pkg-nuget-fixture.file-2.1.0",
+      "relationshipType" : "dependsOn",
+      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#Relationship-38e9d373ab9f8358",
+      "to" : [
+        "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#SPDXRef-pkg-nuget-fixture.licenseurl-3.0.0"
+      ],
+      "type" : "Relationship"
+    },
+    {
+      "creationInfo" : "_:creationinfo",
+      "from" : "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#SPDXRef-pkg-npm-is-number-7.0.0",
+      "relationshipType" : "hasDeclaredLicense",
+      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#Relationship-3f181f0d37071f91",
+      "to" : [
+        "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#LicenseExpression-MIT"
       ],
       "type" : "Relationship"
     },
     {
       "completeness" : "complete",
       "creationInfo" : "_:creationinfo",
-      "from" : "https://github.com/d-date/swift-sbom/spdxdocs/licensed-9ca106d6-9182-5921-a474-1dcfcc912f76#SPDXRef-file-web",
+      "from" : "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#SPDXRef-file-desktop",
       "relationshipType" : "dependsOn",
-      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/licensed-9ca106d6-9182-5921-a474-1dcfcc912f76#Relationship-4be35e694fdf1c97",
+      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#Relationship-42a420cf57a3b645",
       "to" : [
-        "https://github.com/d-date/swift-sbom/spdxdocs/licensed-9ca106d6-9182-5921-a474-1dcfcc912f76#SPDXRef-pkg-npm-is-number-7.0.0",
-        "https://github.com/d-date/swift-sbom/spdxdocs/licensed-9ca106d6-9182-5921-a474-1dcfcc912f76#SPDXRef-pkg-npm-lodash-4.17.20"
+        "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#SPDXRef-pkg-nuget-fixture.expression-1.0.0",
+        "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#SPDXRef-pkg-nuget-fixture.file-2.1.0",
+        "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#SPDXRef-pkg-nuget-fixture.missing-4.0.0"
+      ],
+      "type" : "Relationship"
+    },
+    {
+      "completeness" : "complete",
+      "creationInfo" : "_:creationinfo",
+      "from" : "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#SPDXRef-file-web",
+      "relationshipType" : "dependsOn",
+      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#Relationship-4be35e694fdf1c97",
+      "to" : [
+        "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#SPDXRef-pkg-npm-is-number-7.0.0",
+        "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#SPDXRef-pkg-npm-lodash-4.17.20"
       ],
       "type" : "Relationship"
     },
     {
       "creationInfo" : "_:creationinfo",
-      "from" : "https://github.com/d-date/swift-sbom/spdxdocs/licensed-9ca106d6-9182-5921-a474-1dcfcc912f76#SPDXRef-pkg-npm-lodash-4.17.20",
+      "from" : "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#SPDXRef-pkg-npm-lodash-4.17.20",
       "relationshipType" : "hasDeclaredLicense",
-      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/licensed-9ca106d6-9182-5921-a474-1dcfcc912f76#Relationship-5c3e7e6cc75cbdb7",
+      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#Relationship-5c3e7e6cc75cbdb7",
       "to" : [
-        "https://github.com/d-date/swift-sbom/spdxdocs/licensed-9ca106d6-9182-5921-a474-1dcfcc912f76#LicenseExpression-MIT"
+        "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#LicenseExpression-MIT"
       ],
       "type" : "Relationship"
     },
@@ -84,22 +130,34 @@
       "comment" : "swiftpm: incomplete: Package.resolved has no dependency graph",
       "completeness" : "incomplete",
       "creationInfo" : "_:creationinfo",
-      "from" : "https://github.com/d-date/swift-sbom/spdxdocs/licensed-9ca106d6-9182-5921-a474-1dcfcc912f76#SPDXRef-file-server",
+      "from" : "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#SPDXRef-file-server",
       "relationshipType" : "dependsOn",
-      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/licensed-9ca106d6-9182-5921-a474-1dcfcc912f76#Relationship-71a16747a29c7803",
+      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#Relationship-71a16747a29c7803",
       "to" : [
-        "https://github.com/d-date/swift-sbom/spdxdocs/licensed-9ca106d6-9182-5921-a474-1dcfcc912f76#SPDXRef-pkg-swift-github.com-apple-swift-argument-parser-1.8.2",
-        "https://github.com/d-date/swift-sbom/spdxdocs/licensed-9ca106d6-9182-5921-a474-1dcfcc912f76#SPDXRef-pkg-swift-github.com-apple-swift-log-1.17.2"
+        "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#SPDXRef-pkg-swift-github.com-apple-swift-argument-parser-1.8.2",
+        "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#SPDXRef-pkg-swift-github.com-apple-swift-log-1.17.2"
       ],
       "type" : "Relationship"
     },
     {
       "creationInfo" : "_:creationinfo",
-      "from" : "https://github.com/d-date/swift-sbom/spdxdocs/licensed-9ca106d6-9182-5921-a474-1dcfcc912f76#SPDXRef-pkg-npm-is-number-7.0.0",
-      "relationshipType" : "hasConcludedLicense",
-      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/licensed-9ca106d6-9182-5921-a474-1dcfcc912f76#Relationship-caae7e5468f9436c",
+      "from" : "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#SPDXRef-file-.",
+      "relationshipType" : "dependsOn",
+      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#Relationship-a6a6fbbf1da2f721",
       "to" : [
-        "https://github.com/d-date/swift-sbom/spdxdocs/licensed-9ca106d6-9182-5921-a474-1dcfcc912f76#LicenseExpression-MIT"
+        "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#SPDXRef-file-desktop",
+        "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#SPDXRef-file-server",
+        "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#SPDXRef-file-web"
+      ],
+      "type" : "Relationship"
+    },
+    {
+      "creationInfo" : "_:creationinfo",
+      "from" : "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#SPDXRef-pkg-npm-is-number-7.0.0",
+      "relationshipType" : "hasConcludedLicense",
+      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#Relationship-caae7e5468f9436c",
+      "to" : [
+        "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#LicenseExpression-MIT"
       ],
       "type" : "Relationship"
     },
@@ -107,24 +165,35 @@
       "creationInfo" : "_:creationinfo",
       "dataLicense" : "https://spdx.org/licenses/CC0-1.0",
       "element" : [
-        "https://github.com/d-date/swift-sbom/spdxdocs/licensed-9ca106d6-9182-5921-a474-1dcfcc912f76#LicenseExpression-Apache-2.0-WITH-Swift-exception",
-        "https://github.com/d-date/swift-sbom/spdxdocs/licensed-9ca106d6-9182-5921-a474-1dcfcc912f76#LicenseExpression-MIT",
-        "https://github.com/d-date/swift-sbom/spdxdocs/licensed-9ca106d6-9182-5921-a474-1dcfcc912f76#Relationship-11ca6f4743c0f178",
-        "https://github.com/d-date/swift-sbom/spdxdocs/licensed-9ca106d6-9182-5921-a474-1dcfcc912f76#Relationship-17f2a9d8b65e95ac",
-        "https://github.com/d-date/swift-sbom/spdxdocs/licensed-9ca106d6-9182-5921-a474-1dcfcc912f76#Relationship-3f181f0d37071f91",
-        "https://github.com/d-date/swift-sbom/spdxdocs/licensed-9ca106d6-9182-5921-a474-1dcfcc912f76#Relationship-4be35e694fdf1c97",
-        "https://github.com/d-date/swift-sbom/spdxdocs/licensed-9ca106d6-9182-5921-a474-1dcfcc912f76#Relationship-5c3e7e6cc75cbdb7",
-        "https://github.com/d-date/swift-sbom/spdxdocs/licensed-9ca106d6-9182-5921-a474-1dcfcc912f76#Relationship-71a16747a29c7803",
-        "https://github.com/d-date/swift-sbom/spdxdocs/licensed-9ca106d6-9182-5921-a474-1dcfcc912f76#Relationship-caae7e5468f9436c",
-        "https://github.com/d-date/swift-sbom/spdxdocs/licensed-9ca106d6-9182-5921-a474-1dcfcc912f76#SPDXRef-file-.",
-        "https://github.com/d-date/swift-sbom/spdxdocs/licensed-9ca106d6-9182-5921-a474-1dcfcc912f76#SPDXRef-file-server",
-        "https://github.com/d-date/swift-sbom/spdxdocs/licensed-9ca106d6-9182-5921-a474-1dcfcc912f76#SPDXRef-file-web",
-        "https://github.com/d-date/swift-sbom/spdxdocs/licensed-9ca106d6-9182-5921-a474-1dcfcc912f76#SPDXRef-pkg-npm-is-number-7.0.0",
-        "https://github.com/d-date/swift-sbom/spdxdocs/licensed-9ca106d6-9182-5921-a474-1dcfcc912f76#SPDXRef-pkg-npm-lodash-4.17.20",
-        "https://github.com/d-date/swift-sbom/spdxdocs/licensed-9ca106d6-9182-5921-a474-1dcfcc912f76#SPDXRef-pkg-swift-github.com-apple-swift-argument-parser-1.8.2",
-        "https://github.com/d-date/swift-sbom/spdxdocs/licensed-9ca106d6-9182-5921-a474-1dcfcc912f76#SPDXRef-pkg-swift-github.com-apple-swift-log-1.17.2",
-        "https://github.com/d-date/swift-sbom/spdxdocs/licensed-9ca106d6-9182-5921-a474-1dcfcc912f76#SoftwareAgent-martlet",
-        "https://github.com/d-date/swift-sbom/spdxdocs/licensed-9ca106d6-9182-5921-a474-1dcfcc912f76#Tool-martlet"
+        "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#LicenseExpression-Apache-2.0-WITH-Swift-exception",
+        "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#LicenseExpression-BSD-2-Clause",
+        "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#LicenseExpression-MIT",
+        "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#LicenseExpression-MIT-OR-Apache-2.0",
+        "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#Relationship-11ca6f4743c0f178",
+        "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#Relationship-2f8942ed60e33a82",
+        "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#Relationship-30cd9e7b23250add",
+        "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#Relationship-38e9d373ab9f8358",
+        "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#Relationship-3f181f0d37071f91",
+        "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#Relationship-42a420cf57a3b645",
+        "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#Relationship-4be35e694fdf1c97",
+        "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#Relationship-5c3e7e6cc75cbdb7",
+        "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#Relationship-71a16747a29c7803",
+        "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#Relationship-a6a6fbbf1da2f721",
+        "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#Relationship-caae7e5468f9436c",
+        "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#SPDXRef-file-.",
+        "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#SPDXRef-file-desktop",
+        "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#SPDXRef-file-server",
+        "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#SPDXRef-file-web",
+        "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#SPDXRef-pkg-npm-is-number-7.0.0",
+        "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#SPDXRef-pkg-npm-lodash-4.17.20",
+        "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#SPDXRef-pkg-nuget-fixture.expression-1.0.0",
+        "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#SPDXRef-pkg-nuget-fixture.file-2.1.0",
+        "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#SPDXRef-pkg-nuget-fixture.licenseurl-3.0.0",
+        "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#SPDXRef-pkg-nuget-fixture.missing-4.0.0",
+        "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#SPDXRef-pkg-swift-github.com-apple-swift-argument-parser-1.8.2",
+        "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#SPDXRef-pkg-swift-github.com-apple-swift-log-1.17.2",
+        "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#SoftwareAgent-martlet",
+        "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#Tool-martlet"
       ],
       "name" : "licensed",
       "profileConformance" : [
@@ -133,30 +202,37 @@
         "software"
       ],
       "rootElement" : [
-        "https://github.com/d-date/swift-sbom/spdxdocs/licensed-9ca106d6-9182-5921-a474-1dcfcc912f76#SPDXRef-file-."
+        "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#SPDXRef-file-."
       ],
-      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/licensed-9ca106d6-9182-5921-a474-1dcfcc912f76#SPDXRef-DOCUMENT",
+      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#SPDXRef-DOCUMENT",
       "type" : "SpdxDocument"
     },
     {
       "creationInfo" : "_:creationinfo",
       "name" : "licensed",
       "software_primaryPurpose" : "application",
-      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/licensed-9ca106d6-9182-5921-a474-1dcfcc912f76#SPDXRef-file-.",
+      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#SPDXRef-file-.",
+      "type" : "software_Package"
+    },
+    {
+      "creationInfo" : "_:creationinfo",
+      "name" : "desktop",
+      "software_primaryPurpose" : "application",
+      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#SPDXRef-file-desktop",
       "type" : "software_Package"
     },
     {
       "creationInfo" : "_:creationinfo",
       "name" : "server",
       "software_primaryPurpose" : "application",
-      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/licensed-9ca106d6-9182-5921-a474-1dcfcc912f76#SPDXRef-file-server",
+      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#SPDXRef-file-server",
       "type" : "software_Package"
     },
     {
       "creationInfo" : "_:creationinfo",
       "name" : "web",
       "software_primaryPurpose" : "application",
-      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/licensed-9ca106d6-9182-5921-a474-1dcfcc912f76#SPDXRef-file-web",
+      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#SPDXRef-file-web",
       "type" : "software_Package"
     },
     {
@@ -165,7 +241,7 @@
       "software_packageUrl" : "pkg:npm/is-number@7.0.0",
       "software_packageVersion" : "7.0.0",
       "software_primaryPurpose" : "library",
-      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/licensed-9ca106d6-9182-5921-a474-1dcfcc912f76#SPDXRef-pkg-npm-is-number-7.0.0",
+      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#SPDXRef-pkg-npm-is-number-7.0.0",
       "type" : "software_Package",
       "verifiedUsing" : [
         {
@@ -181,7 +257,7 @@
       "software_packageUrl" : "pkg:npm/lodash@4.17.20",
       "software_packageVersion" : "4.17.20",
       "software_primaryPurpose" : "library",
-      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/licensed-9ca106d6-9182-5921-a474-1dcfcc912f76#SPDXRef-pkg-npm-lodash-4.17.20",
+      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#SPDXRef-pkg-npm-lodash-4.17.20",
       "type" : "software_Package",
       "verifiedUsing" : [
         {
@@ -193,12 +269,76 @@
     },
     {
       "creationInfo" : "_:creationinfo",
+      "name" : "Fixture.Expression",
+      "software_packageUrl" : "pkg:nuget/Fixture.Expression@1.0.0",
+      "software_packageVersion" : "1.0.0",
+      "software_primaryPurpose" : "library",
+      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#SPDXRef-pkg-nuget-fixture.expression-1.0.0",
+      "type" : "software_Package",
+      "verifiedUsing" : [
+        {
+          "algorithm" : "sha512",
+          "hashValue" : "9888bc30f4da97ebc3a88a77cbf776b94577636dbe48c057e8dd24f7ac9cf1e837515c11ab5f3c401c2a5a02d15451bf3103ca9edcce771101aaec46eefc0902",
+          "type" : "Hash"
+        }
+      ]
+    },
+    {
+      "creationInfo" : "_:creationinfo",
+      "name" : "Fixture.File",
+      "software_packageUrl" : "pkg:nuget/Fixture.File@2.1.0",
+      "software_packageVersion" : "2.1.0",
+      "software_primaryPurpose" : "library",
+      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#SPDXRef-pkg-nuget-fixture.file-2.1.0",
+      "type" : "software_Package",
+      "verifiedUsing" : [
+        {
+          "algorithm" : "sha512",
+          "hashValue" : "ea7c2ee42d279c578aa7de4b71dfa018cee86acbc582ffa32b63f30782e9c11fa8130c7f1f93a5a4817eb96d38a3eff4c3b3701584843831d2a01909247b0e01",
+          "type" : "Hash"
+        }
+      ]
+    },
+    {
+      "creationInfo" : "_:creationinfo",
+      "name" : "Fixture.LicenseUrl",
+      "software_packageUrl" : "pkg:nuget/Fixture.LicenseUrl@3.0.0",
+      "software_packageVersion" : "3.0.0",
+      "software_primaryPurpose" : "library",
+      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#SPDXRef-pkg-nuget-fixture.licenseurl-3.0.0",
+      "type" : "software_Package",
+      "verifiedUsing" : [
+        {
+          "algorithm" : "sha512",
+          "hashValue" : "1b3ebf7de6180e197db777b191e04d53564045477c4223a1371343d43701cf4c8907bd4aa637ed82c26c29720574f0defa18e665fde81311f64e65b6154e513c",
+          "type" : "Hash"
+        }
+      ]
+    },
+    {
+      "creationInfo" : "_:creationinfo",
+      "name" : "Fixture.Missing",
+      "software_packageUrl" : "pkg:nuget/Fixture.Missing@4.0.0",
+      "software_packageVersion" : "4.0.0",
+      "software_primaryPurpose" : "library",
+      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#SPDXRef-pkg-nuget-fixture.missing-4.0.0",
+      "type" : "software_Package",
+      "verifiedUsing" : [
+        {
+          "algorithm" : "sha512",
+          "hashValue" : "792ef776b8100b0d0cc5685e6eade1eab39fab4c2f54e7e0a4d94f56cbc6398b8d31d15f3233cd1938b82fdce00cc7bda43aee4aeb2f7af3c6416dcb41c77a49",
+          "type" : "Hash"
+        }
+      ]
+    },
+    {
+      "creationInfo" : "_:creationinfo",
       "name" : "swift-argument-parser",
       "software_downloadLocation" : "git+https://github.com/apple/swift-argument-parser@6a52f3251125d74daf04fcbd5e6f08a75d074382",
       "software_packageUrl" : "pkg:swift/github.com/apple/swift-argument-parser@1.8.2",
       "software_packageVersion" : "1.8.2",
       "software_primaryPurpose" : "library",
-      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/licensed-9ca106d6-9182-5921-a474-1dcfcc912f76#SPDXRef-pkg-swift-github.com-apple-swift-argument-parser-1.8.2",
+      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#SPDXRef-pkg-swift-github.com-apple-swift-argument-parser-1.8.2",
       "type" : "software_Package"
     },
     {
@@ -208,19 +348,19 @@
       "software_packageUrl" : "pkg:swift/github.com/apple/swift-log@1.17.2",
       "software_packageVersion" : "1.17.2",
       "software_primaryPurpose" : "library",
-      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/licensed-9ca106d6-9182-5921-a474-1dcfcc912f76#SPDXRef-pkg-swift-github.com-apple-swift-log-1.17.2",
+      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#SPDXRef-pkg-swift-github.com-apple-swift-log-1.17.2",
       "type" : "software_Package"
     },
     {
       "creationInfo" : "_:creationinfo",
       "name" : "martlet",
-      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/licensed-9ca106d6-9182-5921-a474-1dcfcc912f76#SoftwareAgent-martlet",
+      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#SoftwareAgent-martlet",
       "type" : "SoftwareAgent"
     },
     {
       "creationInfo" : "_:creationinfo",
       "name" : "martlet-0.1.0",
-      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/licensed-9ca106d6-9182-5921-a474-1dcfcc912f76#Tool-martlet",
+      "spdxId" : "https://github.com/d-date/swift-sbom/spdxdocs/licensed-a3abc6dd-2bed-533d-aaf8-599a62bb5a15#Tool-martlet",
       "type" : "Tool"
     }
   ]

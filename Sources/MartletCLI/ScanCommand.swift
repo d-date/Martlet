@@ -153,9 +153,12 @@ public struct ScanCommand: AsyncParsableCommand, Sendable {
       directoryNames: noDefaultExcludes ? [] : ExcludeRules.defaults.directoryNames, globs: exclude,
       skipsMarkedDirectories: !noDefaultExcludes)
     let runner = ProcessToolRunner(timeout: .seconds(300))
+    let nugetPackages = ProcessInfo.processInfo.environment["NUGET_PACKAGES"].flatMap { $0.isEmpty ? nil : $0 }
     let options = ScanOptions(
       root: root, excludes: rules, useSwift: !noSwift, includeDev: includeDev, name: name,
       sourcePackages: sourcePackages.map { URL(fileURLWithPath: $0, isDirectory: true).standardizedFileURL },
+      nugetPackages: nugetPackages.map { URL(fileURLWithPath: $0, isDirectory: true).standardizedFileURL }
+        ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".nuget/packages", isDirectory: true),
       detectCrypto: formats.contains(.cbom))
     let scanner = Scanner(options: options, runner: runner)
     // Each document with the file name stem it is written under.
