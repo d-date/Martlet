@@ -76,12 +76,13 @@ public struct MavenPOM: Equatable, Sendable {
   /// Throws unless the bytes before the root's start tag are whitespace, comments and processing
   /// instructions, and an XML declaration names no encoding outside `encodings`.
   private static func checkProlog(_ data: Data) throws {
+    let whitespace: Set<UInt8> = [0x20, 0x09, 0x0A, 0x0D]
     var i = data.starts(with: [0xEF, 0xBB, 0xBF]) ? data.startIndex + 3 : data.startIndex
     func has(_ s: String) -> Bool { data[i...].starts(with: s.utf8) }
     func end(of s: String, after skipped: Int) -> Int? {
       data.range(of: Data(s.utf8), in: min(i + skipped, data.endIndex)..<data.endIndex)?.upperBound
     }
-    if has("<?xml"), let declarationEnd = end(of: "?>", after: 5) {
+    if has("<?xml"), i + 5 < data.endIndex, whitespace.contains(data[i + 5]), let declarationEnd = end(of: "?>", after: 5) {
       let words = String(decoding: data[i..<declarationEnd], as: UTF8.self)
         .split { " \t\r\n=\"'?".contains($0) }.map { $0.lowercased() }
       for (k, word) in words.enumerated() where word == "encoding" {
@@ -91,7 +92,7 @@ public struct MavenPOM: Equatable, Sendable {
       }
     }
     while i < data.endIndex {
-      if [0x20, 0x09, 0x0A, 0x0D].contains(data[i]) {
+      if whitespace.contains(data[i]) {
         i += 1
       } else if has("<!--"), let next = end(of: "-->", after: 4) {
         i = next

@@ -52,6 +52,7 @@ private func parse(_ xml: String) throws -> MavenPOM { try MavenPOM(parsing: Dat
   "<?xml version=\"1.0\"?>\n<!-- a --><?pi x?><project><licenses><license><name>MIT</name></license></licenses></project>\n<!-- b -->\n<?pi y?>\n",
   "<project><!-- <!DOCTYPE project> --><licenses><license><name>MIT</name></license></licenses></project>",
   "<project><description><![CDATA[<!DOCTYPE project>]]></description><licenses><license><name>MIT</name></license></licenses></project>",
+  #"<?xml-stylesheet href="encoding"?><project><licenses><license><name>MIT</name></license></licenses></project>"#,
 ])
 func commentsPIsAndDOCTYPETextAroundTheFieldsAreRead(xml: String) throws {
   #expect(try parse(xml).licenses == [MavenPOM.License(name: "MIT")])
