@@ -3,13 +3,51 @@ import MartletModel
 
 // Token rules for C, C++, Objective-C using OpenSSL EVP_*, CommonCrypto, and Security framework.
 
-let cRules: [TokenRule] = opensslRules + commonCryptoRules + securityRules
+let cRules: [TokenRule] = opensslRules + opensslPQCRules + commonCryptoRules + securityRules
 
 private func cr(_ spec: AlgorithmSpec, _ fns: Set<CryptoFunction>, _ l: Int, _ p: RelativePath, _ sym: String, _ prov: CryptoProvider) -> CryptoDetection {
   CryptoDetection(assets: [spec.asset(fns, at: occ(p, l, sym), provider: prov)])
 }
 private func rule(_ pattern: [PatternElement], _ build: @escaping @Sendable ([String], Int, RelativePath) -> CryptoDetection) -> TokenRule {
   TokenRule(pattern: pattern, build: build)
+}
+
+// MARK: - OpenSSL 3.5 post-quantum, named by string
+
+private func opensslPQC(_ names: [String], _ fns: Set<CryptoFunction>, _ symbol: String, _ l: Int, _ p: RelativePath) -> CryptoDetection {
+  CryptoDetection(assets: names.compactMap { name in
+    Algorithms.postQuantum(named: name).map { $0.asset(fns, at: occ(p, l, "\(symbol)(\"\(name)\")"), provider: Providers.openSSL) }
+  })
+}
+
+private let opensslPQCRules: [TokenRule] = [
+  rule([.id("EVP_PKEY_Q_keygen"), .punct("("), .skipArg, .punct(","), .skipArg, .punct(","), .captureString]) { caps, l, p in
+    opensslPQC([caps[0]], [.keygen], "EVP_PKEY_Q_keygen", l, p)
+  },
+] + ["EVP_PKEY_CTX_new_from_name", "EVP_SIGNATURE_fetch", "EVP_KEM_fetch", "EVP_KEYMGMT_fetch"].map { fn in
+  rule([.id(fn), .punct("("), .skipArg, .punct(","), .captureString]) { caps, l, p in
+    opensslPQC([caps[0]], [], fn, l, p)
+  }
+} + ["SSL_CTX_set1_groups_list", "SSL_set1_groups_list"].map { fn in
+  rule([.id(fn), .punct("("), .skipArg, .punct(","), .captureString]) { caps, l, p in
+    opensslPQC(opensslGroups(caps[0]), [], fn, l, p)
+  }
+}
+
+/// The groups an OpenSSL group list ends up with: `:` and `/` separate groups, `*` and `?` prefixes are
+/// dropped, a repeated group is ignored, and a `-` prefix removes the group listed so far.
+private func opensslGroups(_ list: String) -> [String] {
+  var groups: [String] = []
+  for element in list.split(whereSeparator: { $0 == ":" || $0 == "/" }) {
+    let name = element.drop { "*?-".contains($0) }
+    let listed = groups.firstIndex { $0.uppercased() == name.uppercased() }
+    if element[..<name.startIndex].contains("-") {
+      if let listed { groups.remove(at: listed) }
+    } else if listed == nil {
+      groups.append(String(name))
+    }
+  }
+  return groups
 }
 
 // MARK: - OpenSSL EVP_*

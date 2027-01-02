@@ -244,7 +244,7 @@ private func jsKeyPairSpec(_ keyType: String) -> AlgorithmSpec {
   case "x25519": return Algorithms.ecdh(curve: .x25519)
   case "x448": return Algorithms.ecdh(curve: .x448)
   // dh / dsa / unknown types: key algorithm not representable as a known named spec
-  default: return Algorithms.unspecified(.pke)
+  default: return Algorithms.postQuantum(named: keyType) ?? Algorithms.unspecified(.pke)
   }
 }
 
@@ -258,6 +258,8 @@ private func webCryptoFunctions(_ method: String) -> Set<CryptoFunction>? {
   case "generateKey": [.keygen]
   case "deriveKey", "deriveBits": [.keyderive]
   case "digest": [.digest]
+  case "encapsulateKey", "encapsulateBits": [.encapsulate]
+  case "decapsulateKey", "decapsulateBits": [.decapsulate]
   default: nil
   }
 }
@@ -295,7 +297,7 @@ private func webCryptoSpec(_ name: String, curve: EllipticCurve?, bits: Int?) ->
   case "SHA-256": (Algorithms.hash(.sha256), [.digest])
   case "SHA-384": (Algorithms.hash(.sha384), [.digest])
   case "SHA-512": (Algorithms.hash(.sha512), [.digest])
-  default: nil
+  default: Algorithms.postQuantum(named: name).map { ($0, $0.properties.primitive == .signature ? [.sign, .verify] : [.encapsulate, .decapsulate]) }
   }
 }
 

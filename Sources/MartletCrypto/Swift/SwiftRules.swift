@@ -295,6 +295,15 @@ let swiftRules: [SwiftRule] = {
         .init(["MLKEM1024"], modules: ck, spec: Algorithms.mlKEM(.k1024), functions: kemFns, default: [.encapsulate, .decapsulate]),
         .init(["MLDSA65"],   modules: ck, spec: Algorithms.mlDSA(.d65),   functions: sigFns, default: [.sign, .verify]),
         .init(["MLDSA87"],   modules: ck, spec: Algorithms.mlDSA(.d87),   functions: sigFns, default: [.sign, .verify]),
+        .init(["SecureEnclave", "MLKEM768"],  modules: ["CryptoKit"], spec: Algorithms.mlKEM(.k768).executing(in: .hardware),
+              functions: kemFns, default: [.encapsulate, .decapsulate]),
+        .init(["SecureEnclave", "MLKEM1024"], modules: ["CryptoKit"], spec: Algorithms.mlKEM(.k1024).executing(in: .hardware),
+              functions: kemFns, default: [.encapsulate, .decapsulate]),
+        .init(["SecureEnclave", "MLDSA65"],   modules: ["CryptoKit"], spec: Algorithms.mlDSA(.d65).executing(in: .hardware),
+              functions: sigFns, default: [.sign, .verify]),
+        .init(["SecureEnclave", "MLDSA87"],   modules: ["CryptoKit"], spec: Algorithms.mlDSA(.d87).executing(in: .hardware),
+              functions: sigFns, default: [.sign, .verify]),
+        .init(["XWingMLKEM768X25519"], modules: ck, spec: Algorithms.xWing, functions: kemFns, default: [.encapsulate, .decapsulate]),
 
         // ── HPKE ─────────────────────────────────────────────────────────────────────
         // Longer path wins: Ciphersuite constant resolved from terminal

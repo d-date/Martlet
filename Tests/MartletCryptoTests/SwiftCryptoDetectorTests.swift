@@ -271,6 +271,37 @@ private func singleAsset(_ source: String) -> CryptoAsset? {
         #expect(names.contains("ML-DSA-87"))
     }
 
+    @Test func secureEnclaveMLKEM768() {
+        let src = """
+        import CryptoKit
+        let key = try SecureEnclave.MLKEM768.PrivateKey()
+        """
+        let assets = detect(src).assets
+        #expect(assets.map(\.name) == ["ML-KEM-768 (hardware)"])
+        #expect(assets.first?.oid == "2.16.840.1.101.3.4.4.2")
+    }
+
+    @Test func secureEnclaveMLDSA87() {
+        let src = """
+        import CryptoKit
+        let key = try SecureEnclave.MLDSA87.PrivateKey()
+        """
+        #expect(assetNames(src) == ["ML-DSA-87 (hardware)"])
+    }
+
+    @Test func xWingKEMIsXWing() {
+        let src = """
+        import CryptoKit
+        let key = try XWingMLKEM768X25519.PrivateKey()
+        """
+        let assets = detect(src).assets
+        #expect(assets.map(\.name) == ["X-Wing"])
+        guard case .algorithm(let props)? = assets.first?.kind else { Issue.record("not an algorithm"); return }
+        #expect(props.parameterSetIdentifier == "ML-KEM-768+X25519")
+        #expect(props.nistQuantumSecurityLevel == 3)
+        #expect(props.primitive == .combiner)
+    }
+
     @Test func swiftCryptoProvider() {
         let src = """
         import Crypto

@@ -803,6 +803,136 @@ import Testing
     let verify = Set(inventory("crypto.createVerify('RSA-SHA256');", detector: .javascript).assets.values.map(\.name))
     #expect(verify == ["unspecified-signature", "SHA-256"])
   }
+
+  // MARK: - Post-quantum
+
+  @Test func postQuantumNamesResolveAcrossSpellings() {
+    let k768 = Algorithms.mlKEM(.k768)
+    for spelling in ["ML-KEM-768", "ml-kem-768", "MLKem768", "MLKEM768", "ML_KEM_768"] {
+      #expect(Algorithms.postQuantum(named: spelling) == k768)
+    }
+    let bare = Algorithms.postQuantum(named: "ML-DSA")
+    #expect(bare?.name == "ML-DSA")
+    #expect(bare?.properties.nistQuantumSecurityLevel == nil)
+    #expect(bare?.oid == nil)
+    #expect(Algorithms.postQuantum(named: "ML-DSA-65")?.oid == "2.16.840.1.101.3.4.3.18")
+    #expect(Algorithms.postQuantum(named: "X25519MLKEM768")?.name == "X25519MLKEM768")
+    #expect(Algorithms.postQuantum(named: "MLKEM768-X25519")?.name == "X-Wing")
+    #expect(Algorithms.postQuantum(named: "X25519MLKEM768") != Algorithms.postQuantum(named: "MLKEM768-X25519"))
+    #expect(Algorithms.postQuantum(named: "MLKEM1024-P384")?.properties.parameterSetIdentifier == "ML-KEM-1024+P-384")
+    #expect(Algorithms.postQuantum(named: "rsa") == nil)
+    #expect(Algorithms.postQuantum(named: "VersionTLS13") == nil)
+  }
+
+  @Test func xWingIsTheHybridKEMCase() {
+    let x = Algorithms.xWing
+    #expect(x.name == "X-Wing")
+    #expect(x.properties.parameterSetIdentifier == "ML-KEM-768+X25519")
+    #expect(x.properties.nistQuantumSecurityLevel == 3)
+    #expect(x.oid == nil)
+  }
+
+  @Test func goMLKEMEntryPointsCarryTheirFunctions() {
+    let gen = detect("dk, _ := mlkem.GenerateKey1024()", detector: .go).assets
+    #expect(gen.map(\.name) == ["ML-KEM-1024"])
+    #expect(gen.first?.functions == [.keygen, .encapsulate, .decapsulate])
+    #expect(detect("mlkem.NewDecapsulationKey768(seed)", detector: .go).assets.first?.functions == [.decapsulate])
+    #expect(detect("mlkem.NewEncapsulationKey768(b)", detector: .go).assets.first?.functions == [.encapsulate])
+    #expect(detect("func f(ek *mlkem.EncapsulationKey1024) {}", detector: .go).assets.map(\.name) == ["ML-KEM-1024"])
+  }
+
+  @Test func goMLDSAGenerateKeyYieldsOneAsset() {
+    let assets = detect("k, err := mldsa.GenerateKey(mldsa.MLDSA65())", detector: .go).assets
+    #expect(assets.map(\.name) == ["ML-DSA-65"])
+    #expect(assets.first?.oid == "2.16.840.1.101.3.4.3.18")
+    #expect(assets.first?.providers == [Providers.goStandardLibrary])
+  }
+
+  @Test func goHPKEAndTLSPostQuantum() {
+    #expect(detect("hpke.MLKEM768X25519()", detector: .go).assets.map(\.name) == ["X-Wing"])
+    #expect(detect("hpke.MLKEM1024P384()", detector: .go).assets.map(\.name) == ["MLKEM1024-P384"])
+    let groups = detect("cfg := &tls.Config{CurvePreferences: []tls.CurveID{tls.X25519MLKEM768}}", detector: .go).assets
+    #expect(groups.map(\.name) == ["X25519MLKEM768"])
+    #expect(groups.first?.functions == [])
+  }
+
+  @Test func goTLSVersionStillWorksNextToPostQuantumGroups() {
+    let inv = inventory("cfg := &tls.Config{MinVersion: tls.VersionTLS13, CurvePreferences: []tls.CurveID{tls.X25519MLKEM768}}", detector: .go)
+    #expect(inv.assets[Protocols.tls(version: "1.3").id] != nil)
+    #expect(inv.assets[.algorithm("X25519MLKEM768")] != nil)
+  }
+
+  @Test func javaKEMAndKeyPairGeneratorNamePostQuantum() {
+    let kem = detect(#"KEM kem = KEM.getInstance("ML-KEM");"#, detector: .java).assets
+    #expect(kem.map(\.name) == ["ML-KEM"])
+    #expect(kem.first?.functions == [.encapsulate, .decapsulate])
+    let kp = detect(#"KeyPairGenerator.getInstance("ML-DSA-65")"#, detector: .kotlin).assets
+    #expect(kp.map(\.name) == ["ML-DSA-65"])
+  }
+
+  @Test func dotNetPostQuantumAlgorithms() {
+    let assets = detect("using var k = MLKem.GenerateKey(MLKemAlgorithm.MLKem768); var d = MLDsaAlgorithm.MLDsa44;", detector: .csharp).assets
+    #expect(Set(assets.map(\.name)) == ["ML-KEM-768", "ML-DSA-44"])
+    #expect(assets.allSatisfy { $0.providers == [Providers.dotNet] })
+  }
+
+  @Test func nodeGenerateKeyPairNamesMLKEM() {
+    let assets = detect("crypto.generateKeyPairSync('ml-kem-768');", detector: .javascript).assets
+    #expect(assets.map(\.name) == ["ML-KEM-768"])
+    #expect(assets.first?.functions == [.keygen])
+  }
+
+  @Test func webCryptoNamesMLKEMAndMLDSA() {
+    let kem = detect(#"crypto.subtle.generateKey({ name: "ML-KEM-768" }, true, ["encapsulateKey"])"#, detector: .javascript).assets
+    #expect(kem.map(\.name) == ["ML-KEM-768"])
+    let dsa = detect(#"crypto.subtle.sign({ name: "ML-DSA-65" }, k, data)"#, detector: .javascript).assets
+    #expect(dsa.map(\.name) == ["ML-DSA-65"])
+    #expect(dsa.first?.functions == [.sign])
+  }
+
+  @Test func openSSLNamesPostQuantumOnly() {
+    let keygen = detect(#"EVP_PKEY *k = EVP_PKEY_Q_keygen(NULL, NULL, "ML-DSA-65");"#, detector: .c).assets
+    #expect(keygen.map(\.name) == ["ML-DSA-65"])
+    #expect(keygen.first?.functions == [.keygen])
+    let fetch = detect(#"EVP_KEM *kem = EVP_KEM_fetch(NULL, "ML-KEM-768", NULL);"#, detector: .c).assets
+    #expect(fetch.map(\.name) == ["ML-KEM-768"])
+    let groups = detect(#"SSL_CTX_set1_groups_list(ctx, "X25519MLKEM768:X25519");"#, detector: .c).assets
+    #expect(groups.map(\.name) == ["X25519MLKEM768"])
+    #expect(detect(#"EVP_PKEY_CTX_new_from_name(NULL, "RSA", NULL);"#, detector: .c).assets.isEmpty)
+  }
+
+  @Test func openSSLReadsArgumentsOfSeveralTokens() {
+    func names(_ src: String) -> [String] { detect(src, detector: .c).assets.map(\.name) }
+    #expect(names(#"EVP_PKEY_Q_keygen(state->libctx, NULL, "ML-DSA-65");"#) == ["ML-DSA-65"])
+    #expect(names(#"EVP_PKEY_Q_keygen((OSSL_LIB_CTX *)ctx, props[0], "ML-KEM-1024");"#) == ["ML-KEM-1024"])
+    #expect(names(#"EVP_KEM_fetch(app_libctx(app, 1), "ML-KEM-768", NULL);"#) == ["ML-KEM-768"])
+    #expect(names(#"SSL_CTX_set1_groups_list(conn->ctx, "X25519MLKEM768:X25519");"#) == ["X25519MLKEM768"])
+  }
+
+  @Test func openSSLGroupListFollowsSeparatorsPrefixesAndRemovals() {
+    func names(_ list: String) -> [String] {
+      detect("SSL_CTX_set1_groups_list(ctx, \"\(list)\");", detector: .c).assets.map(\.name)
+    }
+    #expect(names("*X25519MLKEM768:X25519") == ["X25519MLKEM768"])
+    #expect(names("P-256/X25519MLKEM768/X25519") == ["X25519MLKEM768"])
+    #expect(names("?*SecP256r1MLKEM768:X25519") == ["SecP256r1MLKEM768"])
+    #expect(names("DEFAULT:-X25519MLKEM768").isEmpty)
+    #expect(names("X25519MLKEM768:SecP256r1MLKEM768:-x25519mlkem768") == ["SecP256r1MLKEM768"])
+    #expect(names("X25519MLKEM768:-X25519MLKEM768:*X25519MLKEM768") == ["X25519MLKEM768"])
+  }
+
+  @Test func webCryptoKEMMethodsRecordOneOperation() {
+    let enc = detect(#"crypto.subtle.encapsulateBits({ name: "ML-KEM-768" }, key)"#, detector: .javascript).assets
+    #expect(enc.map(\.name) == ["ML-KEM-768"])
+    #expect(enc.first?.functions == [.encapsulate])
+    let dec = detect(#"crypto.subtle.decapsulateKey({ name: "ML-KEM-768" }, key, ct)"#, detector: .javascript).assets
+    #expect(dec.first?.functions == [.decapsulate])
+  }
+
+  @Test func bareImportedGenerateKeyPairSyncNamesMLKEM() {
+    let src = "import { generateKeyPairSync } from 'node:crypto';\nconst k = generateKeyPairSync('ml-kem-768');"
+    #expect(detect(src, detector: .javascript).assets.map(\.name) == ["ML-KEM-768"])
+  }
 }
 
 @Suite struct GoImportParsingTests {

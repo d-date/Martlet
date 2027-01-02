@@ -12,7 +12,7 @@ let javaRules: [TokenRule] = jcaInstanceRules + javaSecureRandomRules + javaECRu
 private let jcaFactories = [
   "Cipher", "MessageDigest", "Mac", "Signature",
   "KeyPairGenerator", "KeyGenerator", "KeyAgreement",
-  "SecretKeyFactory", "SSLContext",
+  "SecretKeyFactory", "SSLContext", "KEM",
 ]
 
 private let jcaInstanceRules: [TokenRule] = jcaFactories.flatMap { factory -> [TokenRule] in

@@ -17,6 +17,9 @@ enum PatternElement: Sendable {
   case captureAny
   /// Match a balanced argument list from ( to the closing ); consume all tokens including the parens.
   case skipArgs
+  /// Match one non-empty argument: every token up to the next `,` or closing bracket outside nested
+  /// brackets, which is left for the next element.
+  case skipArg
   /// Match and discard exactly one token (any kind).
   case any
 }
@@ -82,6 +85,24 @@ func matchPattern(_ pattern: [PatternElement], tokens: [Token], from start: Int)
       }
       // End of input before the closing parenthesis: the argument list is not terminated.
       guard depth == 0 else { return nil }
+      pi += 1
+
+    case .skipArg:
+      var depth = 0
+      let argStart = ti
+      while ti < tokens.count {
+        let t = tokens[ti]
+        if t.kind == .punctuation {
+          if ["(", "[", "{"].contains(t.text) { depth += 1 }
+          if [")", "]", "}"].contains(t.text) {
+            if depth == 0 { break }
+            depth -= 1
+          }
+          if t.text == ",", depth == 0 { break }
+        }
+        ti += 1
+      }
+      guard ti > argStart else { return nil }
       pi += 1
 
     case .any:

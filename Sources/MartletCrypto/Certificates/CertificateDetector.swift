@@ -335,6 +335,9 @@ public struct CertificateDetector: CryptoDetector {
         case [1, 3, 101, 113]:  // id-Ed448
             return (Algorithms.eddsa(curve: .ed448), 448)
         default:
+            let oidString = String(describing: oid)
+            if let set = MLDSAParameterSet(oid: oidString) { return (Algorithms.mlDSA(set), nil) }
+            if let set = MLKEMParameterSet(oid: oidString) { return (Algorithms.mlKEM(set), nil) }
             return (nil, nil)
         }
     }

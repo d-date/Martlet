@@ -431,4 +431,33 @@ private func fakePKCS1RSAKey() -> [UInt8] {
         #expect(!result.assets.contains { $0.name.contains("P256") || $0.name.contains("secp256r1") })
     }
 
+    @Test func mldsaCertificateNamesSignatureAndKey() {
+        let result = detector.detect(fixture("mldsa65.cert.pem"))
+        #expect(result.diagnostics.isEmpty)
+        guard let cert = result.assets.first(where: { $0.name == "Test ML-DSA-65" }),
+              case .certificate(let props) = cert.kind else {
+            Issue.record("ML-DSA cert asset not found")
+            return
+        }
+        #expect(props.signatureAlgorithm == CryptoAssetID.algorithm("ML-DSA-65"))
+        guard let key = result.assets.first(where: { $0.id == props.subjectPublicKey }),
+              case .relatedMaterial(let keyProps) = key.kind else {
+            Issue.record("public key not found")
+            return
+        }
+        #expect(keyProps.algorithm == CryptoAssetID.algorithm("ML-DSA-65"))
+        #expect(keyProps.size == nil)
+        let alg = result.assets.first { $0.id == CryptoAssetID.algorithm("ML-DSA-65") }
+        #expect(alg?.oid == "2.16.840.1.101.3.4.3.18")
+    }
+
+    @Test func mlkemPublicKeyNamesTheParameterSet() {
+        let result = detector.detect(fixture("mlkem768.pub"))
+        #expect(result.diagnostics.isEmpty)
+        #expect(result.assets.contains { $0.name == "ML-KEM-768 public key" })
+        let key = result.assets.first { if case .relatedMaterial = $0.kind { true } else { false } }
+        guard case .relatedMaterial(let props)? = key?.kind else { Issue.record("no key"); return }
+        #expect(props.algorithm == CryptoAssetID.algorithm("ML-KEM-768"))
+        #expect(props.size == nil)
+    }
 }

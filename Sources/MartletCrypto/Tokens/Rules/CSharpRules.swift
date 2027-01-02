@@ -4,13 +4,22 @@ import MartletModel
 // Token rules for C# System.Security.Cryptography.
 
 let csharpRules: [TokenRule] = csSymmetricRules + csHashRules + csMacRules + csRSARules
-  + csECRules + csKDFRules + csRandomRules + csTLSRules
+  + csECRules + csKDFRules + csRandomRules + csTLSRules + csPQCRules
 
 private func cs(_ spec: AlgorithmSpec, _ fns: Set<CryptoFunction>, _ l: Int, _ p: RelativePath, _ sym: String) -> CryptoDetection {
   CryptoDetection(assets: [spec.asset(fns, at: occ(p, l, sym), provider: Providers.dotNet)])
 }
 private func rule(_ pattern: [PatternElement], _ build: @escaping @Sendable ([String], Int, RelativePath) -> CryptoDetection) -> TokenRule {
   TokenRule(pattern: pattern, build: build)
+}
+
+// MARK: - Post-quantum (.NET 10)
+
+private let csPQCRules: [TokenRule] = ["MLKemAlgorithm", "MLDsaAlgorithm"].map { type in
+  rule([.id(type), .punct("."), .captureId]) { caps, l, p in
+    guard let spec = Algorithms.postQuantum(named: caps[0]) else { return CryptoDetection() }
+    return cs(spec, [], l, p, "\(type).\(caps[0])")
+  }
 }
 
 // MARK: - Symmetric ciphers

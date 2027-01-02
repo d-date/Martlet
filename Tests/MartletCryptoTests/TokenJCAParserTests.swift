@@ -194,4 +194,30 @@ import Testing
     let spec = parseSignatureName("NONEwithECDSA")
     #expect(spec?.name.hasPrefix("ECDSA") == true)
   }
+
+  @Test func kemNamesAreEncapsulation() {
+    guard case .algorithm(let spec, let fns) = parseJCA("ML-KEM-768", factory: "KEM") else {
+      Issue.record("Expected algorithm result"); return
+    }
+    #expect(spec.name == "ML-KEM-768")
+    #expect(fns == [.encapsulate, .decapsulate])
+  }
+
+  @Test func keyPairGeneratorNamesPostQuantumWithoutGuessingTheSet() {
+    guard case .algorithm(let spec, let fns) = parseJCA("ML-KEM", factory: "KeyPairGenerator") else {
+      Issue.record("Expected algorithm result"); return
+    }
+    #expect(spec.name == "ML-KEM")
+    #expect(spec.properties.nistQuantumSecurityLevel == nil)
+    #expect(spec.oid == nil)
+    #expect(fns == [.keygen])
+  }
+
+  @Test func signatureNamesMLDSA() {
+    guard case .algorithm(let spec, let fns) = parseJCA("ML-DSA-65", factory: "Signature") else {
+      Issue.record("Expected algorithm result"); return
+    }
+    #expect(spec.name == "ML-DSA-65")
+    #expect(fns == [.sign, .verify])
+  }
 }

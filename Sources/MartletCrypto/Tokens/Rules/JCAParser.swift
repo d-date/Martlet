@@ -20,7 +20,9 @@ func parseJCA(_ raw: String, factory: String) -> JCAResult? {
   case "Mac":
     return parseMacName(name).map { .algorithm($0, [.tag]) }
   case "Signature":
-    return parseSignatureName(name).map { .algorithm($0, [.sign, .verify]) }
+    return (parseSignatureName(name) ?? Algorithms.postQuantum(named: name)).map { .algorithm($0, [.sign, .verify]) }
+  case "KEM":
+    return Algorithms.postQuantum(named: name).map { .algorithm($0, [.encapsulate, .decapsulate]) }
   case "KeyPairGenerator":
     return parseKeyPairGenName(name)
   case "KeyGenerator":
@@ -196,7 +198,7 @@ private func parseKeyPairGenName(_ name: String) -> JCAResult? {
   case "DSA": return nil // not in Algorithms
   case "ED25519": return .algorithm(Algorithms.eddsa(curve: .ed25519), [.keygen])
   case "X25519": return .algorithm(Algorithms.ecdh(curve: .x25519), [.keygen])
-  default: return nil
+  default: return Algorithms.postQuantum(named: name).map { .algorithm($0, [.keygen]) }
   }
 }
 
