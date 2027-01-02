@@ -48,6 +48,17 @@ private func parse(_ xml: String) throws -> MavenPOM { try MavenPOM(parsing: Dat
   #expect(pom.parent == nil)
 }
 
+@Test func deeplyNestedPOMDoesNotStall() {
+  let depth = 30_000
+  let xml =
+    "<project>" + String(repeating: "<a>", count: depth) + String(repeating: "</a>", count: depth)
+    + "<licenses><license><name>MIT</name></license></licenses></project>"
+  let start = ContinuousClock.now
+  // The parser may read it or refuse it as too deep; either way it must finish.
+  _ = try? parse(xml)
+  #expect(ContinuousClock.now - start < .seconds(10))
+}
+
 @Test func licensesOutsideTheProjectAreIgnored() throws {
   let pom = try parse(
     "<project><profiles><profile><licenses><license><name>MIT</name></license></licenses></profile></profiles></project>")
@@ -63,6 +74,13 @@ private func parse(_ xml: String) throws -> MavenPOM { try MavenPOM(parsing: Dat
   "<project><licenses><license><name>MIT</name><name>GPL-3.0-only</name></license></licenses></project>",
   "<project><licenses><license><name>GPL-3.0-only<b/>MIT</name></license></licenses></project>",
   "<project><parent><groupId>a</groupId></parent><parent><groupId>b</groupId></parent></project>",
+  "<project><licenses><license><name>MIT</name></license></licenses></project>garbage",
+  "garbage<project></project>", "<![CDATA[x]]><project></project>", "<project></project>&amp;",
+  "<project><licenses><license><name bad=>MIT</name></license></licenses></project>",
+  #"<a:project xmlns:a="x" xmlns:b="y"><a:licenses><a:license><a:name>MIT</b:name></a:license></a:licenses></a:project>"#,
+  #"<project a="&foo;"></project>"#, #"<project a="<"></project>"#, #"<project a="1" a="2"></project>"#,
+  "<project a=1></project>", #"<project a="1"b="2"></project>"#, #"<project></project a="1">"#,
+  "<project a></project>", "<pom><licenses><license><name>MIT</name></license></licenses></pom>",
 ])
 func malformedPOMThrows(xml: String) {
   #expect(throws: CatalogerError.self) { try parse(xml) }

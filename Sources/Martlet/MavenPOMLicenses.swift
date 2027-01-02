@@ -12,9 +12,10 @@ public enum MavenPOMLicenses {
   /// `caches/modules-2/files-2.1/<group>/<artifact>/<version>/*/<artifact>-<version>.pom` in
   /// `gradleUserHome`. A POM without `<license>` entries takes its parent's, looked up in the cache the
   /// same way. The license is the one SPDX ID `LicenseReference` gives every entry; any other set of
-  /// entries declares nothing. Every cached copy of a POM must give the same result. A POM or parent not
-  /// in the cache adds nothing; one that cannot be read, or copies that declare different licenses, add
-  /// a note.
+  /// entries declares nothing. Every cached copy of a POM must give the same result, and each entry of the
+  /// version directory is a copy. A POM or parent not in the cache adds nothing. A copy that cannot be
+  /// read (an entry that is not one path segment or not a directory Martlet can list, or a POM that is
+  /// not read), or copies that declare different licenses, add a note.
   public static func enrich(_ r: CatalogResult, gradleUserHome: LocalFileSystem?) -> CatalogResult {
     guard let gradleUserHome, r.ecosystem == .gradle else { return r }
     var cache = Cache(home: gradleUserHome, source: r.source)
@@ -56,7 +57,7 @@ struct Coordinate: Hashable, CustomStringConvertible {
     self.version = version
   }
 
-  private static func isSegment(_ s: String) -> Bool {
+  static func isSegment(_ s: String) -> Bool {
     !s.isEmpty && s != "." && s != ".." && !s.contains { "/\\:\0".contains($0) }
   }
 
@@ -84,10 +85,12 @@ private struct Cache {
     let name = "\(c.artifact)-\(c.version).pom"
     let dir = RelativePath("caches/modules-2/files-2.1/\(c.group)/\(c.artifact)/\(c.version)")
     var copies: Set<String?> = []
-    for copy in home.entryNames(in: dir) where home.entryNames(in: dir.appending(copy)).contains(name) {
-      let path = dir.appending(copy).appending(name)
+    for copy in home.entryNames(in: dir) {
       do {
-        let pom = try MavenPOM(parsing: home.readRegularFile(path, maxBytes: MavenPOMLicenses.maxPOMBytes))
+        guard Coordinate.isSegment(copy) else { throw FileSystemError(message: "Unsafe path: \(dir.string)/\(copy)") }
+        guard try home.directoryEntryNames(in: dir.appending(copy)).contains(name) else { continue }
+        let data = try home.readRegularFile(dir.appending(copy).appending(name), maxBytes: MavenPOMLicenses.maxPOMBytes)
+        let pom = try MavenPOM(parsing: data)
         copies.insert(
           pom.licenses.isEmpty
             ? pom.parent.flatMap { Coordinate(group: $0.groupID, artifact: $0.artifactID, version: $0.version) }
@@ -95,7 +98,7 @@ private struct Cache {
             : MavenPOMLicenses.declared(pom.licenses))
       } catch {
         copies.insert(nil)
-        let reason = (error as? FileSystemError)?.message ?? "\(path.string): \(plainDescription(error))"
+        let reason = (error as? FileSystemError)?.message ?? "\(dir.string)/\(copy)/\(name): \(plainDescription(error))"
         notes.append(Diagnostic(severity: .note, source: source, message: "POM not read in the Gradle cache: \(reason)"))
       }
     }

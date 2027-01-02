@@ -1,5 +1,9 @@
 import Foundation
 
+#if canImport(FoundationXML)
+  import FoundationXML
+#endif
+
 /// The parts of a Maven POM that Martlet reads: its `<license>` entries and its `<parent>` coordinates.
 public struct MavenPOM: Equatable, Sendable {
   public struct License: Equatable, Sendable {
@@ -34,123 +38,23 @@ public struct MavenPOM: Equatable, Sendable {
     self.parent = parent
   }
 
-  /// Reads the POM's XML, keeping the text of `project/licenses/license/{name,url}` and
-  /// `project/parent/{groupId,artifactId,version}`, trimmed, with namespace prefixes ignored. Throws
-  /// `CatalogerError.malformed` for text that is not UTF-8, tags that do not nest, a second root element,
-  /// an entity other than XML's five and character references, or a DOCTYPE, so no entity is ever defined
-  /// or expanded. A second `<parent>`, a field given twice, or an element inside a field throws too, so
-  /// no field is read from part of its text.
+  /// Reads the POM with `XMLParser`, keeping the text of `project/licenses/license/{name,url}` and
+  /// `project/parent/{groupId,artifactId,version}`, trimmed, with elements matched by local name. Throws
+  /// `CatalogerError.malformed` for text that is not UTF-8 or not well-formed XML, a DOCTYPE (so no entity
+  /// is ever defined or expanded), a root other than `<project>`, a root left open (which not every
+  /// platform's parser rejects), or text outside it. A second `<parent>`, a field given twice, or an
+  /// element inside a field throws too, so no field is read from part of its text.
   public init(parsing data: Data) throws {
     guard String(data: data, encoding: .utf8) != nil else { throw Self.malformed("not valid UTF-8") }
-    let b = [UInt8](data)
-
-    func has(_ s: String, at j: Int) -> Bool { b[j...].starts(with: s.utf8) }
-    func find(_ s: String, from start: Int) -> Int? {
-      var j = start
-      while j < b.count {
-        if has(s, at: j) { return j }
-        j += 1
-      }
-      return nil
-    }
-
-    var licenses: [License] = []
-    var parent: Parent?
-    var path: [String] = []
-    var text = ""
-    var hasRoot = false
-    /// The fields read so far in the current `<license>` and in `<parent>`.
-    var read: Set<[String]> = []
-
-    func opened() throws {
-      if path.count == 1 {
-        guard !hasRoot else { throw Self.malformed("more than one root element") }
-        hasRoot = true
-      }
-      if Self.fields.contains(Array(path.dropLast())) {
-        throw Self.malformed("<\(path[path.count - 1])> inside <\(path[path.count - 2])>")
-      }
-      if path == ["project", "licenses", "license"] {
-        licenses.append(License())
-        read = read.filter { $0[1] != "licenses" }
-      }
-      if path == ["project", "parent"] {
-        guard parent == nil else { throw Self.malformed("more than one <parent>") }
-        parent = Parent()
-      }
-    }
-    func closed() throws {
-      guard Self.fields.contains(path) else { return }
-      guard read.insert(path).inserted else {
-        throw Self.malformed("more than one <\(path[path.count - 1])> in <\(path[path.count - 2])>")
-      }
-      let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-      let value = trimmed.isEmpty ? nil : trimmed
-      switch path {
-      case ["project", "licenses", "license", "name"]: licenses[licenses.count - 1].name = value
-      case ["project", "licenses", "license", "url"]: licenses[licenses.count - 1].url = value
-      case ["project", "parent", "groupId"]: parent?.groupID = value
-      case ["project", "parent", "artifactId"]: parent?.artifactID = value
-      case ["project", "parent", "version"]: parent?.version = value
-      default: break
-      }
-    }
-
-    var i = b.starts(with: [0xEF, 0xBB, 0xBF]) ? 3 : 0
-    while i < b.count {
-      guard let lt = b[i...].firstIndex(of: UInt8(ascii: "<")) else {
-        text += try Self.decode(b[i...])
-        break
-      }
-      text += try Self.decode(b[i..<lt])
-      if has("<!--", at: lt) {
-        guard let end = find("-->", from: lt + 4) else { throw Self.malformed("unclosed comment") }
-        i = end + 3
-      } else if has("<![CDATA[", at: lt) {
-        guard let end = find("]]>", from: lt + 9) else { throw Self.malformed("unclosed CDATA section") }
-        text += String(decoding: b[(lt + 9)..<end], as: UTF8.self)
-        i = end + 3
-      } else if has("<?", at: lt) {
-        guard let end = find("?>", from: lt + 2) else { throw Self.malformed("unclosed processing instruction") }
-        i = end + 2
-      } else if has("<!", at: lt) {
-        throw Self.malformed("DOCTYPE and other declarations are not read")
-      } else {
-        // A tag ends at the first `>` outside a quoted attribute value.
-        var end = lt + 1
-        var quote: UInt8?
-        while end < b.count, quote != nil || b[end] != UInt8(ascii: ">") {
-          if let q = quote {
-            if b[end] == q { quote = nil }
-          } else if b[end] == UInt8(ascii: "\"") || b[end] == UInt8(ascii: "'") {
-            quote = b[end]
-          }
-          end += 1
-        }
-        guard end < b.count else { throw Self.malformed("unclosed tag") }
-        let isEnd = b[lt + 1] == UInt8(ascii: "/")
-        let isEmpty = !isEnd && b[end - 1] == UInt8(ascii: "/")
-        let name = Self.localName(b[(lt + (isEnd ? 2 : 1))..<(isEmpty ? end - 1 : end)])
-        guard !name.isEmpty else { throw Self.malformed("tag without a name") }
-        if isEnd {
-          guard path.last == name else { throw Self.malformed("</\(name)> does not close <\(path.last ?? "")>") }
-          try closed()
-          path.removeLast()
-        } else {
-          path.append(name)
-          text = ""
-          try opened()
-          if isEmpty {
-            try closed()
-            path.removeLast()
-          }
-        }
-        text = ""
-        i = end + 1
-      }
-    }
-    if let open = path.last { throw Self.malformed("unclosed <\(open)>") }
-    self.init(licenses: licenses, parent: parent)
+    guard data.range(of: Data("<!DOCTYPE".utf8)) == nil else { throw Self.malformed("DOCTYPE is not read") }
+    let reader = Reader()
+    let parser = XMLParser(data: data)
+    parser.shouldProcessNamespaces = true
+    parser.delegate = reader
+    let parsed = parser.parse()
+    if let error = reader.error { throw error }
+    guard parsed, reader.isClosed else { throw Self.malformed("not well-formed XML") }
+    self.init(licenses: reader.licenses, parent: reader.parent)
   }
 
   /// The elements whose text is kept.
@@ -158,42 +62,84 @@ public struct MavenPOM: Equatable, Sendable {
     ["project", "licenses", "license", "name"], ["project", "licenses", "license", "url"],
     ["project", "parent", "groupId"], ["project", "parent", "artifactId"], ["project", "parent", "version"],
   ]
-
-  /// The element name a tag's text starts with, without a namespace prefix.
-  private static func localName(_ tag: ArraySlice<UInt8>) -> String {
-    let qualified = String(decoding: tag.prefix { ![0x20, 0x09, 0x0A, 0x0D].contains($0) }, as: UTF8.self)
-    return qualified.split(separator: ":", omittingEmptySubsequences: false).last.map(String.init) ?? ""
-  }
-
-  /// Character data with XML's five entities and character references replaced.
-  private static func decode(_ bytes: ArraySlice<UInt8>) throws -> String {
-    let s = String(decoding: bytes, as: UTF8.self)
-    guard s.contains("&") else { return s }
-    var out = ""
-    var rest = s[...]
-    while let amp = rest.firstIndex(of: "&") {
-      out += rest[..<amp]
-      guard let semicolon = rest[amp...].firstIndex(of: ";") else { throw malformed("unterminated entity") }
-      let entity = rest[rest.index(after: amp)..<semicolon]
-      switch entity {
-      case "lt": out += "<"
-      case "gt": out += ">"
-      case "amp": out += "&"
-      case "quot": out += "\""
-      case "apos": out += "'"
-      default:
-        let hex = entity.hasPrefix("#x")
-        let digits = entity.dropFirst(hex ? 2 : 1)
-        guard entity.hasPrefix("#"), !digits.isEmpty,
-          digits.allSatisfy({ $0.isASCII && (hex ? $0.isHexDigit : $0.isNumber) }),
-          let value = UInt32(digits, radix: hex ? 16 : 10), let scalar = Unicode.Scalar(value)
-        else { throw malformed("unknown entity &\(entity);") }
-        out.unicodeScalars.append(scalar)
-      }
-      rest = rest[rest.index(after: semicolon)...]
-    }
-    return out + rest
-  }
+  private static let fieldDepth = fields.map(\.count).max()!
 
   private static func malformed(_ reason: String) -> CatalogerError { .malformed("POM: \(reason)") }
+
+  /// Collects the fields from the parser's events, and stops the parse at the first rule the POM breaks.
+  private final class Reader: NSObject, XMLParserDelegate {
+    private(set) var licenses: [License] = []
+    private(set) var parent: Parent?
+    private(set) var error: CatalogerError?
+    /// True once the `<project>` root has closed.
+    private(set) var isClosed = false
+    private var path: [String] = []
+    private var text = ""
+    /// The fields read so far in the current `<license>` and in `<parent>`.
+    private var read: Set<[String]> = []
+
+    /// `path` when it is a field. The length is checked first, so a deep document costs no more per tag.
+    private var field: [String]? { path.count <= MavenPOM.fieldDepth && MavenPOM.fields.contains(path) ? path : nil }
+
+    private func fail(_ parser: XMLParser, _ reason: String) {
+      if error == nil { error = MavenPOM.malformed(reason) }
+      parser.abortParsing()
+    }
+
+    func parser(
+      _ parser: XMLParser, didStartElement name: String, namespaceURI: String?, qualifiedName: String?,
+      attributes: [String: String] = [:]
+    ) {
+      guard error == nil else { return }
+      if path.isEmpty {
+        if isClosed { return fail(parser, "more than one root element") }
+        if name != "project" { return fail(parser, "the root element is <\(name)>, not <project>") }
+      }
+      if let field { return fail(parser, "<\(name)> inside <\(field[field.count - 1])>") }
+      path.append(name)
+      text = ""
+      if path == ["project", "licenses", "license"] {
+        licenses.append(License())
+        read = read.filter { $0[1] != "licenses" }
+      }
+      if path == ["project", "parent"] {
+        if parent != nil { return fail(parser, "more than one <parent>") }
+        parent = Parent()
+      }
+    }
+
+    func parser(_ parser: XMLParser, foundCharacters string: String) { add(string, parser) }
+
+    func parser(_ parser: XMLParser, foundCDATA block: Data) { add(String(decoding: block, as: UTF8.self), parser) }
+
+    private func add(_ s: String, _ parser: XMLParser) {
+      guard error == nil else { return }
+      if path.isEmpty {
+        if !s.allSatisfy(\.isWhitespace) { fail(parser, "text outside the root element") }
+      } else if field != nil {
+        text += s
+      }
+    }
+
+    func parser(_ parser: XMLParser, didEndElement name: String, namespaceURI: String?, qualifiedName: String?) {
+      guard error == nil, !path.isEmpty else { return }
+      if let field {
+        guard read.insert(field).inserted else {
+          return fail(parser, "more than one <\(name)> in <\(field[field.count - 2])>")
+        }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let value = trimmed.isEmpty ? nil : trimmed
+        switch field {
+        case ["project", "licenses", "license", "name"]: licenses[licenses.count - 1].name = value
+        case ["project", "licenses", "license", "url"]: licenses[licenses.count - 1].url = value
+        case ["project", "parent", "groupId"]: parent?.groupID = value
+        case ["project", "parent", "artifactId"]: parent?.artifactID = value
+        case ["project", "parent", "version"]: parent?.version = value
+        default: break
+        }
+      }
+      path.removeLast()
+      if path.isEmpty { isClosed = true }
+    }
+  }
 }

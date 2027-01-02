@@ -211,7 +211,7 @@ A NuGet package is read from NuGet's global packages folder, `NUGET_PACKAGES` or
 
 - `<license type="expression">` is the license the package declares.
 - The file named by `<license type="file">` concludes a license when it matches a bundled template, as below. No other file in the package is read.
-- A package with only `<licenseUrl>` gets no license. NuGet deprecated that element, and Martlet does not guess a license from a URL.
+- A package with only `<licenseUrl>` gets no license, because NuGet deprecated that element.
 
 Martlet does not read a package directory that is a symlink or cannot be read. It does not read a `.nupkg.metadata`, nuspec or license file that is a symlink, is not a regular file, or is larger than 1 MiB, or a license file outside the package's directory, such as an absolute path. For each of these, and for a content hash that does not match, it prints a `note:` and the package gets no license. A package that is not in the folder gets no note. If restore writes elsewhere (`globalPackagesFolder` in `nuget.config`, or `RestorePackagesPath`), set `NUGET_PACKAGES` to that directory.
 
@@ -249,7 +249,7 @@ The POM declares a license only when every entry names the same one. Maven's mod
 
 A POM without `<license>` entries takes its parent's, as Maven does. Martlet looks up the `<parent>` by its `groupId`, `artifactId` and `version` in the same cache, and continues up the chain if the parent lists none. A POM's own entries replace its parent's. When the cache holds several copies of one POM, the license is declared only when every copy declares it. If two copies declare different licenses, Martlet also prints a `note:`.
 
-A POM or parent that is missing from the cache adds nothing. Martlet prints a `note:` for a POM it cannot read, and that copy declares nothing. A POM cannot be read when it is a symlink, is not a regular file, is larger than 1 MiB, is not UTF-8, is malformed, or has a DOCTYPE.
+A POM or parent that is missing from the cache adds nothing. Each entry in the version directory counts as a copy. Martlet prints a `note:` for a copy it cannot read, and that copy declares nothing. A copy cannot be read when the entry is a symlink, is not a directory, or is not a single path segment. It also cannot be read when its POM is a symlink, is not a regular file, is larger than 1 MiB, is not UTF-8, is not well-formed XML with a `<project>` root, or has a DOCTYPE.
 
 The POM's license is declared, not concluded. It appears in CycloneDX as an `expression` with no `acknowledgement`, in SPDX 2.3 as `licenseDeclared`, and in SPDX 3.0.1 as a `hasDeclaredLicense` relationship.
 

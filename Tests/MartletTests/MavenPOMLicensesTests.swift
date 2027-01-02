@@ -44,7 +44,7 @@ private func declared(_ r: CatalogResult, _ artifact: String) -> String? {
     messages == [
       "Cached POMs of com.example:copies:1.0 declare different licenses: Apache-2.0, MIT",
       "POM not read in the Gradle cache: caches/modules-2/files-2.1/com.example/broken/1.0/"
-        + "7ec750404acc8a38bbe9817f41c107e8963c0c22/broken-1.0.pom: POM: unclosed <project>",
+        + "7ec750404acc8a38bbe9817f41c107e8963c0c22/broken-1.0.pom: POM: not well-formed XML",
     ])
   #expect(r.diagnostics.allSatisfy { $0.severity == .note && $0.source == RelativePath("gradle.lockfile") })
 }
@@ -65,6 +65,71 @@ private func declared(_ r: CatalogResult, _ artifact: String) -> String? {
   #expect(enriched.components[0].license == nil)
   #expect(enriched.diagnostics.isEmpty)
 }
+
+#if !os(Windows)
+  /// `com.example:x:1.0` enriched from a Gradle home whose only copy of the POM, in `good`, declares MIT,
+  /// after `prepare` runs on the home and the version directory.
+  private func enrichX(_ prepare: (_ root: URL, _ version: URL) throws -> Void) throws -> CatalogResult {
+    let root = try makeTemporaryDirectory()
+    defer { try? FileManager.default.removeItem(at: root) }
+    let version = root.appendingPathComponent("caches/modules-2/files-2.1/com.example/x/1.0", isDirectory: true)
+    try write(
+      Data("<project><licenses><license><name>MIT</name></license></licenses></project>".utf8),
+      to: "caches/modules-2/files-2.1/com.example/x/1.0/good/x-1.0.pom", in: root)
+    try prepare(root, version)
+    let id = ComponentID(rawValue: "pkg:maven/com.example/x@1.0")
+    let r = CatalogResult(
+      ecosystem: .gradle, source: RelativePath("gradle.lockfile"), roots: [id],
+      components: [
+        Component(id: id, purl: .maven(group: "com.example", artifact: "x", version: "1.0"), name: "x", version: "1.0")
+      ],
+      edges: [:], completeness: .incomplete(reason: "test"))
+    return MavenPOMLicenses.enrich(r, gradleUserHome: LocalFileSystem(root: root))
+  }
+
+  private let apache = Data("<project><licenses><license><name>Apache-2.0</name></license></licenses></project>".utf8)
+
+  @Test func copyNamedToLeaveTheCacheIsNotRead() throws {
+    // RelativePath folds `\` and `..`, so this copy would read outside/x-1.0.pom at the home's top.
+    let copy = #"..\..\..\..\..\..\outside"#
+    let r = try enrichX { root, version in
+      try write(apache, to: "outside/x-1.0.pom", in: root)
+      try FileManager.default.createDirectory(
+        at: version.appendingPathComponent(copy, isDirectory: true), withIntermediateDirectories: false)
+    }
+    #expect(r.components[0].license == nil)
+    #expect(
+      r.diagnostics.map(\.message) == [
+        "POM not read in the Gradle cache: Unsafe path: caches/modules-2/files-2.1/com.example/x/1.0/\(copy)"
+      ])
+  }
+
+  @Test func symlinkedCopyIsNotRead() throws {
+    let r = try enrichX { root, version in
+      try write(apache, to: "elsewhere/x-1.0.pom", in: root)
+      try FileManager.default.createSymbolicLink(
+        at: version.appendingPathComponent("link"), withDestinationURL: root.appendingPathComponent("elsewhere"))
+    }
+    #expect(r.components[0].license == nil)
+    #expect(
+      r.diagnostics.map(\.message) == [
+        "POM not read in the Gradle cache: Not a directory: caches/modules-2/files-2.1/com.example/x/1.0/link"
+      ])
+  }
+
+  @Test func fileInTheVersionDirectoryIsNotACopy() throws {
+    let r = try enrichX { _, version in try Data().write(to: version.appendingPathComponent(".DS_Store")) }
+    #expect(r.components[0].license == nil)
+    #expect(
+      r.diagnostics.map(\.message) == [
+        "POM not read in the Gradle cache: Not a directory: caches/modules-2/files-2.1/com.example/x/1.0/.DS_Store"
+      ])
+  }
+
+  @Test func oneReadableCopyDeclares() throws {
+    #expect(try enrichX { _, _ in }.components[0].license?.declared == "MIT")
+  }
+#endif
 
 @Test(arguments: [
   ("..", "x", "1"), ("x", "..", "1"), ("x", "y", ".."), (".", "x", "1"), ("a/b", "x", "1"), ("x", "a\\b", "1"),
