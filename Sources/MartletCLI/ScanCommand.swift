@@ -159,6 +159,7 @@ public struct ScanCommand: AsyncParsableCommand, Sendable {
       sourcePackages: sourcePackages.map { URL(fileURLWithPath: $0, isDirectory: true).standardizedFileURL },
       nugetPackages: nugetPackages.map { URL(fileURLWithPath: $0, isDirectory: true).standardizedFileURL }
         ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".nuget/packages", isDirectory: true),
+      gradleUserHome: Self.gradleUserHome(ProcessInfo.processInfo.environment),
       detectCrypto: formats.contains(.cbom))
     let scanner = Scanner(options: options, runner: runner)
     // Each document with the file name stem it is written under.
@@ -240,6 +241,14 @@ public struct ScanCommand: AsyncParsableCommand, Sendable {
     case .incomplete: return incomplete
     case .warning: return incomplete || diagnostics.contains { $0.severity != .note }
     }
+  }
+
+  /// `GRADLE_USER_HOME` when it is set and not empty, as Gradle reads it, else `.gradle` in the home directory.
+  static func gradleUserHome(_ environment: [String: String]) -> URL {
+    if let dir = environment["GRADLE_USER_HOME"], !dir.isEmpty {
+      return URL(fileURLWithPath: dir, isDirectory: true).standardizedFileURL
+    }
+    return FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".gradle", isDirectory: true)
   }
 
   /// HEAD commit time of the repository at `root`; any failure (no git, not a repository) gives nil.

@@ -1,0 +1,17 @@
+# This is a Gradle generated file for dependency locking.
+# Manual edits can break the build and are not advised.
+# This file is expected to be part of source control.
+com.example:absent:1.0=runtimeClasspath
+com.example:broken:1.0=runtimeClasspath
+com.example:child:1.0=runtimeClasspath
+com.example:child-override:1.0=runtimeClasspath
+com.example:copies:1.0=runtimeClasspath
+com.example:cycle-a:1.0=runtimeClasspath
+com.example:orphan:1.0=runtimeClasspath
+com.example:same-twice:1.0=runtimeClasspath
+com.example:single:1.0=runtimeClasspath
+com.example:spdx-name:1.0=runtimeClasspath
+com.example:two-licenses:1.0=runtimeClasspath
+com.example:unmapped:1.0=runtimeClasspath
+com.example:url-only:1.0=runtimeClasspath
+empty=

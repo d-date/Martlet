@@ -18,17 +18,20 @@ public struct ScanOptions: Sendable {
   public var sourcePackages: URL?
   /// NuGet's global packages folder, read for the nuspec of each NuGet package. nil reads none.
   public var nugetPackages: URL?
+  /// Gradle user home (`GRADLE_USER_HOME`) whose cached POMs declare Maven components' licenses; nil reads none.
+  public var gradleUserHome: URL?
   /// Run CryptoScanner over the walked files and attach the result to the document.
   public var detectCrypto: Bool
 
   public init(
     root: URL, excludes: ExcludeRules = .defaults, ecosystems: Set<Ecosystem> = Set(Ecosystem.allCases),
     useSwift: Bool = true, includeDev: Bool = false, name: String? = nil, sourcePackages: URL? = nil,
-    nugetPackages: URL? = nil, detectCrypto: Bool = false
+    nugetPackages: URL? = nil, gradleUserHome: URL? = nil, detectCrypto: Bool = false
   ) {
     self.root = root
     self.sourcePackages = sourcePackages
     self.nugetPackages = nugetPackages
+    self.gradleUserHome = gradleUserHome
     self.excludes = excludes
     self.ecosystems = ecosystems
     self.useSwift = useSwift
@@ -169,11 +172,14 @@ public struct Scanner {
     // `fs` is the instance that walked, so paths resolve to the raw names the walk saw.
     let sourcePackages = options.sourcePackages.map { LocalFileSystem(root: $0) }
     let nugetPackages = options.nugetPackages.map { LocalFileSystem(root: $0) }
+    let gradleUserHome = options.gradleUserHome.map { LocalFileSystem(root: $0) }
     results = results.map {
-      NuGetLicenses.enrich(
-        LicenseEnricher.enrich(
-          SwiftCheckouts.locate($0, in: fs, sourcePackages: sourcePackages), in: fs, sourcePackages: sourcePackages),
-        packages: nugetPackages)
+      MavenPOMLicenses.enrich(
+        NuGetLicenses.enrich(
+          LicenseEnricher.enrich(
+            SwiftCheckouts.locate($0, in: fs, sourcePackages: sourcePackages), in: fs, sourcePackages: sourcePackages),
+          packages: nugetPackages),
+        gradleUserHome: gradleUserHome)
     }
     let coverage = Self.droppingCoveredPackages(results, includeDev: options.includeDev)
     results = coverage.results

@@ -58,9 +58,12 @@ private struct Run {
 /// - Parameters:
 ///   - sourceDateEpoch: `SOURCE_DATE_EPOCH` for the run; nil unsets it.
 ///   - nugetPackages: `NUGET_PACKAGES` for the run; by default a missing directory, so no run reads `~/.nuget/packages`.
+///   - gradleUserHome: `GRADLE_USER_HOME` for the run; by default a missing directory, so the developer's
+///     Gradle cache cannot change the output.
 private func martlet(
   _ args: [String], sourceDateEpoch: String? = "0",
-  nugetPackages: String = fixturesDirectory.appendingPathComponent("nuget/missing").path
+  nugetPackages: String = fixturesDirectory.appendingPathComponent("nuget/missing").path,
+  gradleUserHome: String = fixturesDirectory.appendingPathComponent("gradle-pom/missing-home").path
 ) throws -> Run {
   let process = Process()
   process.executableURL = try martletBinary()
@@ -68,6 +71,7 @@ private func martlet(
   var environment = ProcessInfo.processInfo.environment
   environment["SOURCE_DATE_EPOCH"] = sourceDateEpoch
   environment["NUGET_PACKAGES"] = nugetPackages
+  environment["GRADLE_USER_HOME"] = gradleUserHome
   process.environment = environment
   let out = Pipe()
   let err = Pipe()
@@ -98,6 +102,18 @@ private let mono = fixturesDirectory.appendingPathComponent("repos/mono").path
   #expect(run.status == 0)
   let golden = try Data(contentsOf: fixturesDirectory.appendingPathComponent("golden/mono.cdx.json"))
   #expect(run.stdout == golden)
+}
+
+@Test func gradleUserHomeDeclaresMavenLicenses() throws {
+  let gradlePOM = fixturesDirectory.appendingPathComponent("gradle-pom")
+  let run = try martlet(
+    ["scan", gradlePOM.appendingPathComponent("project").path, "--no-swift", "--stdout"],
+    gradleUserHome: gradlePOM.appendingPathComponent("home").path)
+  #expect(run.status == 0, "\(run.stderr)")
+  let bom = try #require(try JSONSerialization.jsonObject(with: run.stdout) as? [String: Any])
+  let single = (bom["components"] as? [[String: Any]])?.first { $0["purl"] as? String == "pkg:maven/com.example/single@1.0" }
+  #expect(single?["licenses"] as? [[String: String]] == [["expression": "Apache-2.0"]])
+  #expect(run.stderr.contains("note: gradle.lockfile: Cached POMs of com.example:copies:1.0 declare different licenses"))
 }
 
 @Test func rejectsUnsupportedFormat() throws {

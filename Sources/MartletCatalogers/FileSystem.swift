@@ -293,10 +293,14 @@ public struct LocalFileSystem: ReadOnlyFileSystem {
   /// caller can report one it will not read), sorted. Empty when `dir` or any of its ancestors below the
   /// root is a symlink or not a directory, cannot be read, or is an unsafe path. Works below excluded
   /// directories such as `.build` and `node_modules`.
-  public func entryNames(in dir: RelativePath) -> [String] {
-    guard let dirURL = try? realDirectory(dir),
-      let entries = try? FileManager.default.contentsOfDirectory(at: dirURL, includingPropertiesForKeys: nil, options: [])
-    else { return [] }
+  public func entryNames(in dir: RelativePath) -> [String] { (try? directoryEntryNames(in: dir)) ?? [] }
+
+  /// The names `entryNames(in:)` gives, throwing `FileSystemError` where it gives none because `dir`
+  /// cannot be listed.
+  public func directoryEntryNames(in dir: RelativePath) throws -> [String] {
+    let dirURL = try realDirectory(dir)
+    guard let entries = try? FileManager.default.contentsOfDirectory(at: dirURL, includingPropertiesForKeys: nil)
+    else { throw FileSystemError(message: "Cannot list directory: \(dir.string)") }
     return entries.map(\.lastPathComponent).sorted()
   }
 

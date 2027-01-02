@@ -4,7 +4,7 @@ Martlet is a command-line tool that writes a software bill of materials (SBOM) f
 
 Swift projects rarely stop at SwiftPM. An iOS app often ships with an Android app, a server-side Swift service with an npm front end. Martlet scans a directory, merges what it finds into one inventory, and writes CycloneDX or SPDX JSON.
 
-It reads SwiftPM, Xcode-resolved Swift packages, npm (`package-lock.json` and `npm-shrinkwrap.json`), Gradle (`gradle.lockfile`), NuGet (`packages.lock.json`) and Go (`go.mod`). It writes CycloneDX 1.5, 1.6 and 1.7, SPDX 2.3 and 3.0.1, a [CBOM](#cbom) of the cryptography in the source, and a [GitHub Dependency Graph](#github-dependency-graph) snapshot. It concludes dependency licenses from the license files already on disk, offline. The [roadmap](#roadmap) lists the rest.
+It reads SwiftPM, Xcode-resolved Swift packages, npm (`package-lock.json` and `npm-shrinkwrap.json`), Gradle (`gradle.lockfile`), NuGet (`packages.lock.json`) and Go (`go.mod`). It writes CycloneDX 1.5, 1.6 and 1.7, SPDX 2.3 and 3.0.1, a [CBOM](#cbom) of the cryptography in the source, and a [GitHub Dependency Graph](#github-dependency-graph) snapshot. It concludes dependency licenses from the license files already on disk, and takes the licenses Maven dependencies declare from the POMs in Gradle's cache, offline. The [roadmap](#roadmap) lists the rest.
 
 ## Why use Martlet
 
@@ -176,6 +176,8 @@ The CI workflow runs this comparison on the test fixtures in every format, with 
 
 For npm, Martlet reads the declared license and the integrity hash from the lockfile. When a directory has both files, Martlet reads only `npm-shrinkwrap.json`, as npm does, and notes that it ignored `package-lock.json`. For NuGet, it reads the content hash from the lockfile and the license from each package's nuspec; see [Where license files are read](#where-license-files-are-read).
 
+For Gradle, Martlet reads the declared license from the POMs in Gradle's cache. See [Maven POMs in the Gradle cache](#maven-poms-in-the-gradle-cache).
+
 ### SwiftPM needs resolved dependencies
 
 By default Martlet runs `swift package generate-sbom`. That command needs the dependencies on disk at the revisions `Package.resolved` pins, so run `swift package resolve` first. If `.build` is missing, or its checkouts are missing or do not match `Package.resolved`, Martlet warns and falls back to `Package.resolved`, and marks the Swift part incomplete. If `swift` is missing or older than 6.4, the same fallback applies. `--no-swift` forces it.
@@ -209,7 +211,7 @@ A NuGet package is read from NuGet's global packages folder, `NUGET_PACKAGES` or
 
 - `<license type="expression">` is the license the package declares.
 - The file named by `<license type="file">` concludes a license when it matches a bundled template, as below. No other file in the package is read.
-- A package with only `<licenseUrl>` gets no license. NuGet deprecated that element, and Martlet does not guess a license from a URL.
+- A package with only `<licenseUrl>` gets no license, because NuGet deprecated that element.
 
 Martlet does not read a package directory that is a symlink or cannot be read. It does not read a `.nupkg.metadata`, nuspec or license file that is a symlink, is not a regular file, or is larger than 1 MiB, or a license file outside the package's directory, such as an absolute path. For each of these, and for a content hash that does not match, it prints a `note:` and the package gets no license. A package that is not in the folder gets no note. If restore writes elsewhere (`globalPackagesFolder` in `nuget.config`, or `RestorePackagesPath`), set `NUGET_PACKAGES` to that directory.
 
@@ -224,9 +226,37 @@ Copies of one package version whose lockfiles record different content hashes, s
 
 A concluded license appears in CycloneDX 1.6 and 1.7 with `"acknowledgement": "concluded"`, in SPDX 2.3 as `licenseConcluded`, and in SPDX 3.0.1 as a `hasConcludedLicense` relationship.
 
+#### Maven POMs in the Gradle cache
+
+A Maven dependency from `gradle.lockfile` has no package directory in the repository, so Martlet reads the license its POM declares. Gradle stores each POM it resolves under its user home: `GRADLE_USER_HOME` when that is set and not empty, otherwise `~/.gradle`. The path is `caches/modules-2/files-2.1/<group>/<artifact>/<version>/<sha1>/<artifact>-<version>.pom`. Each POM sits under its exact version and the SHA-1 of its contents, so a cached copy cannot belong to another version. That is why Martlet reads this cache without being told to, but not DerivedData. Martlet never downloads a POM, so resolve the dependencies before scanning, for example with `./gradlew dependencies`. If a group, artifact or version is not a single ASCII path segment (`..`, or one containing `/`, `\`, `:` or a non-ASCII character), Martlet does not look it up.
+
+A `<license>` entry names an SPDX license in these cases:
+
+- Its `<name>` is an SPDX license ID, in any case.
+- Its `<name>` is the full name of exactly one license on the bundled list, such as `MIT License`.
+- Its `<url>` is a see-also URL of exactly one license on that list. Before comparing, Martlet ignores case, the `http://` or `https://` scheme, a leading `www.`, and, in a URL without a query or fragment, trailing slashes and one trailing `.txt`, `.html`, `.htm` or `.php` in the path. So `http://www.apache.org/licenses/LICENSE-2.0.txt` names `Apache-2.0`.
+
+Deprecated licenses match only by ID, not by full name or URL. A URL that two licenses share names neither. Nor does a URL of a license that has an `-only` and an `-or-later` form, such as GNU's GPL-2.0 text: both forms share that text, and the choice is made in each source file's notice. Other free text, such as `The Apache Software License, Version 2.0` or `New BSD License`, names nothing on its own. If the name and the URL name different licenses, the entry names neither.
+
+When only the URL names a license, a name must not say more than that license's SPDX name or ID. Martlet compares the words of each. It ignores case and punctuation other than `+`, the words `the`, `software`, `license`, `licence`, `version` and `v`, and a `.0` at the end of a number. So `The Apache Software License, Version 2.0` with the Apache URL is `Apache-2.0`, because its words are those of `Apache-2.0`. But two names name nothing:
+
+- `Apache 2.0 with Commons Clause` with the Apache URL.
+- `CDDL+GPL License` with the GlassFish page that SPDX lists for CDDL-1.1.
+- `MPL 2.0+` with the MPL 2.0 URL, because the `+` also allows later versions.
+
+An entry with a URL and no name is read from the URL alone.
+
+The POM declares a license only when every entry names the same one. Maven's model reference says a user may pick any one of several listed licenses. But POMs also list one license per part of the code: `androidx.camera:camera-core` lists Apache-2.0 and BSD-3-Clause this way. So Martlet joins several licenses with neither OR nor AND.
+
+A POM without `<license>` entries takes its parent's, as Maven does. Martlet looks up the `<parent>` by its `groupId`, `artifactId` and `version` in the same cache, and continues up the chain if the parent lists none. A POM's own entries replace its parent's. When the cache holds several copies of one POM, the license is declared only when every copy declares it. If two copies declare different licenses, Martlet also prints a `note:`.
+
+A POM or parent that is missing from the cache adds nothing. Each entry in the version directory counts as a copy. Martlet prints a `note:` for a copy it cannot read, and that copy declares nothing. A copy cannot be read when the entry is a symlink, is not a directory, or is not a single ASCII path segment, as Gradle's SHA-1 names are. It also cannot be read when its POM is a symlink, is not a regular file, is larger than 1 MiB, is not UTF-8, declares an encoding other than UTF-8, US-ASCII or ISO-8859-1, is not well-formed XML with a `<project>` root, or has a DOCTYPE.
+
+The POM's license is declared, not concluded. It appears in CycloneDX as an `expression` with no `acknowledgement`, in SPDX 2.3 as `licenseDeclared`, and in SPDX 3.0.1 as a `hasDeclaredLicense` relationship.
+
 ### Bundled SPDX data
 
-Martlet carries the SPDX License List 3.27.0: every license and exception ID, used to check license expressions, and the templates of 59 common licenses and 5 exceptions, used to match license files. A license file outside that list concludes nothing. The data comes from the `v3.27.0` tag of [spdx/license-list-data](https://github.com/spdx/license-list-data) and the equivalent words from the same tag of [spdx/license-list-XML](https://github.com/spdx/license-list-XML). `scripts/generate-spdx-license-list.swift` downloads both, checks their SHA-256, and writes `Sources/MartletLicenses/`. To bundle another license, add its ID to the script's `curatedLicenseIDs` and run it again.
+Martlet carries the SPDX License List 3.27.0: every license and exception ID, used to check license expressions; each license's name and see-also URLs, used to read POM licenses; and the templates of 59 common licenses and 5 exceptions, used to match license files. A license file outside that list concludes nothing. The data comes from the `v3.27.0` tag of [spdx/license-list-data](https://github.com/spdx/license-list-data) and the equivalent words from the same tag of [spdx/license-list-XML](https://github.com/spdx/license-list-XML). `scripts/generate-spdx-license-list.swift` downloads both, checks their SHA-256, and writes `Sources/MartletLicenses/`. To bundle another license, add its ID to the script's `curatedLicenseIDs` and run it again.
 
 Neither repository carries a LICENSE file. The IDs and metadata are widely treated as published by SPDX under CC0-1.0, but we found no primary statement of that. The copyright in each license and exception text belongs to its authors.
 
