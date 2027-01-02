@@ -3,13 +3,35 @@ import MartletModel
 
 // Token rules for C, C++, Objective-C using OpenSSL EVP_*, CommonCrypto, and Security framework.
 
-let cRules: [TokenRule] = opensslRules + commonCryptoRules + securityRules
+let cRules: [TokenRule] = opensslRules + opensslPQCRules + commonCryptoRules + securityRules
 
 private func cr(_ spec: AlgorithmSpec, _ fns: Set<CryptoFunction>, _ l: Int, _ p: RelativePath, _ sym: String, _ prov: CryptoProvider) -> CryptoDetection {
   CryptoDetection(assets: [spec.asset(fns, at: occ(p, l, sym), provider: prov)])
 }
 private func rule(_ pattern: [PatternElement], _ build: @escaping @Sendable ([String], Int, RelativePath) -> CryptoDetection) -> TokenRule {
   TokenRule(pattern: pattern, build: build)
+}
+
+// MARK: - OpenSSL 3.5 post-quantum, named by string
+
+private func opensslPQC(_ names: [String], _ fns: Set<CryptoFunction>, _ symbol: String, _ l: Int, _ p: RelativePath) -> CryptoDetection {
+  CryptoDetection(assets: names.compactMap { name in
+    Algorithms.postQuantum(named: name).map { $0.asset(fns, at: occ(p, l, "\(symbol)(\"\(name)\")"), provider: Providers.openSSL) }
+  })
+}
+
+private let opensslPQCRules: [TokenRule] = [
+  rule([.id("EVP_PKEY_Q_keygen"), .punct("("), .captureAny, .punct(","), .captureAny, .punct(","), .captureString]) { caps, l, p in
+    opensslPQC([caps[2]], [.keygen], "EVP_PKEY_Q_keygen", l, p)
+  },
+] + ["EVP_PKEY_CTX_new_from_name", "EVP_SIGNATURE_fetch", "EVP_KEM_fetch", "EVP_KEYMGMT_fetch"].map { fn in
+  rule([.id(fn), .punct("("), .captureAny, .punct(","), .captureString]) { caps, l, p in
+    opensslPQC([caps[1]], [], fn, l, p)
+  }
+} + ["SSL_CTX_set1_groups_list", "SSL_set1_groups_list"].map { fn in
+  rule([.id(fn), .punct("("), .captureAny, .punct(","), .captureString]) { caps, l, p in
+    opensslPQC(caps[1].split(separator: ":").map(String.init), [], fn, l, p)
+  }
 }
 
 // MARK: - OpenSSL EVP_*

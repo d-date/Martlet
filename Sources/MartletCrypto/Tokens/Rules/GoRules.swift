@@ -169,16 +169,16 @@ private let goStdlibRules: [TokenRule] = [
     asset(Algorithms.systemRandom, [.generate], l, p, "rand.Reader", Providers.goStandardLibrary)
   },
 
-  // ML-KEM (Go 1.24+)
-  rule([.id("mlkem"), .punct("."), .id("GenerateKey768")]) { _, l, p in
-    asset(Algorithms.mlKEM(.k768), [.keygen, .encapsulate, .decapsulate], l, p, "mlkem.GenerateKey768", Providers.goStandardLibrary)
+  // ML-KEM (Go 1.24+): the parameter set is in the function or type name
+  rule([.id("mlkem"), .punct("."), .captureId]) { caps, l, p in
+    guard let (set, functions) = goMLKEMIdentifiers[caps[0]] else { return CryptoDetection() }
+    return asset(Algorithms.mlKEM(set), functions, l, p, "mlkem.\(caps[0])", Providers.goStandardLibrary)
   },
-  rule([.id("mlkem"), .punct("."), .id("GenerateKey512")]) { _, l, p in
-    asset(Algorithms.mlKEM(.k512), [.keygen, .encapsulate, .decapsulate], l, p, "mlkem.GenerateKey512", Providers.goStandardLibrary)
-  },
-  rule([.id("mlkem"), .punct("."), .id("GenerateKey1024")]) { _, l, p in
-    asset(Algorithms.mlKEM(.k1024), [.keygen, .encapsulate, .decapsulate], l, p, "mlkem.GenerateKey1024", Providers.goStandardLibrary)
-  },
+
+  // ML-DSA (Go 1.27), HPKE KEMs and TLS groups
+  rule([.id("mldsa"), .punct("."), .captureId]) { caps, l, p in goPostQuantum("mldsa", caps[0], l, p) },
+  rule([.id("hpke"), .punct("."), .captureId]) { caps, l, p in goPostQuantum("hpke", caps[0], l, p) },
+  rule([.id("tls"), .punct("."), .captureId]) { caps, l, p in goPostQuantum("tls", caps[0], l, p) },
 
   // InsecureSkipVerify: true → warning diagnostic
   rule([.id("InsecureSkipVerify"), .punct(":"), .id("true")]) { _, l, p in
@@ -256,6 +256,24 @@ private func rule(_ pattern: [PatternElement], build: @escaping @Sendable ([Stri
 
 private func asset(_ spec: AlgorithmSpec, _ fns: Set<CryptoFunction>, _ line: Int, _ path: RelativePath, _ symbol: String, _ provider: CryptoProvider) -> CryptoDetection {
   CryptoDetection(assets: [spec.asset(fns, at: occ(path, line, symbol), provider: provider)])
+}
+
+private let goMLKEMIdentifiers: [String: (MLKEMParameterSet, Set<CryptoFunction>)] = [
+  "GenerateKey768": (.k768, [.keygen, .encapsulate, .decapsulate]),
+  "GenerateKey1024": (.k1024, [.keygen, .encapsulate, .decapsulate]),
+  "NewDecapsulationKey768": (.k768, [.decapsulate]),
+  "NewDecapsulationKey1024": (.k1024, [.decapsulate]),
+  "NewEncapsulationKey768": (.k768, [.encapsulate]),
+  "NewEncapsulationKey1024": (.k1024, [.encapsulate]),
+  "DecapsulationKey768": (.k768, [.decapsulate]),
+  "DecapsulationKey1024": (.k1024, [.decapsulate]),
+  "EncapsulationKey768": (.k768, [.encapsulate]),
+  "EncapsulationKey1024": (.k1024, [.encapsulate]),
+]
+
+private func goPostQuantum(_ pkg: String, _ name: String, _ line: Int, _ path: RelativePath) -> CryptoDetection {
+  guard let spec = Algorithms.postQuantum(named: name) else { return CryptoDetection() }
+  return asset(spec, [], line, path, "\(pkg).\(name)", Providers.goStandardLibrary)
 }
 
 private func proto(_ id: CryptoAssetID, _ name: String, _ kind: CryptoAssetKind, _ line: Int, _ path: RelativePath, _ symbol: String) -> CryptoDetection {

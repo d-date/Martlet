@@ -109,8 +109,68 @@ public enum EllipticCurve: String, Sendable, CaseIterable {
   }
 }
 
-public enum MLKEMParameterSet: Int, Sendable, CaseIterable { case k512 = 512, k768 = 768, k1024 = 1024 }
-public enum MLDSAParameterSet: Int, Sendable, CaseIterable { case d44 = 44, d65 = 65, d87 = 87 }
+public enum MLKEMParameterSet: Int, Sendable, CaseIterable {
+  case k512 = 512, k768 = 768, k1024 = 1024
+
+  public var oid: String {
+    switch self {
+    case .k512: "2.16.840.1.101.3.4.4.1"
+    case .k768: "2.16.840.1.101.3.4.4.2"
+    case .k1024: "2.16.840.1.101.3.4.4.3"
+    }
+  }
+
+  var quantumLevel: Int { self == .k512 ? 1 : self == .k768 ? 3 : 5 }
+
+  init?(oid: String) {
+    guard let set = Self.allCases.first(where: { $0.oid == oid }) else { return nil }
+    self = set
+  }
+}
+
+public enum MLDSAParameterSet: Int, Sendable, CaseIterable {
+  case d44 = 44, d65 = 65, d87 = 87
+
+  public var oid: String {
+    switch self {
+    case .d44: "2.16.840.1.101.3.4.3.17"
+    case .d65: "2.16.840.1.101.3.4.3.18"
+    case .d87: "2.16.840.1.101.3.4.3.19"
+    }
+  }
+
+  var quantumLevel: Int { self == .d44 ? 2 : self == .d65 ? 3 : 5 }
+
+  init?(oid: String) {
+    guard let set = Self.allCases.first(where: { $0.oid == oid }) else { return nil }
+    self = set
+  }
+}
+
+/// A hybrid KEM, named as its spec names it.
+public enum HybridKEM: String, Sendable, CaseIterable {
+  case xWing = "X-Wing"
+  case x25519MLKEM768 = "X25519MLKEM768"
+  case secP256r1MLKEM768 = "SecP256r1MLKEM768"
+  case secP384r1MLKEM1024 = "SecP384r1MLKEM1024"
+  case mlkem768P256 = "MLKEM768-P256"
+  case mlkem1024P384 = "MLKEM1024-P384"
+
+  public var mlkem: MLKEMParameterSet {
+    switch self {
+    case .xWing, .x25519MLKEM768, .secP256r1MLKEM768, .mlkem768P256: .k768
+    case .secP384r1MLKEM1024, .mlkem1024P384: .k1024
+    }
+  }
+
+  var classicalGroup: String {
+    switch self {
+    case .xWing, .x25519MLKEM768: "X25519"
+    case .secP256r1MLKEM768, .mlkem768P256: "P-256"
+    case .secP384r1MLKEM1024, .mlkem1024P384: "P-384"
+    }
+  }
+}
 
 /// The canonical catalog. A name leaves out what the code does not show: AES whose key size is decided
 /// elsewhere is `AES-GCM`, not a guessed `AES-256-GCM`.
@@ -323,23 +383,54 @@ public enum Algorithms {
       oid: curve == .ed448 ? "1.3.101.113" : curve == .ed25519 ? "1.3.101.112" : nil)
   }
 
-  /// FIPS 203: `ML-KEM-768`.
-  public static func mlKEM(_ set: MLKEMParameterSet) -> AlgorithmSpec {
-    AlgorithmSpec(
-      name: "ML-KEM-\(set.rawValue)",
+  /// FIPS 203: `ML-KEM-768`; `ML-KEM` when the source does not show the parameter set.
+  public static func mlKEM(_ set: MLKEMParameterSet?) -> AlgorithmSpec {
+    let name = set.map { "ML-KEM-\($0.rawValue)" } ?? "ML-KEM"
+    return AlgorithmSpec(
+      name: name,
       properties: AlgorithmProperties(
-        primitive: .kem, parameterSetIdentifier: "ML-KEM-\(set.rawValue)",
-        nistQuantumSecurityLevel: set == .k512 ? 1 : set == .k768 ? 3 : 5))
+        primitive: .kem, parameterSetIdentifier: set.map { _ in name },
+        nistQuantumSecurityLevel: set?.quantumLevel),
+      oid: set?.oid)
   }
 
-  /// FIPS 204: `ML-DSA-65`.
-  public static func mlDSA(_ set: MLDSAParameterSet) -> AlgorithmSpec {
-    AlgorithmSpec(
-      name: "ML-DSA-\(set.rawValue)",
+  /// FIPS 204: `ML-DSA-65`; `ML-DSA` when the source does not show the parameter set.
+  public static func mlDSA(_ set: MLDSAParameterSet?) -> AlgorithmSpec {
+    let name = set.map { "ML-DSA-\($0.rawValue)" } ?? "ML-DSA"
+    return AlgorithmSpec(
+      name: name,
       properties: AlgorithmProperties(
-        primitive: .signature, parameterSetIdentifier: "ML-DSA-\(set.rawValue)",
-        nistQuantumSecurityLevel: set == .d44 ? 2 : set == .d65 ? 3 : 5))
+        primitive: .signature, parameterSetIdentifier: set.map { _ in name },
+        nistQuantumSecurityLevel: set?.quantumLevel),
+      oid: set?.oid)
   }
+
+  public static func hybridKEM(_ kem: HybridKEM) -> AlgorithmSpec {
+    AlgorithmSpec(
+      name: kem.rawValue,
+      properties: AlgorithmProperties(
+        primitive: .combiner, parameterSetIdentifier: "ML-KEM-\(kem.mlkem.rawValue)+\(kem.classicalGroup)",
+        nistQuantumSecurityLevel: kem.mlkem.quantumLevel))
+  }
+
+  /// Any PQC algorithm by the name a source writes it (`ML-KEM-768`, `MLKem768`, `X25519MLKEM768`), or
+  /// nil. `X25519MLKEM768` (TLS) and `MLKEM768X25519` (X-Wing) are different algorithms.
+  public static func postQuantum(named name: String) -> AlgorithmSpec? {
+    pqcByName[name.uppercased().filter { $0 != "-" && $0 != "_" }]
+  }
+
+  private static let pqcByName: [String: AlgorithmSpec] = {
+    var table: [String: AlgorithmSpec] = [
+      "MLKEM": mlKEM(nil), "MLDSA": mlDSA(nil),
+      "MLKEM768X25519": hybridKEM(.xWing), "XWINGMLKEM768X25519": hybridKEM(.xWing),
+    ]
+    for set in MLKEMParameterSet.allCases { table["MLKEM\(set.rawValue)"] = mlKEM(set) }
+    for set in MLDSAParameterSet.allCases { table["MLDSA\(set.rawValue)"] = mlDSA(set) }
+    for kem in HybridKEM.allCases {
+      table[kem.rawValue.uppercased().filter { $0 != "-" }] = hybridKEM(kem)
+    }
+    return table
+  }()
 
   /// An EC key whose use (signing, key-agreement) is not visible at the site: `EC-P256`, `EC`.
   /// Distinct from `ecdsa` and `ecdh`; use those when the operation is known.
@@ -353,10 +444,7 @@ public enum Algorithms {
   }
 
   /// The X-Wing hybrid KEM (ML-KEM-768 + X25519).
-  public static let xWing = AlgorithmSpec(
-    name: "X-Wing",
-    properties: AlgorithmProperties(primitive: .combiner, parameterSetIdentifier: "ML-KEM-768+X25519",
-      nistQuantumSecurityLevel: 3))
+  public static let xWing = hybridKEM(.xWing)
 
   /// RFC 9180 HPKE with its ciphersuite as written, such as `P256-SHA256-AES-GCM-256`; nil when not
   /// visible.
